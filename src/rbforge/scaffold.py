@@ -49,10 +49,10 @@ _ROKIT = """# Pinned Luau toolchain (rbforge scaffold). Optional: the gate degra
 # the structural rung when these are absent.
 [tools]
 rojo = "rojo-rbx/rojo@7.7.1"
-selene = "Kampfkarren/selene@0.32.0"
+selene = "Kampfkarren/selene@0.33.0"
 stylua = "JohnnyMorganz/StyLua@2.6.0"
 luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1"
-lune = "lune-org/lune@0.11.1"
+lune = "lune-org/lune@0.11.2"
 """
 
 _LUAURC = """{

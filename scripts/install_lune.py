@@ -12,7 +12,7 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "0.11.1"
+VERSION = "0.11.2"
 BASE = "https://github.com/lune-org/lune/releases/download/v%s" % VERSION
 
 

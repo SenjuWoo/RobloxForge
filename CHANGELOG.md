@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.1 - 2026-12-01
+
+Toolchain pins moved to the current upstream releases; no behaviour change.
+
+### Changed
+- selene 0.32.0 -> 0.33.0 and Lune 0.11.1 -> 0.11.2 in `rokit.toml`, the scaffold and template manifests,
+  the global toolchain installer, the CI installers and the tooling reference. Full test gate re-run with the new binaries.
+
 ## 0.23.0 - 2026-11-26
 
 Long live runs, from a production project's field notes (one Studio instance, 35 live suites): a full

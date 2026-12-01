@@ -23,10 +23,10 @@ Treat these as a snapshot; verify before pinning a new project.
 - Rojo 7.7.1
 - Rokit 1.2.0
 - StyLua 2.6.0
-- Selene 0.32.0
+- Selene 0.33.0
 - luau-lsp 1.70.1
 - Wally 0.3.2
-- Lune 0.11.1
+- Lune 0.11.2
 - wally-package-types 1.7.0
 - run-in-roblox 0.3.0
 

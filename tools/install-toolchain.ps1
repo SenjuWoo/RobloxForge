@@ -59,9 +59,9 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "self-install exited $LASTEXITCODE" }
 $tools = @(
   'rojo-rbx/rojo@7.7.1',
   'JohnnyMorganz/StyLua@2.6.0',
-  'Kampfkarren/selene@0.32.0',
+  'Kampfkarren/selene@0.33.0',
   'JohnnyMorganz/luau-lsp@1.70.1',
-  'lune-org/lune@0.11.1',
+  'lune-org/lune@0.11.2',
   'UpliftGames/wally@0.3.2',
   'JohnnyMorganz/wally-package-types@1.7.0',
   'rojo-rbx/run-in-roblox@0.3.0'
