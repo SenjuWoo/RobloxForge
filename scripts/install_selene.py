@@ -12,7 +12,7 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "0.32.0"
+VERSION = "0.33.0"
 BASE = "https://github.com/Kampfkarren/selene/releases/download"
 
 

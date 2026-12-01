@@ -10,7 +10,7 @@ claim checkable.
 
 ## Version
 
-0.23.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
+0.23.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
 
 NEXT ACTION: first live use of `servertest --repeat N --restart` (a place the owner says may be restarted;
 a production project's streak milestone is the intended first run), then record what `get_console_output` held
@@ -90,6 +90,7 @@ for a failed Client run in the proven table. PLAN.md (0.22.0) rows S1-R3.
 
 ## Done (verified)
 
+- 0.23.1 (2026-12-01): pins moved to selene 0.33.0 and Lune 0.11.2; full local gate re-run with those binaries.
 - 0.23.0 (2026-11-26): field-notes triage - `servertest --detach` + `runs --job/--wait/--jobs` with a
   Studio lock, `--sessions N`, source and commit snapshots, `exec` no-return note, `save-check` probe,
   perf throttle label, `device-layout` probe, `assets check --require-uv`, receipt template, docs. 271 tests; live on a
