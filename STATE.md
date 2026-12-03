@@ -13,8 +13,8 @@ claim checkable.
 0.24.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
 
 NEXT ACTION: the owner plays a rebuilt game's first phase with the new loop (scale yard + scale-check before
-content; walk/wall/group/assembly probes after each world rebuild; qa-minimal smoke + pilot; `rbforge save`),
-then decide on a v0.24.0 release (nothing pushed or tagged yet). PLAN.md (0.24.0) holds the item verdicts.
+content; walk/wall/group/assembly probes after each world rebuild; qa-minimal smoke + pilot; `rbforge save`).
+v0.24.0 is released (log). PLAN.md (0.24.0) holds the item verdicts.
 
 ## What is proven, and how
 
@@ -339,7 +339,10 @@ rbforge.cmd <command>              # same CLI, from the checkout (Git Bash: ./rb
 
 ## Log
 
-- 2026-12-02 — 0.24.0: rebuild friction list after an abandoned action game (scale, collision, balance, test overhead). Each item reproduced first on a disposable place; item 2 no longer reproduces (docs corrected). 283 tests; new commands, probes and kits proven live (table). Local commit only: not pushed, tagged or released.
+- 2026-12-02 — 0.24.0: rebuild friction list after an abandoned action game (scale, collision, balance, test overhead). Each item reproduced first on a disposable place; item 2 no longer reproduces (docs corrected). 283 tests; new commands, probes and kits proven live (table).
+  Released v0.24.0 from 0e3ae4e (CI 4 test legs + luau-semantics + CodeQL python/actions green on that SHA;
+  0 open Dependabot, code-scanning and secret-scanning alerts). Published zip sha256-verified (5ba91e65...f215e1),
+  smoke OK (25 skills, 19 MCP tools), the four kits and new probes in the archive, no STATE/tests shipped.
 - 2026-11-26 — 0.23.0: long-run QA (detach, snapshots, two sessions), save-check, UV check,
   device-layout, docs from a production project's field notes; 271 tests; detached two-session suite proven live.
   Released v0.23.0 from 17fff50 (CI green on a5a9686, 1758d46 and 17fff50; 0 open Dependabot,
