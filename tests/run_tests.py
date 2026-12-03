@@ -7004,8 +7004,10 @@ def _():
     shim = open(os.path.join(root, "rbforge"), "rb").read()
     assert shim.startswith(b"#!/bin/sh\n") and b"\r" not in shim and b"src/rbforge_cli.py" in shim
     assert "rbforge text eol=lf" in open(os.path.join(root, ".gitattributes"), encoding="utf-8").read()
-    assert "rbforge.cmd rbforge " in open(os.path.join(root, ".github", "workflows", "release.yml"),
-                                         encoding="utf-8").read(), "the release zip must carry the shim"
+    build = open(os.path.join(root, "scripts", "build_release.py"), encoding="utf-8").read()
+    assert '"rbforge.cmd", "rbforge"' in build, "the release zip must carry the shim"
+    assert "build_release.py" in open(os.path.join(root, ".github", "workflows", "release.yml"),
+                                      encoding="utf-8").read(), "release.yml must build through the script"
     mcp = _ref("studio-mcp.md")
     assert "2026-12-02" in mcp and "rbforge capture" in mcp
     assert "the agent's own MCP connection then has to find Studio again" not in mcp, "item 2 no longer reproduces"
@@ -7013,6 +7015,16 @@ def _():
     for p in ("qa-minimal", "dev-bridge", "exec FILE --shared", "owner plays"):
         assert p in td, "testing-debugging.md lacks %r" % p
     assert "The scaffold ships `docs/evidence/TEMPLATE.md`" not in td
+
+
+# Newer checks live beside this file as tests/checks_<area>.py, one file per area, so two sessions can
+# add tests without editing the same 7000 lines. Each runs in this module's namespace: `check`, `tempdir`,
+# `_fake_session`, `installed_tree` and every other helper above are in scope, with no import needed.
+for _extra in sorted(os.listdir(os.path.dirname(os.path.abspath(__file__)))):
+    if _extra.startswith("checks_") and _extra.endswith(".py"):
+        _extra_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), _extra)
+        with open(_extra_path, encoding="utf-8") as _fh:
+            exec(compile(_fh.read(), _extra_path, "exec"), globals())  # noqa: S102 - our own test files
 
 
 if __name__ == "__main__":
