@@ -10,16 +10,17 @@ claim checkable.
 
 ## Version
 
-0.23.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
+0.24.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
 
-NEXT ACTION: first live use of `servertest --repeat N --restart` (a place the owner says may be restarted;
-a production project's streak milestone is the intended first run), then record what `get_console_output` held
-for a failed Client run in the proven table. PLAN.md (0.22.0) rows S1-R3.
+NEXT ACTION: the owner plays a rebuilt game's first phase with the new loop (scale yard + scale-check before
+content; walk/wall/group/assembly probes after each world rebuild; qa-minimal smoke + pilot; `rbforge save`),
+then decide on a v0.24.0 release (nothing pushed or tagged yet). PLAN.md (0.24.0) holds the item verdicts.
 
 ## What is proven, and how
 
 | Area | Evidence |
 |---|---|
+| Rebuild friction (0.24.0) | live 2026-12-02 on a disposable place (Studio 0.749, the only Studio, closed by its PID), faults planted in a 40x40 test area: `walk-sweep` found the 8x8 hole (1 region, ~36 sq studs), the 4-stud ledge and walls as steps, and with `slope=45` the 60 deg ramp (STEEP, up to 60 deg); `wall-sweep` flagged the CanCollide=false wall and the wall in a non-colliding group as WALK-THROUGH and the 0.2-stud wall as THIN, the 2-stud control wall not at all; `group-check` named the `RbfNoHit` group and the CanQuery=false part; `assembly-check` reported CHARACTER ROOT + HEAVY GEAR (94%) for a welded crate with RootPriority 10 and, in Play, network owners incl. characters (an Accessory Handle weighed 0 and never won the root; a script-built WeldConstraint came out Enabled=false); `scale-check` built the stock R15 in Edit (H 5.18, HipHeight 2.19, jump 6.37) and put a 3-stud door LOW and a 3-stud step HIGH; the scale-yard kit built 7 references, all 8 checks in band. `rbforge capture` saved 2 named views (190/249 KB, 1691x1074, not blank, framed as asked) and warned in Play. `rbforge save` refused with the yard standing (RBF-SAVE-001, exit 5), saved with `--override` (reason recorded), saved clean after REMOVE, refused in Play (RBF-SAVE-002). Module cache: plain exec read a counter 0, `exec --shared` read 2; the dev-bridge kit read 2, then a fixture it started kept ticking across separate exec calls (100 -> 115) and held after `stop`. qa-minimal kit: smoke 1.1 s + pilot 2.7 s PASS with the budget table; `--only pilot` ran one; `--only nope` -> RBF-ARG-002 listing the names. `telemetry --live` wrote 2 rows to CSV. Item 2 (MCP connection taken) did not reproduce: two StudioMCP clients served Studio at once. Offline: 283 tests |
 | Gate exclusions (0.22.1) | reproduced both field reports on a scaffolded project with a vendored `src/server/ServerPackages/Vendor.luau` (type error + StyLua diff) and a real `git worktree` under `.claude/worktrees/wt` (with and without `.claude/` in .gitignore): before, FAIL with 7 luau-lsp type errors, a StyLua diff and 31 files audited; after, PASS 10/0/0 with both dirs named as not checked, 7 diagnostics not counted, 15 files audited; a real type error in `src/shared` still fails with a project-relative worst-files line. Tests: `project: vendored packages and nested worktrees...`, `check: static rung skips...`, `check: --changed-only never hands a vendored file...` (all three fail on the 0.22.0 code) |
 | Streaks / forensics / run ledger (0.22.0) | offline only: a session double whose `get_studio_state`, `start_stop_play` and `get_console_output` answer in the formats read live on 2026-11-24 (Edit `Available DataModels: Edit`, console plain text, oldest first, no timestamps). Tests: restart order from Edit and from Play, the failed run's console sliced at its marker (earlier runs and older noise excluded), Play untouched after a failure, keep-going counts, a Play that never comes up (`RBF-PLAY-003`), unreadable state refused before any Stop, execute_luau errors become `error` outcomes with console, ledger rates/streaks/torn lines, git sha + dirty flag, CLI round trip under an isolated home. **No live run**: the only Studio holds the owner's production place |
 | Studio MCP surface (0.22.0) | live `tools/list` 2026-11-24 (read-only, Edit mode): 41 tools; `get_roblox_skill`/`list_roblox_skills` replace `skill`/`list_skills`; new `video_capture`, `list_plugin_actions`, `open_plugin`; `list_roblox_skills` returned 17 `rbx-*` skills. A docs test fails on any old name taught as current |
@@ -90,6 +91,7 @@ for a failed Client run in the proven table. PLAN.md (0.22.0) rows S1-R3.
 
 ## Done (verified)
 
+- 0.24.0 (2026-12-02): rebuild friction list (12 items) - `servertest --only` + per-suite budget, `exec --shared` + require note, `capture`, `save`, `templates` (qa-minimal, dev-bridge, balance, scale-yard), `telemetry`, probes walk-sweep/wall-sweep/group-check/assembly-check/scale-check, world-audit shown-of-total and skip list, POSIX launcher for Git Bash, thin-QA scaffold (receipt template removed), docs and skill updates. Proven live (table above).
 - 0.23.1 (2026-12-01): pins moved to selene 0.33.0 and Lune 0.11.2; full local gate re-run with those binaries.
 - 0.23.0 (2026-11-26): field-notes triage - `servertest --detach` + `runs --job/--wait/--jobs` with a
   Studio lock, `--sessions N`, source and commit snapshots, `exec` no-return note, `save-check` probe,
@@ -305,6 +307,7 @@ for a failed Client run in the proven table. PLAN.md (0.22.0) rows S1-R3.
 - `audit`: the handler table follows one level of delegation inside one file; cross-file delegation
   reads as "no guard seen".
 - Still `field` class (one report, not reproduced): AlwaysOnTop SurfaceGuis not rendering.
+- 0.24.0 probes ran on a planted fault area only; measure walk-sweep and wall-sweep time on a dressed world (thousands of parts) and tune the default grid step. The balance kit's model is a template: a game's own formulas replace it.
 - `world-audit` has run on a small fixture place only; measure its time on a dressed world of a few
   thousand pieces before recommending it in a per-build loop.
 
@@ -331,11 +334,12 @@ python tests\run_tests.py         # RBFORGE_TEST_ONLY=<substring> runs a subset 
 python mcp_server\server.py        # stdio MCP, 19 tools
 python src\rbforge_cli.py servertest <file> --repeat 3 --restart   # live streak (needs Studio)
 python src\rbforge_cli.py runs --text                              # run ledger for the cwd's project
-rbforge.cmd <command>              # same CLI, from the checkout
+rbforge.cmd <command>              # same CLI, from the checkout (Git Bash: ./rbforge)
 ```
 
 ## Log
 
+- 2026-12-02 — 0.24.0: rebuild friction list after an abandoned action game (scale, collision, balance, test overhead). Each item reproduced first on a disposable place; item 2 no longer reproduces (docs corrected). 283 tests; new commands, probes and kits proven live (table). Local commit only: not pushed, tagged or released.
 - 2026-11-26 — 0.23.0: long-run QA (detach, snapshots, two sessions), save-check, UV check,
   device-layout, docs from a production project's field notes; 271 tests; detached two-session suite proven live.
   Released v0.23.0 from 17fff50 (CI green on a5a9686, 1758d46 and 17fff50; 0 open Dependabot,

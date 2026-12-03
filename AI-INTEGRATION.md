@@ -34,6 +34,35 @@ group.
 10. Expand ONE step. Go to 6.
 ```
 
+## One Studio, one place, the owner plays at gates
+
+- One Studio window and one place. No multi-client test, Team Test or second Studio: puppets, QA slots
+  and a client pilot prove multi-party behaviour in one Play session (`testing-debugging.md`).
+- Per phase, three checks: Lune specs for pure rules (`rbforge check`), a server smoke run and one client
+  pilot (`rbforge servertest --suite tests/suites.json`, `--only NAME` for one). `rbforge templates
+  qa-minimal` has the kit. The budget printed after each run names the slow suites to cut.
+- Then **the owner plays it.** That is the gate; automation never closes one.
+- Scale and collision before content: `rbforge templates scale-yard` + probe `scale-check`, then probes
+  `walk-sweep`, `wall-sweep`, `group-check`, `assembly-check` after every world rebuild.
+- Balance in Lune on the game's own config table (`rbforge templates balance`); bots are smoke tests.
+- Captures: `rbforge capture --views views.json --out captures/` (fronts Studio, places the camera, waits,
+  flags blank frames, restores quality and camera). Look at every file.
+- Save: `rbforge save` (refuses while a QA slot, a `Stage*` marker or Play is in the place;
+  `--override REASON` saves anyway and records why).
+- Live module state: `rbforge exec FILE --shared` (Play; shares the game's module cache), or the
+  `dev-bridge` kit, which also keeps fixtures alive after a test reports.
+
+## Shells (Windows)
+
+- **Git Bash:** `rbforge ...` works by name: the checkout ships a POSIX `rbforge` launcher beside
+  `rbforge.cmd` (PowerShell and cmd pick the `.cmd`). An older checkout without it needs
+  `cmd //c "rbforge ..."`.
+- **Heredocs with mixed quotes or backslashes break** under Git Bash. Write the script to a file (or a
+  `.luau` for `rbforge exec`) and run the file.
+- **Agent shells cut a foreground command at about ten minutes**, and the report goes with it. A long
+  `servertest` says so before it starts; run it with `--detach` and follow it with
+  `rbforge runs --job ID --wait` (exit 124 = still running, ask again).
+
 ## Hard rules
 
 - `code exists` is never proof. Playtest or say "unverified".

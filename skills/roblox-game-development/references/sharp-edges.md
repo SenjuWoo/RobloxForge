@@ -137,6 +137,31 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 - **A world built at runtime is not saved.** What a server script builds exists only in that
   session; the place file still holds what was there before. (docs)
 
+## Collision and scale
+
+- **A ray ignores parts in a collision group that does not collide with the ray's group**, and a ray
+  with no `CollisionGroup` set uses Default. Debris or VFX groups that skip Default are invisible to hit
+  checks, placement rays and camera occlusion; so is any wall someone put in them. Probe `group-check`.
+  (docs)
+- **`CanQuery=false` hides a part from every spatial query** while it still blocks characters if it
+  collides. (docs)
+- **Visible but walk-through:** decor with `CanCollide=false` and no invisible collider around it, or a
+  collider that stops short of the mesh. Probe `wall-sweep` casts at knee, waist and head height.
+  (field)
+- **Welded gear can become the character's assembly root.** An anchored part always wins the root, then
+  `Massless=false` parts, then higher `RootPriority`; heavy gear left non-massless can take the root from
+  the HumanoidRootPart. Set gear `Massless` or raise the root part's `RootPriority`. Probe
+  `assembly-check`. (docs) An Accessory `Handle` inside a Humanoid model measured 0 mass and did not take
+  the root; a plain welded part with `RootPriority 10` did. (field, 2026-12-02)
+- **A `WeldConstraint` a script builds in Edit can come out `Enabled=false`** (seen 2026-12-02 when
+  `Part0` and `Part1` were assigned before parenting); set `Enabled = true` and check `Active`. (field)
+- **There is no documented step-climb height**, and `Humanoid.MaxSlopeAngle` defaults to 89 degrees, so
+  slopes stop nothing unless you set them. Pick your step limit from what your character climbs and check
+  the world against it: probe `walk-sweep`. (docs)
+- **Size the world against the avatar, not by eye.** The reference gives an R15 humanoid's height as
+  `0.5 * RootPart.Size.Y + HipHeight`; measure the avatar the game actually uses (probe `scale-check`,
+  kit `scale-yard`) before building doors and steps. (docs)
+
 ## Luau syntax and types
 
 - **No default parameter values.** `function f(a, b: number? = nil)` is a syntax error that

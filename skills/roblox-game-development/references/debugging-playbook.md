@@ -23,6 +23,12 @@ Studio MCP's `execute_luau`. List them with `rbforge probe`.
 | `goto` | Put the character somewhere so that area streams in (a pinned camera alone shows an empty streamed world) |
 | `capture-quality` | Force full render quality for a capture and report the frame rate; restore with `level=0` |
 | `sound-audit` | Which sound ids fail to load, and which exist only in this Studio install |
+| `walk-sweep` | Where can a character not stand: holes, steps too tall to walk up, too-steep ground (regions, largest first) |
+| `wall-sweep` | Which visible surfaces can a character walk through, and which colliders are thinner than a stud |
+| `group-check` | Which visible parts can a gameplay ray not hit (collision group, CanQuery=false) |
+| `assembly-check` | Did welded gear become the character's assembly root; who owns each unanchored assembly |
+| `scale-check` | The avatar's real height, hip and jump height, and every tagged door/step/wall/creature against it |
+| `save-check` | Is test state in the place before a save (`rbforge save` runs it and refuses) |
 
 Static side: **`rbforge review --kind traps`** (MCP `rb_traps_review`) flags Luau
 that compiles but breaks in Roblox, with the line, the fix and a reference.
@@ -112,6 +118,8 @@ the camera, the height and the view before you touch code.
 | First-person arms or weapon look like wood planks, or glow gold in sunlight | Material texture tiling at viewmodel scale; glossy `SmoothPlastic` | matte untextured material on the viewmodel copy (see sharp-edges) |
 | Walls near the player are paler than the same wall further away | A `PointLight` carried by the camera or viewmodel | list lights under `workspace.CurrentCamera`, disable, capture again |
 | Props float or sink on terrain | Positioned at the height the terrain was filled to; smooth terrain settles below it | raycast down and stand the prop on the hit; `world-audit` lists every floater |
+| A player walks through a wall, or a hit passes through one | Visible decor with no collider; the wall in a collision group that ignores Default; `CanQuery=false` | `wall-sweep`, `group-check` |
+| A character jitters, flings or teleports after equipping gear | Welded non-massless gear became the assembly root | `assembly-check` |
 | Ropes or cables hang far from their posts; set pieces stand inside each other | Attachments given a world position before they had a parent; layout offsets never checked | `world-audit` (stray attachments, insides), lint T045 |
 | A bot or a player pressed a prompt and nothing happened, no error | The server silently refused (range, tag, state, rate limit) or two input handlers took the key | the run's `console_log`; a Studio-only `LastRefusal` attribute from the handler's `check`; search the client for every handler of that action |
 | A live suite fails once in three runs | Random loot or spawn rolls meet an oracle that assumes one outcome; leftover state from the previous run | `rbforge servertest ... --repeat 5 --restart --keep-going`, then `rbforge runs --text` and each failure's `console_log` |

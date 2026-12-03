@@ -21,26 +21,27 @@ What you start with (already working - change it, do not rebuild it):
 - `src/shared/Net.luau` - every remote, named in one list
 - `src/shared/RateLimiter.luau`, `Cleaner.luau`, `Rules.luau` - reusable, unit tested
 - `src/client/Main.client.luau` - HUD and input; shows server state, sends intents
-- `tests/*.spec.luau` - offline specs (Lune); `tests/Starter.server.luau` - live server test
+- `tests/*.spec.luau` - offline specs (Lune); `tests/suites.json` - the live checks: `smoke`
+  (`tests/Starter.server.luau`) and `pilot` (`tests/Pilot.client.luau`, the player's own input)
 
 Run `rbforge check .` first - format, lint, types, unit specs and structure without opening Studio.
 Then put the code in a place - `rbforge push ALL --project default.project.json` into an open Studio
 Baseplate, or `rojo build dev.project.json -o game.rbxl` for a standalone test place with a floor and
-a spawn - press Play and run
-`rbforge servertest tests/Starter.server.luau --ready workspace.ServerReady=true`.
+a spawn - press Play and run `rbforge servertest --suite tests/suites.json` (`--only smoke` for one).
 
 Slice 1 is DONE only when every box below has real evidence:
 - [ ] `rbforge check .` reports pass (or states exactly what it skipped)
-- [ ] `rbforge servertest` reports PASS in a Play session
+- [ ] `rbforge servertest --suite tests/suites.json` reports PASS in a Play session
 - [ ] player spawns
 - [ ] core action works end-to-end (playtested)
 - [ ] progression step works
 - [ ] failure/death behavior works
 - [ ] console clean during all of the above
 - [ ] screenshot captured AND inspected
-- [ ] rb_verify_receipt written
+- [ ] the owner played it (the gate; automation never ticks this box)
 
-Expand only after proof. One system per change; add a spec for every new pure module.
+Expand only after proof. One system per change; add a spec for every new pure module, and a live suite
+only when a spec cannot reach the thing (`rbforge templates qa-minimal`).
 """
 
 # Pinned toolchain so the gate means the same thing on every machine.
@@ -165,31 +166,22 @@ def _starter_files():
     return sorted(out)
 
 
-# One receipt per task, copied to docs/evidence/<ID>.md. A production project closed its plan rows with
-# these: the commit that was proven, what was seen, what was not checked.
-_RECEIPT = """# <ID> - <what was proven>
-
-Result: PASS
-Tested SHA: <40-hex commit the proof ran on>
-Slot: <test save slot, or "owner">
-Place: <place id> v<PlaceVersion>, Edit|Play
-
-## Steps
-
-1. <command or action, exactly as run>
-
-## Observed
-
-- <numbers, console lines, bot trace excerpts>
-- Not checked: <what this receipt does not prove>
-
-## Captures
-
-- <docs/evidence/<ID>/name.jpg> - looked at: <what it shows>
-
-<!-- Commit the code first, prove that commit, then commit this file. The plan row's Evidence cell reads
-`cmd:<the Verify command> @ <sha> exit=<n>`. -->
+# Thin QA by default: one manifest with a server smoke run (the starter loop test) and one client pilot.
+# Pure rules stay in tests/*.spec.luau under Lune. More live suites are added only when a spec cannot reach
+# the thing; no receipt template ships (0.24.0): the run ledger and the commit are the record.
+_SUITES = """{
+  "suites": [
+    { "name": "smoke", "file": "Starter.server.luau", "attr": "RbforgeTest",
+      "ready": "workspace.ServerReady=true", "timeout": 60 },
+    { "name": "pilot", "file": "Pilot.client.luau", "attr": "PilotTest", "datamodel": "Client", "timeout": 60 }
+  ]
+}
 """
+
+
+def _kit_file(kit, rel):
+    with open(os.path.join(paths.templates_dir(), "kits", kit, *rel.split("/")), encoding="utf-8") as fh:
+        return fh.read()
 
 
 def scaffold(path, genre="generic"):
@@ -200,7 +192,8 @@ def scaffold(path, genre="generic"):
     files = {rel: text for rel, text in _starter_files()}
     files.update({
         "VERIFY.md": _CHECKLIST,
-        "docs/evidence/TEMPLATE.md": _RECEIPT,
+        "tests/suites.json": _SUITES,
+        "tests/Pilot.client.luau": _kit_file("qa-minimal", "tests/Pilot.client.luau"),
         "rokit.toml": _ROKIT,
         ".luaurc": _LUAURC,
         "selene.toml": _SELENE,
@@ -295,7 +288,7 @@ def new_project(path, genre="generic", premise=""):
             "rbforge doctor            # confirm the handshake before building",
             "rbforge check <path>      # gate before any Studio work",
             "rbforge push ALL --project <path>/default.project.json   # put the starter kit in the place",
-            "Play, then: rbforge servertest <path>/tests/Starter.server.luau --ready workspace.ServerReady=true",
+            "Play, then: rbforge servertest --suite <path>/tests/suites.json   (smoke + pilot)",
             "Build step 1 of PLAN.md by changing the working starter loop, then playtest it.",
         ],
         "free": "No purchase is needed for any step. See references/free-stack.md.",

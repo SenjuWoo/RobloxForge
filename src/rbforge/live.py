@@ -49,6 +49,7 @@ class Session:
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                                      bufsize=1)
         self.lines, self.next_id = [], 0
+        self.studio_name = None
         threading.Thread(target=self._read, daemon=True).start()
         try:
             self.request("initialize", {"protocolVersion": studio_mod.PROTOCOL_VERSION, "capabilities": {},
@@ -132,6 +133,8 @@ class Session:
             time.sleep(0.25)
             studios = self._list_studios()
         listing = "; ".join("%s = %s" % (s.get("id"), s.get("name")) for s in studios)
+        names = {s.get("id"): s.get("name") for s in studios}
+        self.studio_name = names.get(wanted) if wanted else (studios[0].get("name") if len(studios) == 1 else None)
         if wanted:
             if any(s.get("id") == wanted for s in studios):
                 return wanted
@@ -639,6 +642,89 @@ def run_file(path, datamodel="Edit", studio_id=None):
         return s.luau(code, datamodel)
 
 
+_REQUIRE_CALL = re.compile(r"\brequire\s*\(")
+
+
+def requires_modules(src):
+    """True when executable text (not comments or strings) calls require()."""
+    return bool(_REQUIRE_CALL.search(luau_text.code_only(src or "")))
+
+
+SHARED_ATTR = "RbforgeExec"
+
+
+def _shared_source(src):
+    """The file's text as the body of a function, run under pcall, its first return value written to the
+    host Script's attribute: "OK <value>" or "ERR <message>"."""
+    body = src.replace("\r\n", "\n")
+    return ("local function rbfMain(...)\n%s\nend\n"
+            "local rbfOk, rbfValue = pcall(rbfMain)\n"
+            "script:SetAttribute(%s, (if rbfOk then 'OK ' else 'ERR ') .. tostring(rbfValue))\n"
+            % (body, _quote(SHARED_ATTR)))
+
+
+def run_shared(path, datamodel="Server", studio_id=None, timeout=60):
+    """Run a Luau file inside the running game, sharing its module cache, and return its value.
+
+    execute_luau keeps its own module cache: `require` there loads a fresh copy of a game module, so the
+    game's live state (a profile table, a service's registry) is invisible to it (live 2026-12-02: the exec
+    copy of a counter read 0 while the game's read 2). This runs the file as a temporary Script (Server) or
+    LocalScript (Client) - the same host servertest uses - and hands back what it returns. Needs Play.
+    """
+    if datamodel not in _TEST_HOSTS:
+        raise ForgeError("RBF-ARG-002", "--shared runs in Server or Client, not %s" % datamodel,
+                         hint="the Edit datamodel has no running game to share")
+    code = _server_test_code(_shared_source(_read_source(path, "Luau file")), SHARED_ATTR, timeout, datamodel)
+    with Session(studio_id, timeout=timeout + 30) as s:
+        preflight_play(s, (datamodel,))
+        out = s.luau(code, datamodel)
+    out = "" if out is None else str(out)
+    if out.startswith("OK "):
+        return out[3:]
+    if out.startswith("ERR "):
+        raise ForgeError("RBF-STUDIO-002", "the script errored in the game: %s" % out[4:].strip()[:600])
+    raise ForgeError("RBF-STUDIO-002", "no value came back within %ds (%s)" % (timeout, out.strip()[:200] or "empty"),
+                     hint="a script that yields forever never returns; raise --timeout for slow work")
+
+
+SAVE_CHECK_LINE = re.compile(r"safe to save_place:\s*(yes|no)\b\s*-?\s*(.*)$", re.M)
+
+
+def save_place(studio_id=None, overrides=None, override_reason=None, notes=None):
+    """`save_place` behind the save-check probe: refused while a test attribute or a stage's marker is in the
+    Edit place or a playtest runs, with one message. `override_reason` saves anyway and records why: a gate
+    asks for evidence, it never forbids the owner's call."""
+    from . import probes
+    code = probes.render("save-check", overrides)["code"]
+    with Session(studio_id) as s:
+        state = s.call("get_studio_state", {"studio_id": s.studio_id})
+        have = available_datamodels(state)
+        if have is not None and "Edit" not in have:
+            raise ForgeError("RBF-SAVE-002", "a playtest is running: save from Edit after Stop",
+                             hint="start_stop_play(is_start=false), then rbforge save")
+        report = s.luau(code, "Edit") or ""
+        m = SAVE_CHECK_LINE.search(report)
+        if m is None:
+            raise ForgeError("RBF-SAVE-003", "save-check gave no verdict; nothing saved", report=report[:800])
+        found = [ln.strip() for ln in report.splitlines()[1:] if ln.startswith("  ")]
+        if m.group(1) != "yes" and not override_reason:
+            raise ForgeError("RBF-SAVE-001", "not saved: %s" % (m.group(2).strip() or "save-check said no"),
+                             hint="clear them in Edit (or stop the stage), then rbforge save; "
+                                  "--override REASON saves anyway and records why", found=found)
+        args = {"studio_id": s.studio_id}
+        if notes:
+            args["notes"] = notes
+        reply = s.call("save_place", args)
+    try:
+        parsed = json.loads(reply)
+    except (TypeError, ValueError):
+        parsed = {"reply": reply}
+    out = {"saved": parsed, "check": "yes" if m.group(1) == "yes" else "no", "found": found}
+    if override_reason and m.group(1) != "yes":
+        out["override"] = override_reason
+    return out
+
+
 def run_probe(name, overrides=None, datamodel=None, studio_id=None):
     from . import probes
     r = probes.render(name, overrides)
@@ -917,11 +1003,71 @@ def server_test(path, attr, timeout=120, studio_id=None, datamodel="Server", rea
         return go(s)
 
 
-def load_suite(manifest):
+def _entry_keys(entry):
+    """Names `--only` accepts for an entry: its name, its file's basename, and that basename without the
+    script suffix (`Combat.server.luau` -> `Combat`)."""
+    base = os.path.basename(entry["file"])
+    keys = {entry["name"], base}
+    for suffix in _SCRIPT_SUFFIXES:
+        if base.endswith(suffix):
+            keys.add(base[: -len(suffix)])
+            break
+    return keys
+
+
+def select_entries(entries, only):
+    """Keep the entries `only` names (a comma list or a list), in manifest order. A name that matches
+    nothing is an argument error that lists the names there are: zero suites run must never read as a pass."""
+    if not only:
+        return entries
+    wanted = [w.strip() for w in (only.split(",") if isinstance(only, str) else only) if w and w.strip()]
+    if not wanted:
+        raise ForgeError("RBF-ARG-002", "--only is empty")
+    unknown = [w for w in wanted if not any(w in _entry_keys(e) for e in entries)]
+    if unknown:
+        raise ForgeError("RBF-ARG-002", "--only: no suite named %s" % ", ".join(unknown),
+                         hint="names in this manifest: %s" % ", ".join(e["name"] for e in entries))
+    return [e for e in entries if any(w in _entry_keys(e) for w in wanted)]
+
+
+def worst_case_seconds(entries, repeat=1, restart=False, play_timeout=90.0):
+    """Upper bound of a run: every entry's timeout and grace, per run, plus a Play restart per run."""
+    per_run = sum(e["timeout"] + e["grace"] for e in entries)
+    return (per_run + (play_timeout if restart else 0)) * max(1, repeat or 1)
+
+
+def budget(results):
+    """Where the time went, slowest first: per name the seconds (summed over runs), share of the total,
+    runs, and the timeout it was given. Delete or split what tops this list."""
+    per = {}
+    for r in results:
+        b = per.setdefault(r.get("name") or r.get("test"), {"seconds": 0.0, "runs": 0, "timeout": r.get("timeout")})
+        b["seconds"] += float(r.get("seconds") or 0)
+        b["runs"] += 1
+    total = sum(b["seconds"] for b in per.values())
+    rows = [{"name": n, "seconds": round(b["seconds"], 2), "runs": b["runs"],
+             "share": round(b["seconds"] / total, 3) if total else 0.0, "timeout": b["timeout"]}
+            for n, b in per.items()]
+    rows.sort(key=lambda x: -x["seconds"])
+    return {"total_seconds": round(total, 2), "suites": rows}
+
+
+def render_budget(b, top=8):
+    """One stderr line per slow suite, for deleting or splitting the ones that cost the most."""
+    lines = ["budget: %.1fs over %d suite(s), slowest first:" % (b["total_seconds"], len(b["suites"]))]
+    for row in b["suites"][:top]:
+        lines.append("  %6.1fs %4.0f%%  %s%s" % (row["seconds"], row["share"] * 100, row["name"],
+                                                 " (x%d)" % row["runs"] if row["runs"] > 1 else ""))
+    if len(b["suites"]) > top:
+        lines.append("  ... %d more (all in the JSON `budget`)" % (len(b["suites"]) - top))
+    return "\n".join(lines)
+
+
+def load_suite(manifest, only=None):
     """Validated suite entries from a JSON manifest: a list, or {"suites": [...]}.
 
     Each entry: file (relative to the manifest), attr, and optionally datamodel (Server/Client),
-    timeout (seconds, default 120), ready, grace, keep and name.
+    timeout (seconds, default 120), ready, grace, keep and name. `only` keeps the named entries.
     """
     try:
         with open(manifest, encoding="utf-8") as fh:
@@ -946,10 +1092,10 @@ def load_suite(manifest):
         if e.get("ready"):
             parse_ready(e["ready"])
         path = e["file"] if os.path.isabs(e["file"]) else os.path.join(base, e["file"])
-        out.append(_snapshot({"name": e.get("name") or e["file"], "file": path, "attr": e["attr"], "datamodel": dm,
-                              "timeout": timeout, "ready": e.get("ready"), "grace": float(grace),
-                              "keep": bool(e.get("keep"))}))
-    return out
+        out.append({"name": e.get("name") or e["file"], "file": path, "attr": e["attr"], "datamodel": dm,
+                    "timeout": timeout, "ready": e.get("ready"), "grace": float(grace),
+                    "keep": bool(e.get("keep"))})
+    return [_snapshot(e) for e in select_entries(out, only)]
 
 
 def _snapshot(entry):
@@ -990,6 +1136,7 @@ def _run_entries(sess, suites, forensics=False, report=None):
                  "outcome": "error", "passed": False}
         r["name"] = suite["name"]
         r["datamodel"] = suite["datamodel"]
+        r["timeout"] = suite["timeout"]
         if suite.get("sha256"):
             r["source_sha256"] = suite["sha256"]
         r["seconds"] = round(time.time() - t0, 2)
@@ -1002,15 +1149,17 @@ def _run_entries(sess, suites, forensics=False, report=None):
     return results
 
 
-def run_suite(manifest, studio_id=None, report=None, forensics=False):
-    """Run every suite in one Studio session. `report(line)` gets one line per suite as it finishes."""
-    suites = load_suite(manifest)
+def run_suite(manifest, studio_id=None, report=None, forensics=False, only=None, suites=None):
+    """Run every suite in one Studio session. `report(line)` gets one line per suite as it finishes.
+    `only` keeps the named suites; `suites` passes entries already loaded (and snapshotted)."""
+    suites = suites if suites is not None else load_suite(manifest, only)
     longest = max(s["timeout"] + s["grace"] for s in suites)
     with Session(studio_id, timeout=longest + 30) as sess:
         preflight_play(sess, sorted({s["datamodel"] for s in suites}))
         results = _run_entries(sess, suites, forensics, report)
     failed = sum(1 for r in results if not r["passed"])
-    return {"manifest": manifest, "suites": results, "passed": len(results) - failed, "failed": failed}
+    return {"manifest": manifest, "suites": results, "passed": len(results) - failed, "failed": failed,
+            "budget": budget(results)}
 
 
 # ------------------------------------------------------------------ streaks
@@ -1118,4 +1267,5 @@ def run_streak(entries, repeat, restart=False, keep_going=False, studio_id=None,
     return {"batch": batch, "wanted": repeat, "restart": restart, "runs": runs, "ran": len(runs),
             "passes": passes, "failures": len(runs) - passes, "best_streak": best,
             "passed": len(runs) == repeat and passes == repeat,
-            "play_left": "running as the last run left it" if runs else "untouched"}
+            "play_left": "running as the last run left it" if runs else "untouched",
+            "budget": budget([t for r in runs for t in r["tests"]])}

@@ -17,6 +17,17 @@ first; references carry the detail.
 | Existing game, any origin | `rbforge audit <dir>` before the first edit - a ranked list (player-data loss, exploitable remotes, runtime faults, missing tests, monoliths, cost) and every server remote handler with the guards it shows. Then `references/existing-projects.md`. The code that is already there is evidence of what was built, not of what works: do not copy its patterns forward without asking whether they were good ones. |
 | A place that exists only in Studio | inspect with the official MCP (`search_game_tree`, `script_grep`), then the same order of concerns as the audit. |
 
+**Scale, collision, balance and test overhead sank a large action game built this way.** In a rebuild,
+settle them in this order, in one Studio window, before content:
+
+1. Scale: `rbforge templates scale-yard`, `rbforge capture`, probe `scale-check` (avatar-relative bands).
+2. Collision after every world rebuild: probes `walk-sweep`, `wall-sweep`, `group-check`,
+   `assembly-check` (`references/worldbuilding-lighting.md`).
+3. Balance offline: `rbforge templates balance` - a Lune model on the game's own config; telemetry from
+   the owner's playtests via `rbforge telemetry`. Bots are smoke tests.
+4. Thin QA: per phase, Lune specs + one server smoke + one client pilot (`rbforge templates qa-minimal`;
+   `servertest --only`). Then the owner plays it: that is the gate, and automation never closes it.
+
 Two defaults that weak output gets backwards: **the static world is authored in Edit and saved
 with the place** - a server script builds only what differs per session - and **characters are
 animated by clips through the Animator**; per-frame procedural rigs are a measured exception

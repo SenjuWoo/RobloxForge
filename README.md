@@ -55,8 +55,9 @@ The scriptable lifecycle does the same work with no prompts and real exit codes:
 ```
 
 Needs Python 3.11+. The code runs from this checkout; nothing is installed elsewhere.
-`rbforge` is `rbforge.cmd` in the checkout: run it from there, add the folder to
-`PATH`, or call `python src\rbforge_cli.py` directly.
+`rbforge` is `rbforge.cmd` in the checkout (PowerShell, cmd) with a POSIX `rbforge` launcher
+beside it (Git Bash): run it from there, add the folder to `PATH`, or call
+`python src\rbforge_cli.py` directly.
 
 What it writes lives in one state folder outside the checkout, `%LOCALAPPDATA%\RobloxForge`
 (override with `RBFORGE_HOME`): the creator-docs cache, verification receipts, the push

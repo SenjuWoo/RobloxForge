@@ -6,6 +6,7 @@ All output is JSON (machine-readable by default).
 """
 import argparse
 import json
+import re
 import sys
 import time
 
@@ -14,6 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rbforge.errors import ForgeError, ExitCode
 from rbforge.planning import GENRE_CHOICES as GENRES
+
+# Agent shells cut a foreground command at about ten minutes; a run that may outlast that should detach.
+SHELL_LIMIT_SECONDS = 540
 
 
 def _emit(obj):
@@ -33,6 +37,18 @@ def _utf8_output():
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
+
+
+_LUAU_NAME = re.compile(r"^[A-Za-z0-9_]{1,100}$")
+
+
+def _luau_list(text):
+    """`QaSlot,Stage` -> `{"QaSlot","Stage"}` for a probe parameter; names only, so nothing to escape."""
+    items = [x.strip() for x in text.split(",") if x.strip()]
+    for x in items:
+        if not _LUAU_NAME.match(x):
+            raise ForgeError("RBF-ARG-002", "%r is not an attribute name (letters, digits, _)" % x)
+    return "{%s}" % ",".join('"%s"' % x for x in items)
 
 
 def main(argv=None):
@@ -143,6 +159,43 @@ def main(argv=None):
     p_exec.add_argument("file")
     p_exec.add_argument("--dm", default="Edit", choices=["Edit", "Client", "Server"])
     p_exec.add_argument("--studio")
+    p_exec.add_argument("--shared", action="store_true",
+                        help="run inside the running game (Play), sharing its module cache, so require() "
+                             "returns the game's own module state; --dm Server (default) or Client")
+    p_exec.add_argument("--timeout", type=int, default=60, help="with --shared: seconds to wait for the value")
+
+    p_cap = sub.add_parser("capture", help="capture named views of the Studio viewport to files: brings Studio "
+                                           "forward, places the camera, waits, captures, flags blank frames")
+    p_cap.add_argument("--views", required=True,
+                       help='JSON: [{"name": "spawn", "position": [x, y, z], "look": [x, y, z]}, ...]')
+    p_cap.add_argument("--out", default="captures", help="folder for <name>.jpg (default ./captures)")
+    p_cap.add_argument("--settle", type=float, default=2.5, help="seconds between placing the camera and "
+                                                                  "capturing (default 2.5; LOD seams otherwise)")
+    p_cap.add_argument("--quality", type=int, default=21,
+                       help="render quality forced for the batch and restored after (1-21; 0 leaves it alone)")
+    p_cap.add_argument("--no-front", action="store_true", help="do not bring Studio's window forward")
+    p_cap.add_argument("--studio")
+
+    p_save = sub.add_parser("save", help="save_place behind save-check: refused while a test slot, a stage "
+                                         "marker or a playtest is in the place")
+    p_save.add_argument("--attrs", help="comma list of test attribute names (default QaSlot)")
+    p_save.add_argument("--prefixes", help="comma list of attribute prefixes (default Stage,Debug,Forge)")
+    p_save.add_argument("--override", metavar="REASON", help="save anyway; the reason is recorded in the output")
+    p_save.add_argument("--notes", help="version notes for a cloud place")
+    p_save.add_argument("--studio")
+
+    p_tpl = sub.add_parser("templates", help="copyable kits (qa-minimal, dev-bridge, balance, scale-yard): "
+                                             "list, or copy one into a project")
+    p_tpl.add_argument("name", nargs="?", help="kit name; omit to list")
+    p_tpl.add_argument("--to", default=".", help="project folder to copy into (default: current)")
+    p_tpl.add_argument("--force", action="store_true", help="overwrite files that already exist")
+
+    p_tel = sub.add_parser("telemetry", help="playtest TELEMETRY console lines to CSV")
+    p_tel.add_argument("file", nargs="?", help="console dump or log file; omit with --live")
+    p_tel.add_argument("--live", action="store_true", help="read Studio's console through the MCP")
+    p_tel.add_argument("--out", help="CSV path (default: CSV on stdout)")
+    p_tel.add_argument("--prefix", default="TELEMETRY", help="line marker before the JSON (default TELEMETRY)")
+    p_tel.add_argument("--studio")
 
     p_st = sub.add_parser("servertest", help="run a test as a temporary server Script in Play (shares module cache)")
     p_st.add_argument("file", nargs="?")
@@ -159,6 +212,9 @@ def main(argv=None):
                            "(destroying it kills the threads it started)")
     p_st.add_argument("--keep", action="store_true", help="leave the test Script in place (stopping Play discards it)")
     p_st.add_argument("--suite", help="JSON manifest of suites; exit code is the number of failed suites")
+    p_st.add_argument("--only", metavar="NAME[,NAME]",
+                      help="with --suite: run only these suites (by name, file name, or file name without "
+                           "its .server.luau/.client.luau suffix)")
     p_st.add_argument("--repeat", type=int, default=None,
                       help="run the test (or the whole --suite) N times; exit 0 only for N passes in a row")
     p_st.add_argument("--restart", action="store_true",
@@ -419,6 +475,19 @@ def _dispatch(args):
 
     if args.cmd == "exec":
         from rbforge import live
+        if args.shared:
+            print(live.run_shared(args.file, "Server" if args.dm == "Edit" else args.dm, args.studio,
+                                  args.timeout))
+            return ExitCode.OK
+        try:
+            src = live._read_source(args.file, "Luau file")
+        except ForgeError:
+            src = ""  # run_file reports the unreadable file itself
+        if live.requires_modules(src):
+            print("note: execute_luau has its own module cache: require() here loads a fresh copy of the "
+                  "module, not the running game's state. For the game's own state use `rbforge exec FILE "
+                  "--shared` (in Play), or a Studio-only dev bridge (`rbforge templates dev-bridge`).",
+                  file=sys.stderr)
         out = live.run_file(args.file, args.dm, args.studio)
         if out is not None and str(out) != "":
             print(out)
@@ -434,6 +503,8 @@ def _dispatch(args):
         progress = lambda line: print(line, file=sys.stderr, flush=True)  # noqa: E731 - stdout stays JSON
         if args.suite and (args.file or args.attr):
             raise ForgeError("RBF-ARG-001", "pass either --suite or FILE ATTR, not both")
+        if args.only and not args.suite:
+            raise ForgeError("RBF-ARG-001", "--only picks suites from a --suite manifest")
         if not args.suite and not args.file:
             raise ForgeError("RBF-ARG-001", "servertest needs FILE [ATTR], or --suite MANIFEST")
         if args.sessions is not None:
@@ -453,8 +524,8 @@ def _dispatch(args):
             _emit({"job": job["job"], "pid": job["pid"], "log": job["log"], "out": job["out"],
                    "status": "rbforge runs --job %s" % job["job"],
                    "wait": "rbforge runs --job %s --wait" % job["job"],
-                   "note": "other live rbforge commands refuse until this job ends; do not call the Studio "
-                           "MCP directly meanwhile either (it would take the connection)"})
+                   "note": "other live rbforge commands refuse until this job ends; direct Studio MCP calls "
+                           "still work, but do not Play/Stop or edit the place meanwhile"})
             return ExitCode.OK
         root = runs.project_root(args.suite or args.file)
 
@@ -472,17 +543,31 @@ def _dispatch(args):
             else:
                 res["record"] = runs.record_streak(root, streak, tested=(tested_sha, tested_dirty))
 
-        if args.repeat is not None:
-            entries = live.load_suite(args.suite) if args.suite else [live.single_entry(
+        entries = None
+        if args.suite or args.repeat is not None:
+            entries = live.load_suite(args.suite, args.only) if args.suite else [live.single_entry(
                 args.file, args.attr or "RbforgeTest", args.timeout, args.dm, args.ready, args.grace, args.keep)]
+            if args.only:
+                tested["only"] = [e["name"] for e in entries]
+            worst = live.worst_case_seconds(entries, args.repeat, args.restart, args.play_timeout)
+            if worst > SHELL_LIMIT_SECONDS and not os.environ.get(jobs.ENV_JOB):
+                # Agent shells cut a foreground command at about ten minutes and lose the report with it.
+                progress("note: this run may take up to %.0f s, past a 10-minute tool-call limit; run it with "
+                         "--detach and follow it with `rbforge runs --job ID --wait`, or narrow it with --only"
+                         % worst)
+        if args.repeat is not None:
             res = live.run_streak(entries, args.repeat, restart=args.restart, keep_going=args.keep_going,
                                   studio_id=args.studio, report=progress, play_timeout=args.play_timeout)
+            if res.get("budget"):
+                progress(live.render_budget(res["budget"]))
             keep(res, res)
             _emit(res)
             return ExitCode.OK if res["passed"] else 1
         if args.suite:
             # One progress line per suite on stderr; the JSON report stays the only stdout.
-            res = live.run_suite(args.suite, args.studio, report=progress, forensics=True)
+            res = live.run_suite(args.suite, args.studio, report=progress, forensics=True, suites=entries)
+            if res.get("budget"):
+                progress(live.render_budget(res["budget"]))
             keep(res, {"runs": [{"run": 1, "tests": res["suites"]}]})
             _emit(res)
             return min(res["failed"], 100)
@@ -496,6 +581,61 @@ def _dispatch(args):
         keep(res, {"runs": [{"run": 1, "tests": [res]}]})
         _emit(res)
         return ExitCode.OK if res["passed"] else 1
+
+    if args.cmd == "capture":
+        from rbforge import capture
+        views = capture.load_views(args.views)
+        if args.quality and not 1 <= args.quality <= 21:
+            raise ForgeError("RBF-ARG-002", "--quality is 1-21, or 0 to leave it alone")
+        res = capture.capture_views(views, args.out, args.studio, settle=max(0.0, args.settle),
+                                    quality=args.quality, front=not args.no_front)
+        for w in res["warnings"]:
+            print("warning: " + w, file=sys.stderr)
+        _emit(res)
+        return ExitCode.OK if not res["failed"] else ExitCode.GENERIC
+
+    if args.cmd == "save":
+        from rbforge import live
+        overrides = {}
+        if args.attrs is not None:
+            overrides["attrs"] = _luau_list(args.attrs)
+        if args.prefixes is not None:
+            overrides["prefixes"] = _luau_list(args.prefixes)
+        if args.override is not None and not args.override.strip():
+            raise ForgeError("RBF-ARG-002", "--override needs a reason")
+        _emit(live.save_place(args.studio, overrides, args.override, args.notes))
+        return ExitCode.OK
+
+    if args.cmd == "templates":
+        from rbforge import kits
+        if not args.name:
+            _emit({"kits": kits.catalog(), "usage": "rbforge templates NAME --to <project>"})
+            return ExitCode.OK
+        _emit(kits.copy(args.name, args.to, force=args.force))
+        return ExitCode.OK
+
+    if args.cmd == "telemetry":
+        from rbforge import telemetry
+        if bool(args.file) == bool(args.live):
+            raise ForgeError("RBF-ARG-001", "pass a console FILE or --live, one of them")
+        if args.live:
+            from rbforge import live
+            with live.Session(args.studio) as s:
+                text = s.call("get_console_output", {"studio_id": s.studio_id}) or ""
+        else:
+            with open(args.file, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        rows, skipped = telemetry.parse_lines(text.splitlines(), args.prefix)
+        summary = telemetry.summarize(rows, skipped)
+        if args.out:
+            with open(args.out, "w", encoding="utf-8", newline="") as fh:
+                fh.write(telemetry.to_csv(rows))
+            summary["out"] = os.path.abspath(args.out)
+            _emit(summary)
+        else:
+            sys.stdout.write(telemetry.to_csv(rows))
+            print("telemetry: %d rows, %d unreadable lines" % (len(rows), skipped), file=sys.stderr)
+        return ExitCode.OK if rows else ExitCode.NOT_FOUND
 
     if args.cmd == "runs":
         from rbforge import runs, jobs

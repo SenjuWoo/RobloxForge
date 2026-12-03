@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.24.0 - 2026-12-02
+
+Cheaper scale, collision, balance and QA for a from-scratch rebuild. A large action game built with the
+forge was abandoned over scale, collision, balance and test overhead; each friction point was reproduced
+on a disposable place (Studio 0.749) before anything was built, and the ones that no longer reproduce
+are documented as such instead of worked around.
+
+### Added
+- `rbforge servertest --suite M --only NAME[,NAME]`: run named suites (by name, file name, or file name
+  without its script suffix); an unknown name is an argument error that lists the real ones. Every suite
+  and streak run ends with a time budget per suite, slowest first (stderr, and `budget` in the JSON); a
+  run whose timeouts add up past about nine minutes says to `--detach` before it starts.
+- `rbforge exec FILE --shared` (Play): runs the file as a temporary Script (or LocalScript) inside the
+  game, sharing its module cache, and prints what it returns. Plain `exec` notes on stderr when the file
+  calls `require`: execute_luau keeps its own module cache (reproduced: 0 there, 2 in the game).
+- `rbforge capture --views views.json --out DIR`: fronts Studio's own window, forces render quality,
+  places the editor camera, waits `--settle`, captures each named view to `<name>.jpg`, flags blank
+  frames (a minimized Studio returns one with no error), stops at a timeout, and restores quality and
+  camera in every case. Warns in Play and names a Scriptable camera.
+- `rbforge save`: `save_place` behind the save-check probe, refused with one message (`RBF-SAVE-001`,
+  exit 5) while a QA slot or `Stage*`/`Debug*`/`Forge*` attribute is set, or during Play (`RBF-SAVE-002`);
+  `--override REASON` saves anyway and records the reason.
+- `rbforge templates [NAME --to DIR]`: copyable kits, never overwriting without `--force`:
+  `qa-minimal` (server smoke + client pilot manifest), `dev-bridge` (Studio-only BindableFunction that
+  exposes game state and runs fixtures that outlive a test), `balance` (Lune model on the game's own
+  config: time to kill, damage taken, gold per hour per skill level, design targets asserted; Studio-only
+  telemetry module), `scale-yard` (stock R15 mannequin beside door/step/bench/wall/creature references,
+  capture views).
+- `rbforge telemetry FILE|--live [--out CSV]`: `TELEMETRY {json}` console lines to CSV.
+- Probes `walk-sweep` (holes, unclimbable steps, steep ground as regions), `wall-sweep` (visible
+  walk-through surfaces, thin colliders, at knee/waist/head height), `group-check` (visible parts a
+  Default ray cannot hit: collision groups, `CanQuery=false`), `assembly-check` (welded gear as a
+  character's assembly root, heavy gear, RootPriority, network owners), `scale-check` (avatar height,
+  hip and jump height; tagged references in avatar-relative bands).
+- A POSIX `rbforge` launcher beside `rbforge.cmd`, so Git Bash runs `rbforge` by name (kept LF by
+  `.gitattributes`, shipped in the release zip).
+
+### Changed
+- `world-audit`: `max` defaults to 200 and `max=0` shows all; a capped section says "N of M shown" and
+  the header counts leads not shown; every skipped piece is listed with the pattern that matched (the
+  skip list was cut at `max` before).
+- `save-check` also flags `Forge*` attributes (what an interrupted capture or quality probe leaves).
+- The scaffold ships thin QA: `tests/suites.json` (smoke + pilot) and `tests/Pilot.client.luau`;
+  `VERIFY.md` ends with "the owner played it". **Reverses 0.23.0:** the receipt template
+  `docs/evidence/TEMPLATE.md` and the receipt box are gone; the run ledger and the commit are the record.
+- `servertest --detach` note: direct Studio MCP calls still work during a job.
+
+### Docs
+- Item that no longer reproduces: an `rbforge` live call no longer displaces the agent's own Studio MCP
+  connection (two StudioMCP clients served Studio at once); `studio-mcp.md` corrected.
+- AI-INTEGRATION: one Studio, one place, the owner plays at gates; Windows shells (Git Bash, heredocs,
+  the ten-minute tool-call limit).
+- Scale first and collision probes (`worldbuilding-lighting.md`), collision and scale sharp edges, thin
+  QA, dev bridge and `exec --shared` (`testing-debugging.md`), playbook rows, router skill order.
+- `knowledge/CURRENT-ROBLOX-TOOLCHAIN.md` matches the 0.23.1 pins and names the Rokit "path not found"
+  failure of an uninstalled pin.
+
+
 ## 0.23.1 - 2026-12-01
 
 Toolchain pins moved to the current upstream releases; no behaviour change.

@@ -4940,13 +4940,15 @@ def _():
 @check("cli: servertest --suite exits with the number of failed suites")
 def _():
     from rbforge import live
-    orig = live.run_suite
+    orig, orig_load = live.run_suite, live.load_suite
     live.run_suite = lambda *a, **k: {"suites": [], "passed": 1, "failed": 3}
+    # The CLI loads (and snapshots) the manifest itself since 0.24.0, for --only and the time-limit note.
+    live.load_suite = lambda *a, **k: [{"name": "x", "file": "x", "timeout": 30, "grace": 0.0}]
     try:
         with _isolated_home():
             code, out = _cli("servertest", "--suite", "whatever.json")
     finally:
-        live.run_suite = orig
+        live.run_suite, live.load_suite = orig, orig_load
     assert code == 3 and out["failed"] == 3, (code, out)
     code, out = _cli("servertest")
     assert code == 2 and out["error"]["code"] == "RBF-ARG-001", (code, out)
@@ -5578,7 +5580,7 @@ def _():
 @check("docs: field lessons from the second production project are in the references")
 def _():
     need = {
-        "studio-mcp.md": ["Bring Studio to the front", "LOD seams", "One StudioMCP process",
+        "studio-mcp.md": ["Bring Studio to the front", "LOD seams", "Several StudioMCP clients share Studio",
                           "keyDown", "The person at the PC", "GPU-heavy"],
         "sharp-edges.md": ["Raycasts obey collision groups", "params.CollisionGroup",
                            "after it has a parent", "RootPriority", "Beam", "RespectCanCollide",
@@ -6338,7 +6340,7 @@ def _():
 def _():
     need = {
         "testing-debugging.md": ["--detach", "rbforge runs --job", "RBF-STUDIO-004", "source_sha256",
-                                 "--sessions 2", "neutral state", "Retry the intent", "Tested SHA",
+                                 "--sessions 2", "neutral state", "Retry the intent", "No receipt per task",
                                  "save-check", "Release discipline"],
         "performance.md": ["66 ms", "WindowFocused", "SLIM"],
         "ui-mobile.md": ["get_roblox_skill", "Offline layout spec", "DisplayOrder", "Binding1"],
@@ -6355,9 +6357,8 @@ def _():
     with tempdir() as d:
         target = os.path.join(d, "g")
         files = scaffold.scaffold(target, "obby")["files"]
-        assert "docs/evidence/TEMPLATE.md" in files
-        text = open(os.path.join(target, "docs", "evidence", "TEMPLATE.md"), encoding="utf-8").read()
-        assert "Result: PASS" in text and "Tested SHA:" in text and "Not checked:" in text
+        # 0.24.0 reverses the receipt template: thin QA, the ledger and the commit are the record.
+        assert not any(f.startswith("docs/evidence") for f in files)
 
 
 @check("jobs: an abbreviated --detach never re-detaches, the lock is taken at start, doctor skips its probe")
@@ -6417,6 +6418,455 @@ def _():
         assert ok, detail
     text = _ref("ui-mobile.md")
     assert "StudioDeviceSimulatorService" in text and "device-layout" in text
+
+
+# ---------------------------------------------------------------- 0.24.0 rebuild friction
+
+def _suite_dir(d, names=("Combat.server.luau", "Loot.server.luau", "Pilot.client.luau")):
+    os.makedirs(os.path.join(d, "tests"), exist_ok=True)
+    entries = []
+    for n in names:
+        open(os.path.join(d, "tests", n), "w", encoding="utf-8").write(
+            'workspace:SetAttribute("T", "PASS %s")\n' % n)
+        entries.append({"file": n, "attr": "T", "datamodel": "Client" if ".client." in n else "Server",
+                        "timeout": 30})
+    entries[0]["name"] = "combat"
+    path = os.path.join(d, "tests", "suites.json")
+    json.dump({"suites": entries}, open(path, "w", encoding="utf-8"))
+    return path
+
+
+@check("only: --only picks suites by name, file name or stem; an unknown name lists the real ones")
+def _():
+    from rbforge import live
+    with tempdir() as d:
+        m = _suite_dir(d)
+        assert [e["name"] for e in live.load_suite(m, "combat")] == ["combat"]
+        assert [e["name"] for e in live.load_suite(m, "Loot")] == ["Loot.server.luau"]
+        got = live.load_suite(m, "Pilot.client.luau, combat")
+        assert [e["name"] for e in got] == ["combat", "Pilot.client.luau"], "manifest order is kept"
+        try:
+            live.load_suite(m, "combat,Nope")
+            raise AssertionError("an unknown suite name was accepted")
+        except err_mod.ForgeError as exc:
+            assert exc.code == "RBF-ARG-002" and "Nope" in exc.message and "combat" in exc.hint
+            assert exc.exit_code == 2
+        # Only what runs is read: an unreadable suite that was not picked does not matter.
+        os.remove(os.path.join(d, "tests", "Loot.server.luau"))
+        assert live.load_suite(m, "combat")[0]["source"].startswith("workspace:SetAttribute")
+    code, out = _cli("servertest", "x.luau", "--only", "a")
+    assert code == 2 and out["error"]["code"] == "RBF-ARG-001"
+
+
+@check("only: budget lists suites slowest first; a run past ten minutes is told to detach")
+def _():
+    from rbforge import live
+    import rbforge_cli
+    b = live.budget([{"name": "a", "seconds": 2.0, "timeout": 30}, {"name": "b", "seconds": 6.0, "timeout": 60},
+                     {"name": "a", "seconds": 2.0, "timeout": 30}])
+    assert [r["name"] for r in b["suites"]] == ["b", "a"] and b["total_seconds"] == 10.0
+    assert b["suites"][1]["runs"] == 2 and b["suites"][0]["share"] == 0.6
+    text = live.render_budget(b)
+    assert "budget: 10.0s" in text and text.index(" b") < text.index(" a (x2)")
+    entries = [{"timeout": 300, "grace": 0.0}, {"timeout": 300, "grace": 0.0}]
+    assert live.worst_case_seconds(entries) == 600
+    assert live.worst_case_seconds(entries, 2, True, 90) == 1380
+    with tempdir() as d, _isolated_home():
+        m = _suite_dir(d)
+        data = json.load(open(m, encoding="utf-8"))
+        for e in data["suites"]:
+            e["timeout"] = 400
+        json.dump(data, open(m, "w", encoding="utf-8"))
+        old = live.Session
+        live.Session = _fake_session("PASS ok")
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                code, out = _cli("servertest", "--suite", m, "--only", "combat", "--no-record")
+        finally:
+            live.Session = old
+        assert code == 0, out
+        assert out["tested"]["only"] == ["combat"] and out["budget"]["suites"][0]["name"] == "combat"
+        assert "--detach" not in err.getvalue(), "one 400 s suite fits in the limit"
+        live.Session = _fake_session("PASS ok")
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                code, out = _cli("servertest", "--suite", m, "--no-record")
+        finally:
+            live.Session = old
+        assert code == 0 and "--detach" in err.getvalue() and "budget:" in err.getvalue(), err.getvalue()
+    assert rbforge_cli.SHELL_LIMIT_SECONDS == 540
+
+
+@check("exec: a require() hint on stderr; --shared runs in the game and returns its value")
+def _():
+    from rbforge import live
+    assert live.requires_modules("local M = require(game.ServerScriptService.M)\nreturn M.x")
+    assert not live.requires_modules("-- require(x)\nreturn 'require(y)'")
+    with tempdir() as d:
+        f = os.path.join(d, "probe.luau")
+        open(f, "w", encoding="utf-8").write("local C = require(script.Parent.C)\nreturn C.value\n")
+        old = live.Session
+        live.Session = _fake_session("0", state=_EDIT_STATE)
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                code, out = _cli("exec", f, "--dm", "Server")
+        finally:
+            live.Session = old
+        assert code == 0 and "own module cache" in err.getvalue() and "--shared" in err.getvalue()
+        # --shared: the file becomes a function body; its value comes back through an attribute.
+        wrapped = live._shared_source("return 1 + 1")
+        assert "local function rbfMain(...)" in wrapped and "pcall(rbfMain)" in wrapped and "RbforgeExec" in wrapped
+        seen = []
+
+        class Shared(_fake_session("OK 2")):
+            def luau(self, code, dm="Edit"):
+                seen.append((code, dm))
+                return "OK 2"
+        live.Session = Shared
+        try:
+            assert live.run_shared(f, "Server") == "2"
+            assert seen[0][1] == "Server" and "s.Source" in seen[0][0] and "rbfMain" in seen[0][0]
+            live.Session = _fake_session("ERR attempt to index nil")
+            try:
+                live.run_shared(f)
+                raise AssertionError("a script error came back as a value")
+            except err_mod.ForgeError as exc:
+                assert "attempt to index nil" in exc.message
+            live.Session = _fake_session("OK x", state=_EDIT_STATE)
+            try:
+                live.run_shared(f)
+                raise AssertionError("--shared ran without Play")
+            except err_mod.ForgeError as exc:
+                assert exc.code == "RBF-PLAY-001"
+        finally:
+            live.Session = old
+        try:
+            live.run_shared(f, "Edit")
+            raise AssertionError("Edit accepted")
+        except err_mod.ForgeError as exc:
+            assert exc.code == "RBF-ARG-002"
+
+
+def _jpeg(width, height, size):
+    """A JPEG header with a SOF0 of the given size, padded to `size` bytes."""
+    head = b"\xff\xd8" + b"\xff\xe0\x00\x04\x00\x00" + b"\xff\xc0\x00\x11\x08" + \
+        height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x03" + b"\x00" * 9
+    return head + b"\x00" * max(0, size - len(head))
+
+
+@check("capture: views are validated, frame sizes read from headers, blank frames recognised")
+def _():
+    from rbforge import capture
+    with tempdir() as d:
+        def views(obj):
+            p = os.path.join(d, "v.json")
+            json.dump(obj, open(p, "w", encoding="utf-8"))
+            return capture.load_views(p)
+        got = views({"spawn": {"position": [0, 20, 30], "look": [0, 5, 0]}})
+        assert got == [{"name": "spawn", "position": [0.0, 20.0, 30.0], "look": [0.0, 5.0, 0.0]}]
+        assert len(views({"views": [{"name": "a", "position": [1, 2, 3], "look": [0, 0, 0]},
+                                    {"name": "b", "position": [1, 2, 4], "look": [0, 0, 0]}]})) == 2
+        for bad in ([{"name": "../x", "position": [1, 2, 3], "look": [0, 0, 0]}],
+                    [{"name": "a", "position": [1, 2], "look": [0, 0, 0]}],
+                    [{"name": "a", "position": [1, 2, 3], "look": [1, 2, 3]}],
+                    [{"name": "a", "position": [1, 2, 3], "look": [0, 0, 0]},
+                     {"name": "a", "position": [3, 2, 3], "look": [0, 0, 0]}], []):
+            try:
+                views(bad)
+                raise AssertionError("accepted %r" % (bad,))
+            except err_mod.ForgeError as exc:
+                assert exc.code == "RBF-ARG-002"
+    assert capture.image_size(_jpeg(1691, 1074, 100)) == (1691, 1074)
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + (640).to_bytes(4, "big") + (480).to_bytes(4, "big")
+    assert capture.image_size(png) == (640, 480)
+    # Measured live: a minimized Studio gave 21 KB at 1691x1074; a real frame 340 KB.
+    assert capture.looks_blank(_jpeg(1691, 1074, 21384))
+    assert not capture.looks_blank(_jpeg(1691, 1074, 340000))
+    assert not capture.looks_blank(png), "PNG sizes are not judged"
+
+
+def _capture_session(state, frames, cam="Enum.CameraType.Fixed", fail_at=None):
+    calls = []
+
+    class S:
+        studio_id = "s1"
+        studio_name = "demo.rbxl"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def call(self, tool, args):
+            calls.append((tool, args))
+            return state
+
+        def luau(self, code, dm="Edit"):
+            calls.append(("luau", dm, code))
+            return cam if "ForgeSavedCamera', c.CFrame" in code else "ok"
+
+        def call_content(self, tool, args):
+            calls.append((tool, args))
+            i = len([c for c in calls if c[0] == "screen_capture"])
+            if fail_at == i:
+                raise err_mod.ForgeError("RBF-MCP-003", "no response to tools/call within 45s")
+            raw = frames[(i - 1) % len(frames)]
+            return [{"type": "image", "mimeType": "image/jpeg",
+                     "data": base64.b64encode(raw).decode()}], False, ""
+    return S, calls
+
+
+@check("capture: files by name, settle, quality and camera restored, blank and timeout handled, Play warned")
+def _():
+    from rbforge import capture
+    vs = [{"name": "a", "position": [0.0, 10.0, 10.0], "look": [0.0, 0.0, 0.0]},
+          {"name": "b", "position": [5.0, 10.0, 10.0], "look": [0.0, 0.0, 0.0]},
+          {"name": "c", "position": [9.0, 10.0, 10.0], "look": [0.0, 0.0, 0.0]}]
+    good, blank = _jpeg(1600, 1000, 300000), _jpeg(1600, 1000, 20000)
+    fronted, slept = [], []
+    with tempdir() as d:
+        S, calls = _capture_session(_EDIT_STATE, [good, blank, good])
+        rep = capture.capture_views(vs, d, session_factory=S, forward=lambda hint: fronted.append(hint) or
+                                    {"ok": True, "detail": "in front"}, sleep=slept.append)
+        assert fronted == ["demo.rbxl"] and slept == [2.5, 2.5, 2.5]
+        assert [os.path.basename(v["file"]) for v in rep["views"]] == ["a.jpg", "b.jpg", "c.jpg"]
+        assert rep["views"][1]["blank"] and "looks blank" in rep["views"][1]["error"]
+        assert rep["captured"] == 2 and rep["failed"] == 1 and rep["datamodel"] == "Edit"
+        shots = [c for c in calls if c[0] == "screen_capture"]
+        assert shots[0][1]["camera_position"] == [0.0, 10.0, 10.0] and shots[1][1]["capture_id"] == "ScreenCapture_2"
+        code = [c[2] for c in calls if c[0] == "luau"]
+        assert any("CFrame.lookAt(Vector3.new(0.0, 10.0, 10.0)" in c for c in code), "camera placed before capture"
+        assert "QualityLevel" in code[1] and "ForgeSavedQuality" in code[-2] and "ForgeSavedCamera" in code[-1], \
+            "quality forced first, then quality and camera restored last"
+        # A timeout stops the batch (the connection can drop ~30 s); restore still runs.
+        S, calls = _capture_session(_EDIT_STATE, [good], fail_at=2)
+        rep = capture.capture_views(vs, os.path.join(d, "t"), session_factory=S, front=False, sleep=lambda s: None)
+        assert rep["views"][1]["error"].startswith("RBF-MCP-003") and "skipped" in rep["views"][2]["error"]
+        assert len([c for c in calls if c[0] == "screen_capture"]) == 2
+        assert "ForgeSavedCamera" in [c for c in calls if c[0] == "luau"][-1][2]
+        # Play: warned, and a Scriptable camera is named.
+        S, calls = _capture_session(_PLAY_STATE, [good], cam="Enum.CameraType.Scriptable")
+        rep = capture.capture_views(vs[:1], os.path.join(d, "p"), session_factory=S, front=False,
+                                    sleep=lambda s: None, quality=0)
+        assert rep["datamodel"] == "Client" and len(rep["warnings"]) == 2
+        assert "overrides the camera arguments" in rep["warnings"][0] and "Scriptable" in rep["warnings"][1]
+        assert not any("CFrame.lookAt" in c[2] for c in calls if c[0] == "luau"), "nothing placed in Play"
+    code, out = _cli("capture", "--views", "missing.json")
+    assert code == 2 and out["error"]["code"] == "RBF-ARG-001"
+
+
+def _save_session(state, verdict_lines):
+    calls = []
+
+    class S:
+        studio_id = "s1"
+
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def call(self, tool, args):
+            calls.append((tool, args))
+            if tool == "save_place":
+                return '{"status": "Saved", "filePath": "C:/p.rbxl"}'
+            return state
+
+        def luau(self, code, dm="Edit"):
+            calls.append(("luau", dm, code))
+            return verdict_lines
+    return S, calls
+
+
+@check("save: refused with one message while test state is in the place; --override saves and says why")
+def _():
+    from rbforge import live
+    dirty = ("save-check:\n  ServerStorage.QaSlot = t-12\n  Workspace.StageArena = true\n"
+             "safe to save_place: no - 2 test attribute(s) set: clear them in Edit first")
+    old = live.Session
+    try:
+        S, calls = _save_session(_EDIT_STATE, dirty)
+        live.Session = S
+        code, out = _cli("save")
+        assert code == 5 and out["error"]["code"] == "RBF-SAVE-001", out
+        assert "2 test attribute(s) set" in out["error"]["message"]
+        assert out["error"]["details"]["found"] == ["ServerStorage.QaSlot = t-12", "Workspace.StageArena = true"]
+        assert not any(c[0] == "save_place" for c in calls), "a refused save must not call save_place"
+        S, calls = _save_session(_EDIT_STATE, dirty)
+        live.Session = S
+        code, out = _cli("save", "--override", "owner asked to keep the arena", "--attrs", "QaSlot,Slot2")
+        assert code == 0 and out["override"] == "owner asked to keep the arena" and out["saved"]["status"] == "Saved"
+        assert '{"QaSlot","Slot2"}' in [c for c in calls if c[0] == "luau"][0][2]
+        S, calls = _save_session(_EDIT_STATE, "save-check:\nsafe to save_place: yes")
+        live.Session = S
+        code, out = _cli("save", "--notes", "slice 2")
+        assert code == 0 and out["check"] == "yes" and "override" not in out
+        assert [c for c in calls if c[0] == "save_place"][0][1]["notes"] == "slice 2"
+        S, calls = _save_session(_PLAY_STATE, "")
+        live.Session = S
+        code, out = _cli("save")
+        assert code == 5 and out["error"]["code"] == "RBF-SAVE-002"
+    finally:
+        live.Session = old
+    code, out = _cli("save", "--attrs", "Qa Slot")
+    assert code == 2
+    code, out = _cli("save", "--override", " ")
+    assert code == 2
+
+
+@check("kits: four kits listed with purposes, copied without overwriting, unknown kit refused")
+def _():
+    from rbforge import kits
+    cat = {k["name"]: k for k in kits.catalog()}
+    assert {"qa-minimal", "dev-bridge", "balance", "scale-yard"} <= set(cat), sorted(cat)
+    for k in cat.values():
+        assert k["purpose"] and k["files"], k["name"]
+    assert "tests/Balance.spec.luau" in cat["balance"]["files"]
+    with tempdir() as d:
+        os.makedirs(os.path.join(d, "tests"))
+        open(os.path.join(d, "tests", "suites.json"), "w").write("mine")
+        res = kits.copy("qa-minimal", d)
+        assert res["skipped"] == ["tests/suites.json"] and "tests/Smoke.server.luau" in res["written"]
+        assert open(os.path.join(d, "tests", "suites.json")).read() == "mine", "an existing file was overwritten"
+        assert kits.copy("qa-minimal", d, force=True)["skipped"] == []
+    code, out = _cli("templates", "nope")
+    assert code == 2 and "qa-minimal" in out["error"]["hint"]
+    code, out = _cli("templates")
+    assert code == 0 and len(out["kits"]) >= 4
+
+
+@check("kits: a scaffold with every kit copied in still passes its own gate; the balance spec runs")
+def _():
+    import shutil as _shutil
+    from rbforge import check, kits, scaffold
+    if not _shutil.which("stylua"):
+        raise AssertionError("stylua is required to prove the kits are formatted")
+    with tempdir() as d:
+        target = os.path.join(d, "proj")
+        files = scaffold.scaffold(target, genre="obby")["files"]
+        # Thin QA by default: a two-suite manifest and a client pilot, and no receipt template (0.24.0).
+        assert "tests/suites.json" in files and "tests/Pilot.client.luau" in files
+        assert not any(f.startswith("docs/evidence") for f in files)
+        suites = json.load(open(os.path.join(target, "tests", "suites.json"), encoding="utf-8"))["suites"]
+        assert [s["name"] for s in suites] == ["smoke", "pilot"] and suites[1]["datamodel"] == "Client"
+        verify = open(os.path.join(target, "VERIFY.md"), encoding="utf-8").read()
+        assert "rb_verify_receipt" not in verify and "the owner played it" in verify
+        for k in ("qa-minimal", "dev-bridge", "balance", "scale-yard"):
+            kits.copy(k, target)
+        report = check.run(target, scope=["static", "structure", "unit"])
+        fails = [c for r in report["rungs"] for c in r["checks"] if c["status"] == "fail"]
+        assert not fails, [(c["id"], c["detail"][:300]) for c in fails]
+        if _shutil.which("lune"):
+            ran = [c for r in report["rungs"] for c in r["checks"] if c["id"].endswith("Balance.spec.luau")]
+            assert ran and ran[0]["status"] == "pass", ran
+            # The model fails the gate when a tuning change misses a design target.
+            cfg = os.path.join(target, "src", "shared", "Combat.luau")
+            text = open(cfg, encoding="utf-8").read().replace("Damage = 11, AttackInterval = 2.2",
+                                                               "Damage = 40, AttackInterval = 2.2")
+            open(cfg, "w", encoding="utf-8").write(text)
+            report = check.run(target, scope=["unit"])
+            ran = [c for r in report["rungs"] for c in r["checks"] if c["id"].endswith("Balance.spec.luau")]
+            assert ran[0]["status"] == "fail", ran
+
+
+@check("telemetry: TELEMETRY lines become CSV rows; bad JSON is counted, not guessed")
+def _():
+    from rbforge import telemetry
+    lines = ['12:00:01.100  TELEMETRY {"event":"fight_end","enemy":"Wolf","seconds":7.2}',
+             "noise line", 'TELEMETRY {"event":"loot","gold":4,"items":["a","b"]}', "TELEMETRY {broken",
+             'TELEMETRY [1,2]']
+    rows, skipped = telemetry.parse_lines(lines)
+    assert len(rows) == 2 and skipped == 2
+    csv_text = telemetry.to_csv(rows)
+    assert csv_text.splitlines()[0] == "event,enemy,seconds,gold,items"
+    assert csv_text.splitlines()[2] == 'loot,,,4,"[""a"",""b""]"'
+    assert telemetry.summarize(rows, skipped)["events"] == {"fight_end": 1, "loot": 1}
+    with tempdir() as d:
+        src = os.path.join(d, "console.txt")
+        open(src, "w", encoding="utf-8").write("\n".join(lines))
+        out_csv = os.path.join(d, "f.csv")
+        code, out = _cli("telemetry", src, "--out", out_csv)
+        assert code == 0 and out["rows"] == 2 and os.path.isfile(out_csv)
+        open(src, "w", encoding="utf-8").write("nothing here\n")
+        code, out = _cli("telemetry", src, "--out", out_csv)
+        assert code == 3
+    code, out = _cli("telemetry")
+    assert code == 2
+
+
+@check("probes: collision and scale probes render, parse, rank, and are documented")
+def _():
+    from rbforge import probes
+    cat = {p["name"]: p for p in probes.catalog()}
+    need = {"walk-sweep": ("center", "size", "step", "stepLimit", "wall", "slope", "group"),
+            "wall-sweep": ("root", "heights", "thin", "group", "skip"),
+            "group-check": ("root", "group"),
+            "assembly-check": ("root", "heavy"),
+            "scale-check": ("root", "attr", "stepLimit", "rules")}
+    markers = {"walk-sweep": ("HOLES", "STEPS", "STEEP", "CharacterMaxSlopeAngle", "RespectCanCollide",
+                              "CollisionGroup"),
+               "wall-sweep": ("WALK-THROUGH", "THIN", "RespectCanCollide"),
+               "group-check": ("CollisionGroupsAreCollidable", "CanQuery", "UNSEEN"),
+               "assembly-check": ("AssemblyRootPart", "RootPriority", "CHARACTER ROOT", "HEAVY GEAR",
+                                  "GetNetworkOwner"),
+               "scale-check": ("CreateHumanoidModelFromDescriptionAsync", "HipHeight", "CharacterJumpHeight",
+                               "ScaleRef", "out of band")}
+    with tempdir() as d:
+        cfg = os.path.join(d, "selene.toml")
+        open(cfg, "w").write('std = "lua51"\n')
+        for name, params in need.items():
+            assert name in cat, name
+            for p in params:
+                assert p in cat[name]["params"], (name, p)
+            code = probes.render(name)["code"]
+            for m in markers[name]:
+                assert m in code, (name, m)
+            path = os.path.join(d, name + ".luau")
+            open(path, "w", encoding="utf-8").write(code)
+            ok, detail = _parse_luau(path, cfg)
+            assert ok, "%s does not parse:\n%s" % (name, detail)
+    text = _ref("worldbuilding-lighting.md") + _ref("sharp-edges.md")
+    for name in need:
+        assert name in text, name + " is not documented"
+
+
+@check("probes: world-audit says N of M shown, max=0 shows all, and every skip names its pattern")
+def _():
+    from rbforge import probes
+    cat = {p["name"]: p for p in probes.catalog()}
+    assert cat["world-audit"]["params"]["max"] == "200"
+    code = probes.render("world-audit", {"max": "0"})["code"]
+    for need in ("of %d shown", "LEADS NOT SHOWN", "max=0 shows all", '(skip %q)'):
+        assert need in code, need
+    assert "table.concat(skippedNames, \", \", 1, math.min" not in code, "the skip list must not be cut silently"
+
+
+@check("docs: rebuild lessons - shells, connection, captures, collision, scale, one-instance QA, human gates")
+def _():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ai = open(os.path.join(root, "AI-INTEGRATION.md"), encoding="utf-8").read()
+    for p in ("Git Bash", "--detach", "rbforge capture", "rbforge save", "--only", "owner plays"):
+        assert p in ai, "AI-INTEGRATION.md lacks %r" % p
+    shim = open(os.path.join(root, "rbforge"), "rb").read()
+    assert shim.startswith(b"#!/bin/sh\n") and b"\r" not in shim and b"src/rbforge_cli.py" in shim
+    assert "rbforge text eol=lf" in open(os.path.join(root, ".gitattributes"), encoding="utf-8").read()
+    assert "rbforge.cmd rbforge " in open(os.path.join(root, ".github", "workflows", "release.yml"),
+                                         encoding="utf-8").read(), "the release zip must carry the shim"
+    mcp = _ref("studio-mcp.md")
+    assert "2026-12-02" in mcp and "rbforge capture" in mcp
+    assert "the agent's own MCP connection then has to find Studio again" not in mcp, "item 2 no longer reproduces"
+    td = _ref("testing-debugging.md")
+    for p in ("qa-minimal", "dev-bridge", "exec FILE --shared", "owner plays"):
+        assert p in td, "testing-debugging.md lacks %r" % p
+    assert "The scaffold ships `docs/evidence/TEMPLATE.md`" not in td
 
 
 if __name__ == "__main__":
