@@ -6,6 +6,7 @@ HUD, and offline specs for every pure module. A new project starts from code tha
 gate and already runs, so the first session changes a working loop instead of inventing plumbing.
 """
 import os
+import re
 
 from .errors import ForgeError
 from . import paths
@@ -46,15 +47,32 @@ only when a spec cannot reach the thing (`rbforge templates qa-minimal`).
 
 # Pinned toolchain so the gate means the same thing on every machine.
 # `rokit install` reads this; absent tools are reported as skips, not failures.
-_ROKIT = """# Pinned Luau toolchain (rbforge scaffold). Optional: the gate degrades to
+_ROKIT_HEAD = """# Pinned Luau toolchain (rbforge scaffold). Optional: the gate degrades to
 # the structural rung when these are absent.
 [tools]
-rojo = "rojo-rbx/rojo@7.7.1"
-selene = "Kampfkarren/selene@0.33.0"
-stylua = "JohnnyMorganz/StyLua@2.6.0"
-luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1"
-lune = "lune-org/lune@0.11.2"
 """
+_ROKIT_TOOLS = ("rojo", "selene", "stylua", "luau-lsp", "lune")
+
+
+def _rokit():
+    """The scaffold's rokit.toml, pinned to the versions in the forge's own rokit.toml.
+
+    The repository's rokit.toml is the one place a pin lives; copying its lines (rather than keeping a
+    second list here) means a new project can never drift from the toolchain the forge is tested with.
+    """
+    source = os.path.join(paths.REPO_ROOT, "rokit.toml")
+    try:
+        with open(source, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as exc:
+        raise ForgeError("RBF-ARG-002", "cannot read the toolchain pins in %s: %s" % (source, exc),
+                         hint="reinstall RobloxForge; rokit.toml ships with it")
+    pins = dict(re.findall(r'(?m)^([\w-]+)\s*=\s*("[^"\n]+")', text))
+    missing = [t for t in _ROKIT_TOOLS if t not in pins]
+    if missing:
+        raise ForgeError("RBF-ARG-002", "%s pins no version for %s" % (source, ", ".join(missing)),
+                         hint="restore rokit.toml from the RobloxForge release")
+    return _ROKIT_HEAD + "".join("%s = %s\n" % (t, pins[t]) for t in _ROKIT_TOOLS)
 
 _LUAURC = """{
   "languageMode": "strict",
@@ -194,7 +212,7 @@ def scaffold(path, genre="generic"):
         "VERIFY.md": _CHECKLIST,
         "tests/suites.json": _SUITES,
         "tests/Pilot.client.luau": _kit_file("qa-minimal", "tests/Pilot.client.luau"),
-        "rokit.toml": _ROKIT,
+        "rokit.toml": _rokit(),
         ".luaurc": _LUAURC,
         "selene.toml": _SELENE,
         "stylua.toml": _STYLUA,

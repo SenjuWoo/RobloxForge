@@ -128,12 +128,18 @@ _ATTACH_NEW = re.compile(r"(?<![.\w])(\w+)\s*(?::\s*\w+\s*)?=\s*Instance\.new\(\
 
 
 def _scope(rel):
-    low = rel.lower()
-    if ".server." in low or "/server/" in low or "serverscriptservice" in low or "serverstorage" in low:
-        return "server"
-    if ".client." in low or "/client/" in low or "starterplayer" in low or "startergui" in low:
-        return "client"
-    return "shared"
+    return project_mod.side(rel)
+
+
+# Line rules that read a string literal (a class name, a URL). Every other rule is about a call or a
+# name, so it runs on code with strings removed: `local s = "wait(1)"` is not a call.
+_NEEDS_STRINGS = frozenset({"T007", "T008", "T010", "T036"})
+_PCALL = re.compile(r"(?<![\w.:])x?pcall\s*\(")
+
+
+def _is_definition(line, at):
+    """True when the name at `at` is being declared (`function wait(`), not called."""
+    return re.search(r"\bfunction\s+$", line[:at]) is not None
 
 
 def _applies(rule_scope, scope):
@@ -151,7 +157,16 @@ def scan_text(rel, text):
     # Comments gone, strings kept, line numbers intact: a rule about `Instance.new("SurfaceGui")`
     # needs the string, and a comment that names wait() is not a call.
     code = luau_text.code_only(text, keep_strings=True, keep_lines=True)
-    code_lines = code.splitlines()
+    code_lines = code.split("\n")
+    # The same text with strings blanked as well, offsets and lines intact: call rules read this.
+    bare = luau_text.masked(text)
+    bare_lines = bare.split("\n")
+    # A data store or web call is guarded when it sits inside the parentheses of a pcall/xpcall,
+    # however many lines above that opened - not when the word `pcall` merely appears nearby.
+    wrappers = [(m.end() - 1, luau_text.closing_paren(bare, m.end() - 1)) for m in _PCALL.finditer(bare)]
+
+    def guarded(pos):
+        return any(a < pos and (b == -1 or pos < b) for a, b in wrappers)
 
     def add(rule_id, sev, line_no, why, fix, ref, evidence="docs"):
         findings.append({"id": rule_id, "severity": sev, "file": rel, "line": line_no,
@@ -160,18 +175,25 @@ def scan_text(rel, text):
     def line_of(pos):
         return code.count("\n", 0, pos) + 1
 
+    offset = 0
     for n, cl in enumerate(code_lines, 1):
+        bl = bare_lines[n - 1]
+        line_at, offset = offset, offset + len(bl) + 1
         if not cl.strip():
             continue
         for rid, rx, rscope, sev, ev, why, fix, ref in _LINE_RULES:
-            if _applies(rscope, scope) and rx.search(cl):
+            if not _applies(rscope, scope):
+                continue
+            line = cl if rid in _NEEDS_STRINGS else bl
+            if any(not _is_definition(line, m.start()) for m in rx.finditer(line)):
                 add(rid, sev, n, why, fix, ref, ev)
-        guarded = "pcall" in "\n".join(code_lines[max(0, n - 4):n])
-        if _DS_CALL.search(cl) and not guarded:
+        ds = [m for m in _DS_CALL.finditer(bl) if not guarded(line_at + m.start())]
+        web = [m for m in _WEB_CALL.finditer(bl) if not guarded(line_at + m.start())]
+        if ds:
             add("T011", "high", n, "DataStore calls throw on throttling and outages",
                 "wrap in pcall (with retry/backoff) and handle failure without wiping data",
                 REF + "persistence.md")
-        elif _WEB_CALL.search(cl) and not guarded:
+        elif web:
             add("T037", "medium", n, "this call reaches a Roblox web service and throws when it is slow or down",
                 "wrap in pcall and decide what the player gets when it fails", REF + "persistence.md")
 

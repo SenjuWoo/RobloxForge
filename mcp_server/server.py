@@ -199,13 +199,14 @@ def _collect_evidence(a):
                  "must match the observation's scenario; leaving it out does NOT match a scenario-bound "
                  "observation"},
     "revision": {"type": "string", "description":
-                 "must match the observation's revision when one was recorded"},
+                 "must match the observation's revision; one it never recorded caps the receipt"},
     "studio_id": {"type": "string", "description": "must match the observing Studio"},
     "console_errors": {"type": "integer", "default": 0},
     "playtest_performed": {"type": "boolean"},
     "screenshot_captured": {"type": "boolean"},
     "screenshot_inspected": {"type": "boolean"},
-    "limitations": {"type": ["string", "array"], "items": {"type": "string"}}}},
+    "limitations": {"type": ["string", "array"], "items": {"type": "string"}}},
+    "required": ["task"]},
       "Record a verification receipt for completed work. Claims alone are UNVERIFIED; a receipt "
       "reaches verified_playtest only by referencing an observation_id recorded by "
       "rb_collect_evidence.",
@@ -327,6 +328,85 @@ def _j(obj):
     return json.dumps(obj, indent=2, default=str)
 
 
+# Inputs are bounded so one hostile or runaway call cannot make the server echo megabytes back.
+MAX_STRING_ARG = 20000   # characters in any one string argument
+_NAME_IN_ERRORS = 80     # characters of a caller-supplied name quoted back in an error message
+
+_JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool,
+               "array": list, "object": dict}
+
+
+def _short(value):
+    text = value if isinstance(value, str) else repr(value)
+    return text if len(text) <= _NAME_IN_ERRORS else text[:_NAME_IN_ERRORS] + "..."
+
+
+def _type_ok(value, expected):
+    """JSON-Schema `type` check for the subset the tool schemas use; bool is never an integer."""
+    for name in (expected if isinstance(expected, list) else [expected]):
+        if name == "null" and value is None:
+            return True
+        py = _JSON_TYPES.get(name)
+        if py is None:
+            return True  # a type this checker does not know is not a reason to refuse
+        if isinstance(value, bool) and name in ("integer", "number"):
+            continue
+        if isinstance(value, py):
+            return True
+    return False
+
+
+def _type_name(expected):
+    return " or ".join(expected) if isinstance(expected, list) else str(expected)
+
+
+def _value_problems(key, value, spec):
+    problems = []
+    expected = spec.get("type")
+    if expected and not _type_ok(value, expected):
+        return ["%s must be %s, got %s" % (key, _type_name(expected), type(value).__name__)]
+    if isinstance(value, str) and len(value) > MAX_STRING_ARG:
+        problems.append("%s is %d characters; the limit is %d" % (key, len(value), MAX_STRING_ARG))
+    if "enum" in spec and value not in spec["enum"]:
+        problems.append("%s must be one of %s" % (key, ", ".join(map(str, spec["enum"]))))
+    if isinstance(value, list) and isinstance(spec.get("items"), dict):
+        for i, item in enumerate(value):
+            problems.extend(_value_problems("%s[%d]" % (key, i), item, spec["items"]))
+    if isinstance(value, dict) and isinstance(spec.get("additionalProperties"), dict):
+        for k, item in value.items():
+            problems.extend(_value_problems("%s.%s" % (key, _short(k)), item, spec["additionalProperties"]))
+    return problems
+
+
+def _argument_problems(schema, args):
+    """What is wrong with `args` against a tool's declared schema. Values are never quoted back."""
+    props = schema.get("properties") or {}
+    problems = ["missing required argument %s" % key for key in schema.get("required") or []
+                if args.get(key) is None]
+    for key, value in args.items():
+        if key not in props:
+            problems.append("unknown argument %s" % _short(key))
+        elif value is not None:
+            problems.extend(_value_problems(key, value, props[key]))
+    return problems
+
+
+def _usage(name, schema):
+    """The working call, from the schema: `rb_docs_search {query: string (required), limit: integer}`."""
+    required = schema.get("required") or []
+    parts = ["%s: %s%s" % (key, _type_name(spec.get("type", "any")), " (required)" if key in required else "")
+             for key, spec in (schema.get("properties") or {}).items()]
+    return "%s {%s}" % (name, ", ".join(parts))
+
+
+def _request_id(req):
+    """The id to answer with: a JSON-RPC id is a string, a number or null; anything else answers null."""
+    rid = req.get("id") if isinstance(req, dict) else None
+    if rid is None or isinstance(rid, str) or (isinstance(rid, (int, float)) and not isinstance(rid, bool)):
+        return rid
+    return None
+
+
 def handle(req):
     if not isinstance(req, dict):
         # a bare `[1]` or `"x"` on stdin must not kill the session
@@ -335,6 +415,12 @@ def handle(req):
     method = req.get("method")
     if "id" not in req:
         return None  # notification: never answered, per JSON-RPC 2.0 / MCP
+    if req.get("id") is not None and _request_id(req) is None:
+        return {"jsonrpc": "2.0", "id": None,
+                "error": {"code": -32600, "message": "invalid request: id must be a string or a number"}}
+    if isinstance(method, str) and method.startswith("notifications/"):
+        # A notification sent with an id is a request in JSON-RPC terms: answer it, or the client waits.
+        return {"jsonrpc": "2.0", "id": req.get("id"), "result": {}}
     if method == "initialize":
         params = req.get("params") if isinstance(req.get("params"), dict) else {}
         asked = params.get("protocolVersion")
@@ -343,8 +429,6 @@ def handle(req):
         if version != "2024-11-05":
             result["instructions"] = INSTRUCTIONS  # field introduced in 2025-03-26
         return {"jsonrpc": "2.0", "id": req.get("id"), "result": result}
-    if method == "notifications/initialized":
-        return None  # already handled above; kept for clarity
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req.get("id"), "result": {}}
     if method == "tools/list":
@@ -355,15 +439,28 @@ def handle(req):
         params = req.get("params") if isinstance(req.get("params"), dict) else {}
         name = params.get("name")
         args = params.get("arguments") or {}
+        if not isinstance(name, str):
+            return {"jsonrpc": "2.0", "id": req.get("id"),
+                    "error": {"code": -32602, "message": "tool name must be a string, got %s"
+                              % type(name).__name__}}
         entry = TOOLS.get(name)
         if not entry:
             return {"jsonrpc": "2.0", "id": req.get("id"),
-                    "error": {"code": -32602, "message": "unknown tool %r" % name}}
+                    "error": {"code": -32602, "message": "unknown tool %r" % _short(name)}}
         if not isinstance(args, dict):
             return {"jsonrpc": "2.0", "id": req.get("id"),
                     "error": {"code": -32602, "message": "arguments must be an object, got %s"
                               % type(args).__name__}}
-        fn = entry[0]
+        fn, schema = entry[0], entry[1]
+        problems = _argument_problems(schema, args)
+        if problems:
+            # A tool-level error rather than a protocol error: the calling model sees the message and the
+            # working call, and can retry; a JSON-RPC error often never reaches the model at all.
+            err = ForgeError("RBF-ARG-001", "%s: %s" % (name, "; ".join(problems[:8])),
+                             hint=_usage(name, schema))
+            return {"jsonrpc": "2.0", "id": req.get("id"),
+                    "result": {"content": [{"type": "text", "text": _j(err.to_dict())}], "isError": True}}
+        args = {k: v for k, v in args.items() if v is not None}  # null means "not given"
         try:
             out = fn(args)
             return {"jsonrpc": "2.0", "id": req.get("id"),
@@ -381,7 +478,7 @@ def handle(req):
                                                         "not match its implementation"}})}],
                                "isError": True}}
     return {"jsonrpc": "2.0", "id": req.get("id"),
-            "error": {"code": -32601, "message": "method not found: %r" % method}}
+            "error": {"code": -32601, "message": "method not found: %r" % _short(method)}}
 
 
 def _utf8_stdio():
@@ -395,6 +492,16 @@ def _utf8_stdio():
             pass
 
 
+def _reply(req):
+    """handle(), but nothing a request does can escape: any failure is a -32603 reply to that id."""
+    try:
+        resp = handle(req)
+        return None if resp is None else json.dumps(resp)
+    except Exception as exc:  # noqa: BLE001 - one bad request must never end the session
+        return json.dumps({"jsonrpc": "2.0", "id": _request_id(req),
+                           "error": {"code": -32603, "message": "internal error: %s" % type(exc).__name__}})
+
+
 def serve():
     _utf8_stdio()
     for line in sys.stdin:
@@ -403,16 +510,17 @@ def serve():
             continue
         try:
             req = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             # JSON-RPC 2.0: unparseable input gets a Parse error with a null id, not silence that
-            # leaves the client waiting for a reply until it times out.
+            # leaves the client waiting for a reply until it times out. Deeply nested input raises
+            # RecursionError rather than ValueError.
             resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
             sys.stdout.write(json.dumps(resp) + "\n")
             sys.stdout.flush()
             continue
-        resp = handle(req)
-        if resp is not None:
-            sys.stdout.write(json.dumps(resp) + "\n")
+        out = _reply(req)
+        if out is not None:
+            sys.stdout.write(out + "\n")
             sys.stdout.flush()
 
 

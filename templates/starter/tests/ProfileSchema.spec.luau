@@ -20,6 +20,12 @@ assert(kept.Upgrades.Bad == 0, "a non-number level becomes 0")
 assert((kept.Upgrades :: any)[5] == nil, "a non-string upgrade id is dropped")
 assert((kept :: any).Admin == nil, "unknown fields are dropped")
 
+-- Data from a newer version must be refused, never reconciled: reconcile would strip its new fields.
+local newer = { Schema = ProfileSchema.CURRENT + 1, Coins = 5, Gems = 3 }
+assert(ProfileSchema.isNewer(newer), "a profile from a newer schema is recognised")
+assert(not ProfileSchema.isNewer({ Schema = ProfileSchema.CURRENT }), "the current schema is not newer")
+assert(not ProfileSchema.isNewer(nil) and not ProfileSchema.isNewer({ Schema = "9" }), "junk is not newer")
+
 -- reconcile returns a copy: saving must never hand the live table to the data store.
 local live = ProfileSchema.fresh()
 live.Upgrades.Power = 2

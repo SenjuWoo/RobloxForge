@@ -17,7 +17,7 @@ improve AI reliability.
 - **Lune** — standalone Luau runtime and Roblox data tooling.
 - **run-in-roblox** — run scripts/places in Studio from CLI for automation.
 
-## Current researched versions (verified 2026-11-01 against GitHub releases)
+## Current researched versions (verified 2026-12-01 against GitHub releases)
 
 Treat these as a snapshot; verify before pinning a new project.
 - Rojo 7.7.1

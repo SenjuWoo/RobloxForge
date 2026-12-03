@@ -22,18 +22,18 @@ Studio plugin (sends the DataModel tree so requires and instance paths type-chec
 ```toml
 # rokit.toml (commit it; run `rokit install`)
 [tools]
-rojo = "rojo-rbx/rojo@7.7.0"
+rojo = "rojo-rbx/rojo@7.7.1"
 wally = "UpliftGames/wally@0.3.2"
-lune = "lune-org/lune@0.10.5"
+lune = "lune-org/lune@0.11.2"
 stylua = "JohnnyMorganz/StyLua@2.6.0"
-selene = "Kampfkarren/selene@0.31.0"
+selene = "Kampfkarren/selene@0.33.0"
 luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1"
 darklua = "seaofvoices/darklua@0.19.0"
 ```
 
 Install Rokit: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`
 (Windows: `install.ps1`). Add tools with `rokit add owner/repo`. Versions above are current as of
-September 2026; bump deliberately. (Aftman and Foreman are older equivalents.)
+December 2026; bump deliberately. (Aftman and Foreman are older equivalents.)
 
 ## Rojo project
 

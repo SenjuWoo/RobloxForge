@@ -97,6 +97,8 @@ If a specialist and a reference here disagree on an API fact, the specialist and
 - `backed_up` - push replaced a source it had not written (a first push, or `--force`) and kept the old one.
 - `rolled_back` / `rollback_failed` - the write failed and the previous source was (or was not) restored.
   A `rollback_failed` means **stop**: the original may sit in `ServerStorage.rbforge_backups`.
+- `error` / `not_attempted` - the push died on that file; the files before it landed and are listed, the
+  ones after it were not tried. `ledger_error` means the push worked but its history row was not saved.
 - A per-file result is not a transaction: a batch can be partly applied. Push, then verify the ones
   that failed before touching anything else.
 
@@ -184,7 +186,7 @@ without calling it.
 
 **Inspecting a live place?** Never improvise inspection Luau: `rbforge probe <name>` / MCP
 `rb_studio_probe` returns a reviewed snippet (console, gui-overflow, ray-all, box-scan, hide/restore,
-camera-pin, capture-quality, goto, scene-audit, sound-audit, ui-audit, player-state, whereis, remotes, perf)
+camera-pin, capture-quality, goto, scene-audit, sound-audit, ui-audit, player-state, whereis, remotes, perf, assembly-check, camera-free, device-layout, group-check, save-check, scale-check, walk-sweep, wall-sweep, world-audit)
 for `execute_luau`.
 Before Studio, run `rbforge review --kind traps` (MCP `rb_traps_review`).
 

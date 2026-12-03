@@ -88,8 +88,10 @@ def render(name, overrides=None):
         if "\n" in v or "\r" in v:
             raise ForgeError("RBF-ARG-001", "parameter %r must be a single-line Luau expression" % k)
         values[k] = v
+    # Judged on the template, not the result: an override such as {{1}} (a nested Luau table) is a
+    # value, and searching the substituted text called it an unfilled placeholder.
+    left = sorted({n for n in _PLACEHOLDER.findall(meta["code"]) if n not in values})
     code = _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), meta["code"])
-    left = _PLACEHOLDER.findall(code)
     if left:
         raise ForgeError("RBF-ARG-001", "probe %s has unfilled placeholders: %s" % (name, ", ".join(left)))
     dm = meta["datamodel"]

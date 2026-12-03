@@ -30,10 +30,20 @@ def home():
     """
     env = os.environ.get("RBFORGE_HOME")
     if env:
-        return _ensure(env)
+        # Unexpanded, '~/x' created a literal '~' folder in the current directory.
+        return _ensure(expand(env))
     base = local_appdata()
     if base:
-        return _ensure(os.path.join(base, "RobloxForge"))
+        state = os.path.join(base, "RobloxForge")
+        if not os.path.isdir(state):
+            # First run: a shell inside a packaged desktop app would create a private copy that no
+            # other terminal sees (msix.py). Once the real folder exists this costs one isdir().
+            from . import msix
+            try:
+                msix.make_real_dir(state)
+            except OSError:
+                pass  # _ensure reports it
+        return _ensure(state)
     return _ensure(os.path.join(REPO_ROOT, ".rbforge-home"))
 
 

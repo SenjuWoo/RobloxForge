@@ -15,8 +15,6 @@ tools that perform it.
   unavailable       a hard dependency is missing
   unsupported       not implemented in this build, on purpose
 """
-import copy
-
 from . import docs as docs_mod
 from . import studio as studio_mod
 from . import tooling as tooling_mod
@@ -109,9 +107,13 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
     if not fresh["present"]:
         matrix["docs_search"] = _cap("unavailable", "creator-docs cache not downloaded yet",
                                      fix="run: rbforge docs update")
+    elif fresh["age_hours"] is None:
+        # No fetch time on record (a copied cache, or the state file was lost): "0h old" would be a lie.
+        matrix["docs_search"] = _cap("available", "cache present, age unknown (no fetch time recorded)",
+                                     freshness=fresh, fix="run: rbforge docs update")
     elif fresh["stale"]:
         matrix["docs_search"] = _cap("available", "cache present but %.0fh old" %
-                                     (fresh["age_hours"] or 0), freshness=fresh)
+                                     fresh["age_hours"], freshness=fresh)
     else:
         matrix["docs_search"] = _cap("verified", "%d documents indexed, %.1fh old" %
                                      (fresh["indexed_documents"] or 0, fresh["age_hours"] or 0),
@@ -126,7 +128,9 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
         "available", "static heuristics over Luau sources; not a runtime proof")
     matrix["security_review"] = _cap(
         "available", "static heuristics for client-authority and unvalidated remotes")
-    matrix["scaffolding"] = _cap("available", "generic, obby, simulator and tycoon templates")
+    matrix["scaffolding"] = _cap(
+        "available", "one starter project (rbforge new, any genre) plus genre plans in "
+                     "templates/genre/*.md")
     matrix["verification_contract"] = _cap("available", "plans and receipts, evidence-gated")
     matrix["project_analysis"] = _cap(
         "available", "filesystem projects; live-only places need the official MCP")
@@ -146,10 +150,6 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
         else _cap("optional", "install rojo to sync a filesystem project into Studio"))
 
     return matrix
-
-
-def snapshot(**kw):
-    return copy.deepcopy(compute(**kw))
 
 
 def summarize(matrix):

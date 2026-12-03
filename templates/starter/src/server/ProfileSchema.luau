@@ -36,6 +36,13 @@ local function migrate(raw: { [any]: any }): { [any]: any }
 	return raw
 end
 
+-- True when saved data was written by a newer version of the game than this one. reconcile() would
+-- drop the fields that version added and stamp the profile with an older schema, so a caller must
+-- refuse such data instead of loading (and later saving) it.
+function ProfileSchema.isNewer(raw: any): boolean
+	return type(raw) == "table" and type(raw.Schema) == "number" and raw.Schema > ProfileSchema.CURRENT
+end
+
 -- Any value in, a valid Profile out. Unknown fields are dropped; missing ones take the default.
 function ProfileSchema.reconcile(raw: any): Profile
 	local profile = ProfileSchema.fresh()

@@ -3,7 +3,7 @@
 The release workflow used to run `python tests/run_tests.py || echo "tests not shipped"` inside the
 archive - a check that could not fail, because tests/ is deliberately not shipped. This script
 tests what a downloader actually gets: the package imports, the CLI starts, an offline command
-produces real output, both skills are present, and the MCP server answers `initialize` and
+produces real output, the skill catalog is present, and the MCP server answers `initialize` and
 `tools/list`. Any failure exits non-zero so the release stops.
 """
 import json

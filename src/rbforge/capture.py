@@ -25,7 +25,7 @@ import time
 
 from .errors import ForgeError
 
-VIEW_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+VIEW_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}\Z")  # \Z: `$` let "a\n" through into a file name
 # bytes per pixel below this = a frame of almost one colour (a blank capture measured 0.012; real ones 0.1-0.2)
 BLANK_BYTES_PER_PIXEL = 0.03
 SHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
@@ -207,14 +207,16 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                 report["warnings"].append("Studio may not be in front (%s): a covered or minimized viewport "
                                           "captures blank" % report["foreground"]["detail"])
         cam_type = s.luau(_SAVE_CAMERA, dm)
-        if dm != "Edit" and "Scriptable" in str(cam_type):
-            report["warnings"].append("the camera is Scriptable in Play: the game drives it, so camera "
-                                      "arguments will be ignored")
-        q = None
-        if quality:
-            q = s.luau(probes.render("capture-quality", {"level": str(int(quality))})["code"], dm)
-            report["quality"] = q
+        # From here on the camera is saved on workspace: a failing quality call used to skip the restore,
+        # leaving ForgeSavedCamera behind, and `rbforge save` then refused the place.
         try:
+            if dm != "Edit" and "Scriptable" in str(cam_type):
+                report["warnings"].append("the camera is Scriptable in Play: the game drives it, so camera "
+                                          "arguments will be ignored")
+            q = None
+            if quality:
+                q = s.luau(probes.render("capture-quality", {"level": str(int(quality))})["code"], dm)
+                report["quality"] = q
             for i, v in enumerate(views):
                 entry = {"name": v["name"], "position": v["position"], "look": v["look"]}
                 report["views"].append(entry)
@@ -246,7 +248,8 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                 entry.update({"file": os.path.abspath(path), "bytes": len(raw), "mime": mime,
                               "sha256": hashlib.sha256(raw).hexdigest(),
                               "width": size[0] if size else None, "height": size[1] if size else None,
-                              "blank": looks_blank(raw)})
+                              # Only JPEG frames are judged; None says "not judged", not "not blank".
+                              "blank": looks_blank(raw) if mime == "image/jpeg" else None})
                 if entry["blank"]:
                     entry["error"] = ("looks blank (%.3f bytes/pixel): Studio was covered or minimized"
                                       % (len(raw) / float(size[0] * size[1])))

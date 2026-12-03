@@ -45,9 +45,15 @@ class Session:
         from . import jobs
         jobs.refuse_if_held()
         self.timeout = timeout
-        self.proc = subprocess.Popen(studio_mod.mcp_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-                                     bufsize=1)
+        cmd = studio_mod.mcp_command()
+        try:
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                                         bufsize=1)
+        except OSError as exc:
+            # A launcher that exists but cannot run raised a raw OSError, which the CLI called a bad path.
+            raise ForgeError("RBF-MCP-002", "cannot start the Studio MCP launcher: %s" % exc,
+                             hint="reinstall or update Roblox Studio, or fix RBFORGE_MCP_LAUNCHER; `rbforge doctor`")
         self.lines, self.next_id = [], 0
         self.studio_name = None
         threading.Thread(target=self._read, daemon=True).start()
@@ -74,7 +80,9 @@ class Session:
             self.proc.stdin.write(json.dumps(msg) + "\n")
             self.proc.stdin.flush()
         except (OSError, ValueError) as exc:
-            raise ForgeError("RBF-MCP-002", "Studio MCP pipe closed: %s" % exc,
+            code = self.proc.poll()
+            raise ForgeError("RBF-MCP-002", "Studio MCP pipe closed: %s%s"
+                             % (exc, "" if code is None else " (the launcher exited, code %s)" % code),
                              hint="is Studio open with the MCP server enabled? run `rbforge doctor`")
 
     def request(self, method, params):
@@ -82,6 +90,11 @@ class Session:
         rid = self.next_id
         self._send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
         msg = studio_mod._await_id(self.lines, rid, self.proc, self.timeout)
+        if msg is None and self.proc.poll() is not None:
+            # A server that exits at once used to be reported as "no response within 120s" after 0.1 s.
+            raise ForgeError("RBF-MCP-002", "the Studio MCP launcher exited (code %s) before answering %s"
+                             % (self.proc.returncode, method),
+                             hint="run the launcher by hand to see its error; `rbforge doctor`")
         if msg is None:
             raise ForgeError("RBF-MCP-003", "no response to %s within %.0fs" % (method, self.timeout),
                              hint="Studio may be busy (a long execute_luau) or closed; `rbforge doctor`")
@@ -122,10 +135,7 @@ class Session:
         session fail with "0 Studio instances open" while Studio sat at "MCP Ready", so the list is
         polled until it answers (RBFORGE_STUDIO_WAIT seconds, default 15).
         """
-        try:
-            wait = float(os.environ.get("RBFORGE_STUDIO_WAIT") or 15)
-        except ValueError:
-            wait = 15.0
+        wait = studio_mod.studio_wait()
         deadline = time.time() + wait
         studios = self._list_studios()
         while (not studios or (wanted and not any(s.get("id") == wanted for s in studios))) \
@@ -163,11 +173,12 @@ class Session:
 
 # ------------------------------------------------------------------ rojo mapping
 
-def rojo_targets(project_file, spellings=None):
+def rojo_targets(project_file, spellings=None, missing=None):
     """file path (normcase) -> (dotted parent path in the DataModel, instance name, class).
 
     `spellings`, when given, is filled with normcase path -> the path as spelled on disk, so reports
-    can name `src/Shop.luau` instead of the lowercased key.
+    can name `src/Shop.luau` instead of the lowercased key. `missing`, when given, collects the
+    `$path` values that point at nothing (an `{"optional": ...}` path that is absent is not missing).
     """
     root = os.path.dirname(os.path.abspath(project_file))
     try:
@@ -195,9 +206,16 @@ def rojo_targets(project_file, spellings=None):
 
     def walk(node, path):
         p = node.get("$path")
+        optional = isinstance(p, dict)
+        if optional:
+            p = p.get("optional")
         if isinstance(p, str) and p and path:
             full = os.path.normpath(os.path.join(root, p))
-            if os.path.isdir(full):
+            if not os.path.exists(full):
+                # A typo'd path used to map nothing, and `push ALL` then reported 0 pushed, exit 0.
+                if missing is not None and not optional:
+                    missing.append(p)
+            elif os.path.isdir(full):
                 for dirpath, _dirs, files in os.walk(full):
                     rel = os.path.relpath(dirpath, full)
                     sub = [] if rel == "." else rel.replace("\\", "/").split("/")
@@ -356,7 +374,7 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         "  node = nxt\n"
         "end\n"
         "local target = node:FindFirstChild(%s)\n" % long_string(name)
-        + "local backup, backupName, created = nil, nil, nil\n"
+        + "local backup, backupName, created, copied = nil, nil, nil, nil\n"
         "if target and target.ClassName ~= %s then\n" % long_string(klass)
         + "  local store = game:GetService('ServerStorage')\n"
         "  local backups = store:FindFirstChild('rbforge_backups')\n"
@@ -364,6 +382,8 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         "  backup, backupName = target, target.Name\n"
         "  target.Name = backupName .. '_rbforge_' .. tostring(os.time() * 1000)\n"
         "  target.Parent = backups\n"
+        "  -- The moved original is a backup too: without this the report said `synced` and named none.\n"
+        "  copied = target.Name\n"
         "  target = nil\n"
         "end\n"
         "if not target then target = %s target.Name = %s target.Parent = node created = target end\n"
@@ -374,8 +394,7 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         + "local placeKey = game.PlaceId ~= 0 and tostring(game.PlaceId) or ('0:' .. game.Name)\n"
         "local expect = Http:JSONDecode(%s)[placeKey] or ''\n" % long_string(expects_json)
         + "local force = %s\n" % ("true" if force else "false")
-        + "local copied = nil\n"
-        "if prev ~= nil and not created and prev ~= src then\n"
+        + "if prev ~= nil and not created and prev ~= src then\n"
         "  local prevStamp = stamp(prev)\n"
         "  local ours = expect ~= '' and prevStamp == expect\n"
         "  if expect ~= '' and not ours and not force then\n"
@@ -467,7 +486,8 @@ def _ledger_save(project_key, updates):
     """Merge `updates` [(place, target, stamp, file)] under the lock; never loses other projects."""
     if not updates:
         return
-    from .verification import _FileLock, _write_json
+    from .jobs import _write_json
+    from .verification import _FileLock
     path = _ledger_path()
     with _FileLock(path + ".lock"):
         ledger = _ledger_load()
@@ -504,13 +524,18 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     if not os.path.isfile(project_file):
         raise ForgeError("RBF-ARG-001", "no Rojo project file at %s" % project_file,
                          hint="run from the project root or pass --project")
-    spelled = {}
-    targets = rojo_targets(project_file, spelled)
+    spelled, missing = {}, []
+    targets = rojo_targets(project_file, spelled, missing)
     project_root = os.path.dirname(os.path.abspath(project_file))
     project_key = os.path.normcase(os.path.abspath(project_file))
     parent_classes = rojo_parent_classes(project_file)
     if paths == ["ALL"]:
         files = list(targets)
+        if not files:
+            raise ForgeError("RBF-ARG-001", "%s maps no script files%s" % (
+                project_file, "; these $path entries do not exist: %s" % ", ".join(missing) if missing else ""),
+                hint="fix the $path entries (they are relative to the project file), or use "
+                     "{\"optional\": \"dir\"} for a folder that may be absent")
     else:
         files = []
         for p in paths:
@@ -526,13 +551,19 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     ledger = _ledger_load()
     updates = []
     results = []
+    ledger_error = None
     try:
         stop_reason = _push_files(studio_id, allowed_places, files, targets, show,
                                   project_file, parent_classes, ledger, project_key, force,
                                   results, updates)
     finally:
-        # Persist what landed even when a later file raised (Studio entered Play, pipe closed).
-        _ledger_save(project_key, updates)
+        # Persist what landed even when a later file raised (Studio entered Play, pipe closed). A failed
+        # write (Windows refuses os.replace while another handle has the file open; the lock times out)
+        # used to replace the push result, and the CLI then called a push that had landed a path error.
+        try:
+            _ledger_save(project_key, updates)
+        except (OSError, ForgeError) as exc:
+            ledger_error = "push ledger not saved: %s: %s" % (type(exc).__name__, exc)
     if stop_reason:
         attempted = {r["file"] for r in results}
         for f in files:
@@ -546,11 +577,14 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
                        ("unmapped", "unmapped"), ("unreadable", "unreadable"),
                        ("hierarchy", "hierarchy"), ("conflicts", "conflict"),
                        ("backup_failed", "backup_failed"), ("rolled_back", "rolled_back"),
-                       ("rollback_failed", "rollback_failed"), ("not_attempted", "not_attempted")):
+                       ("rollback_failed", "rollback_failed"), ("errors", "error"),
+                       ("not_attempted", "not_attempted")):
         out[key] = [r for r in results if r["state"] == state]
     out["backed_up"] = [{"file": r["file"], "backup": "ServerStorage.rbforge_backups." + r["backup"]}
                         for r in results if r.get("backup")]
     out["results"] = results
+    if ledger_error:
+        out["ledger_error"] = ledger_error
     out["note"] = "Edit-mode sources changed; stop/start Play to run them, and the owner saves the place"
     if out["conflicts"]:
         out["conflict_hint"] = ("these scripts were edited in Studio after the last push: copy the "
@@ -586,7 +620,9 @@ def _push_files(studio_id, allowed_places, files, targets, show, project_file,
                 continue
             parent, name, klass = targets[f]
             try:
-                with open(f, encoding="utf-8") as fh:
+                # utf-8-sig: a BOM read as utf-8 became U+FEFF at the start of Source, which Luau
+                # refuses to parse ("got Unicode character U+feff").
+                with open(f, encoding="utf-8-sig") as fh:
                     text = fh.read().replace("\r\n", "\n")
             except (OSError, UnicodeDecodeError) as exc:
                 results.append({"file": show(f), "target": None,
@@ -596,8 +632,16 @@ def _push_files(studio_id, allowed_places, files, targets, show, project_file,
             want = adler(text)
             target = "%s.%s" % (parent, name)
             expects = _ledger_expects(ledger, project_key, target)
-            got = s.luau(_push_code(parent, name, klass, text, parent_classes,
-                                    expects=expects, force=force)).strip()
+            try:
+                got = s.luau(_push_code(parent, name, klass, text, parent_classes,
+                                        expects=expects, force=force)).strip()
+            except ForgeError as exc:
+                # A timeout or a closed pipe on file N used to escape with the rows of files 1..N-1,
+                # so the JSON never said which scripts had already landed in Studio.
+                results.append({"file": show(f), "target": target, "state": "error", "ok": False,
+                                "got": None, "want": want, "why": "%s: %s" % (exc.code, exc.message)})
+                return ("%s failed (%s); Studio may hold its new source or the old one, check it before "
+                        "pushing again" % (show(f), exc.code))
             word, stamp, meta = _parse_reply(got)
             # The stamp is compared as a whole token: `endswith` let "SYNCED 13:123" match "3:123".
             state = ("synced" if word == "SYNCED" and stamp == want else
@@ -629,7 +673,7 @@ def _push_files(studio_id, allowed_places, files, targets, show, project_file,
 def _read_source(path, what):
     """File text, or a structured error instead of a traceback for a missing or unreadable file."""
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:  # a leading BOM is not Luau (see _push_files)
             return fh.read()
     except (OSError, UnicodeDecodeError) as exc:
         raise ForgeError("RBF-ARG-001", "cannot read %s %s: %s" % (what, path, exc),
@@ -746,10 +790,11 @@ def _lua_code_only(src):
 # Roblox attribute names: ASCII letters, digits and underscore, at most 100 characters, and the RBX
 # prefix is reserved. Anything else makes SetAttribute throw inside the test, which the runner could
 # only report as a TIMEOUT after the full wait.
-_ATTR_NAME = re.compile(r"^(?!RBX)[A-Za-z0-9_]{1,100}$")
+# `\Z`, not `$`: `$` also matches before a trailing newline, so "CombatTest\n" passed and broke the Luau.
+_ATTR_NAME = re.compile(r"^(?!RBX)[A-Za-z0-9_]{1,100}\Z")
 
 
-_READY_SEGMENT = re.compile(r"^[A-Za-z0-9_]+$")
+_READY_SEGMENT = re.compile(r"^[A-Za-z0-9_]+\Z")
 
 
 def parse_ready(spec):

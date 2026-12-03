@@ -1,45 +1,61 @@
-# PLAN — 0.24.0 cheaper scale, collision, balance and QA for a from-scratch rebuild
+# PLAN - 0.25.0 owner upgrade: correct, fast, lean, reproducible
 
-Goal: a big action game built with the forge was abandoned over scale, collision, balance and test
-overhead. Make those cheaper to get right in the rebuild. Rules for that rebuild: one Studio window and
-one place, no multi-client tests, the Studio MCP is mandatory, the owner plays at gates and automation
-never closes one. The previous plan is in `docs/archive/PLAN-0.23.0.md`.
+Goal: audit the whole forge against its own claims and the forge standard, fix what is broken, fragile,
+slow or wasteful, and leave it easy to continue. Public commands, file formats and content stay unless
+changing them is the fix. The previous plan is `docs/archive/PLAN-0.24.0.md`.
 
 Evidence format: `cmd:<command> @ <sha> exit=<n>`. `T=python tests/run_tests.py`.
 
-## Reproduction (live 2026-12-02, disposable place, Studio 0.749, no other Studio running, closed by PID)
+## Baseline (v0.24.0 @ 2331a2a, 2026-12-03, Windows 11, Python 3.14)
 
-| # | Friction | Reproduced? | Verdict |
-|---|---|---|---|
-| 1 | exec module cache | yes: `require` from `exec --dm Server` read 0 while the game's copy held 2; a game-owned `BindableFunction` invoked from the same exec answered 2 | build `exec --shared` (runs the file as a temporary Script, returns its value) + a loud hint when an exec file calls `require`; dev-bridge kit |
-| 2 | rbforge takes the MCP connection | **no**: a direct `execute_luau` worked right after `rbforge exec`, and during an 8 s rbforge call; two StudioMCP processes served Studio at once | fixed upstream; docs corrected (re-list only if a call says not connected); detach note reworded |
-| 3 | captures | partly: minimized Studio returned a near-blank JPEG (mean 26/255, 21 KB vs 340 KB) with no error; camera args were honoured in Play with the stock camera (a game camera that sets CFrame every frame overrides them, field report); `capture-quality` runs in Edit | build `rbforge capture --views`: foreground by PID, settle, Edit, per-view files, blank-image check, quality forced and restored in `finally`, Play warning |
-| 4 | no `--only`, long manifests | yes (no flag) | build `--only`, per-suite budget, shell-limit hint |
-| 5 | test threads die | yes: a loop spawned by the test stopped at 1 tick; one started through the game's BindableFunction kept ticking (3 -> 11) | dev-bridge kit + docs |
-| 6 | world-audit cap | yes by reading: header has no shown-of-total, default max 25, the skipped list is cut at max | build: max 0 = all, default 200, "N of M shown", every skip with its pattern |
-| 7 | collision | n/a (new) | build probes `walk-sweep`, `wall-sweep`, `group-check`, `assembly-check` |
-| 8 | scale | n/a (new) | build probe `scale-check` + kit `scale-yard` |
-| 9 | balance | n/a (new) | build kit `balance` (Lune model on the game's config) + `rbforge telemetry` CSV |
-| 10 | git-bash | not on this machine (a bundle shim exists); the repo ships only `rbforge.cmd` | ship a POSIX `rbforge` shim beside it; AI-INTEGRATION shell section |
-| 11 | save_place | n/a | build `rbforge save`: save-check first, one refusal message, `--override REASON` |
-| 12 | thin QA | n/a | kit `qa-minimal` (scaffold default); drop the receipt template and receipt box (reverses 0.23.0 D1) |
+| Measure | Before |
+|---|---|
+| Suite | 283 passed, 0 failed, 0 skipped, 65.3 s |
+| CLI cold start (`--help`) | 0.09 s (Python floor 0.03 s) |
+| `doctor --no-probe` / `doctor` | 6.27 s / 8.14 s |
+| `agent status` | 5.1 s (32.7 s on a second run: `claude mcp list`) |
+| `skills status` | 1.96 s |
+| `tools` / `capabilities` | 0.72 s / 2.63 s |
+| `check` on a fresh scaffold | 3.9 s |
+| Release zip | 1,470,811 bytes |
+| Workspace on disk | 62.5 MB (50.1 MB is `.ci-tools`, an ignored download cache) |
+| `RBFORGE_HOME/backups` | 108 folders, 27 MB |
+| `STATE.md` (read every session) | 43,184 bytes |
+| Router `SKILL.md` | 15,415 bytes; 25 `SKILL.md` 204 KB, references 353 KB (on demand) |
+| CI on HEAD, open alerts | green; 0 Dependabot, 0 code-scanning, 0 secret-scanning |
+| Tool pins vs upstream latest | all current (rojo 7.7.1, luau-lsp 1.70.1, selene 0.33.0, StyLua 2.6.0, lune 0.11.2, rokit 1.2.0) |
 
-| ID | Task | Status | Verify | Evidence |
-|---|---|---|---|---|
-| A | `servertest --only`, budget summary, shell-limit hint | done | `RBFORGE_TEST_ONLY="only:" T` | offline tests pass; live: smoke+pilot PASS, budget table, `--only pilot`, unknown name RBF-ARG-002 |
-| B | `exec --shared`, require hint | done | `RBFORGE_TEST_ONLY="exec" T` | live: plain exec 0, `--shared` 2, require note printed |
-| C | `capture --views` | done | `RBFORGE_TEST_ONLY="capture:" T` | live: 2 named views saved, not blank, framed; Play warning |
-| D | `save` wrapper | done | `RBFORGE_TEST_ONLY="save:" T` | live: refuse (exit 5) -> override saved with reason -> clean save; Play refusal |
-| E | world-audit cap; probes walk-sweep, wall-sweep, group-check, assembly-check, scale-check | done | `RBFORGE_TEST_ONLY="probes:" T` | live on planted faults + controls (STATE proven row), world-audit cap and skip list live; group-check fixed after review (CanQuery needs CanCollide=false, docs); assembly-check fixed: single-part roots skipped, character owners listed |
-| F | `templates` command; kits qa-minimal, dev-bridge, balance, scale-yard; scaffold drops receipts | done | `RBFORGE_TEST_ONLY="kits:" T` | offline: scaffold + every kit pass check static/structure/unit, Brute 40 fails the Balance spec; live: qa-minimal suites, dev-bridge fixture 100->115, scale-yard 8/8 in band |
-| G | `telemetry` CSV | done | `RBFORGE_TEST_ONLY="telemetry:" T` | live: 2 TELEMETRY lines -> CSV |
-| H | POSIX shim, docs, skills, knowledge | done | `RBFORGE_TEST_ONLY="docs:" T` | docs tests pass; Git Bash runs `./rbforge` |
-| R1 | full suite, version 0.24.0, changelog, STATE | done | `T` | 283/283 after STATE update |
-| R2 | live: every new probe on planted faults + controls, capture, save, exec --shared, kits | done | live | done 2026-12-02, disposable place, Studio closed by PID |
-| R3 | install, doctor; local commit only (no push/tag/publish: not asked) | done | `rbforge doctor` | see STATE log |
+## Tasks (ranked: broken or untrue, fragile, slow or wasteful, untidy)
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| U01 | `skills install` backed up every unmodified older install as a "user copy" (one per skill per root per release) | pending | - | `cmd:RBFORGE_TEST_ONLY="untouched older install" T` | - |
+| U02 | Live path: `push ALL` with nothing mapped exits 0; a mid-batch error hides what landed; a ledger write error replaces the result; class-change backup unreported; stale job lock on a reused pid; capture leaves `ForgeSavedCamera`; launcher path with `&`; stderr pipe stall; launcher override typo ignored; raw OSError from Session | pending | - | `cmd:RBFORGE_TEST_ONLY="live" T` + `file:tests/checks_live.py` | - |
+| U03 | Gate: clean scaffold fails without rojo; valid Rojo projects rejected; selene lints a fraction; `--changed-only`/`--base-ref` conflations and an argument injection; top-level `server/`/`client/` unseen by traps and review; stale sourcemap; empty dir; kit name `..`; rule false positives; starter DataService drops the last change on leave during a save | pending | - | `cmd:RBFORGE_TEST_ONLY="check" T` + `file:tests/checks_gate.py` | - |
+| U04 | Docs, types, assets, receipts, MCP server defects and docs-versus-code drift | pending | - | `cmd:T` | - |
+| U05 | CI tool downloads unverified, `extractall`, four near-identical scripts, wrong StyLua asset name on Intel macOS, pins not test-enforced | pending | - | `cmd:RBFORGE_TEST_ONLY="pins" T` | - |
+| U06 | A bad command line printed nothing on stdout; an internal error was a traceback; three ad hoc error shapes | pending | - | `cmd:python src/rbforge_cli.py bogus` (JSON, exit 2) | - |
+| U07 | `doctor`: no JSON, no own-payload check, no failures list, serial probes; `agent status` waits on agent CLIs; `skills status`, `tools` slow | pending | - | `cmd:python src/rbforge_cli.py doctor --no-probe --json` | - |
+| U08 | `check`: static tools and Lune specs run one after another | pending | U03 | before/after wall time | - |
+| U09 | Release: not built twice, no receipt, published asset not compared, `AI-INTEGRATION.md` (linked from the README) not shipped | pending | - | `cmd:python scripts/build_release.py HEAD --out dist` | - |
+| U10 | Agent cost and continuity: 43 KB `STATE.md`, no `AGENTS.md`, no `DECISIONS.md`, no `uabs-companion.json`, one 7000-line test file | pending | - | `file:AGENTS.md`, `file:DECISIONS.md`, `file:STATE.md` | - |
+| U11 | Dead and duplicated code | pending | U02, U03 | `cmd:T` | - |
+| U12 | Workspace waste: `.ci-tools` (50 MB), 108 skill backups (27 MB) | pending | owner agrees | report, then delete | - |
+| U13 | Version 0.25.0, changelog, README, skill text in step with the code | pending | U01-U11 | `cmd:T` | - |
+| U14 | Verifier pass, then release: push, checks green on the exact commit, tag, published asset verified, install, doctor | pending | U13 | `cmd:gh run list` + asset sha256 | - |
 
 ## Decisions
 
-- No MCP `rb_*` additions: the catalog has a size cap, and every new feature is a CLI command.
-- `save` refuses with an explicit `--override REASON` escape: a gate requires evidence, never forbids.
-- Bringing Studio forward is one Win32 foreground call on Studio's own window, not input automation.
+Policy lives in `DECISIONS.md`. Specific to this plan:
+
+- New tests go in `tests/checks_<area>.py`; `run_tests.py` executes them in its own namespace. One runner
+  and one summary stay, and two sessions can add tests without editing the same file.
+- `doctor` keeps exit 0 when Studio or a tool is absent (install scripts and CI depend on it) and exits 4
+  only when the forge's own files are incomplete.
+- Agent status reads config files first. Measured: 5.1-32.7 s through the CLIs, 0.06 s from the files.
+- `STATE.md` holds the current release only; the full record through 0.24.0 moved to `docs/archive/`.
+
+## Findings
+
+Recorded per task as they are fixed; the audit reports with file:line and command output are summarized
+in `CHANGELOG.md` under 0.25.0.

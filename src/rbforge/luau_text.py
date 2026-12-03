@@ -4,6 +4,7 @@ One scanner, shared by every heuristic that reads source text: the server-test r
 this file call SetAttribute at all", and the offline gate asks "does this file call loadstring".
 Both used to be fooled by a comment or a string that merely names the call.
 """
+import re
 
 
 def code_only(src, keep_strings=False, keep_lines=False):
@@ -16,10 +17,51 @@ def code_only(src, keep_strings=False, keep_lines=False):
     and `--` starts a comment unless it opens a long bracket. A removed comment becomes one space so
     tokens on either side never fuse. Kept strings are copied verbatim, quotes included, which lets a
     caller still see `GetService("DataStoreService")` while ignoring a comment that names it.
-    Backtick strings may hold `{expressions}`, so they are kept as code: the conservative reading.
+    In a backtick string only the literal text is a string: its `{expressions}` are code.
     """
     out = []
-    i, n = 0, len(src)
+    for kind, a, b in _segments(src):
+        if kind == "code":
+            out.append(src[a:b])
+        elif kind == "comment":
+            out.append(" ")
+            if keep_lines:
+                out.append("\n" * src.count("\n", a, b))
+        elif keep_strings:
+            out.append(src[a:b])
+        elif keep_lines:
+            out.append("\n" * src.count("\n", a, b))
+    return "".join(out)
+
+
+def masked(src):
+    """`src` with every comment and string character turned into a space; newlines and length kept.
+
+    Offsets and line numbers in the result are those of the file, so a rule can find a call in code
+    that holds no strings or comments and still report or slice the original text at the same place.
+    """
+    out = []
+    for kind, a, b in _segments(src):
+        if kind == "code":
+            out.append(src[a:b])
+        else:
+            out.append("\n".join(" " * len(part) for part in src[a:b].split("\n")))
+    return "".join(out)
+
+
+_CODE_STOP = re.compile(r"--|[\[\"'`{}]")
+_QUOTE_STOP = {'"': re.compile(r'["\\\n]'), "'": re.compile(r"['\\\n]")}
+_TICK_STOP = re.compile(r"[`\\\n{]")
+
+
+def _segments(src):
+    """(kind, start, end) runs covering `src` in order; kind is 'code', 'comment' or 'string'.
+
+    A quoted or backtick string that is not closed ends at its line: the newline stays code, so a
+    broken string never swallows the line after it.
+    """
+    segs = []
+    n = len(src)
 
     def long_bracket(at):
         """(level, end_index) for a `[=*[` opener at `at`, else (None, at)."""
@@ -35,43 +77,157 @@ def code_only(src, keep_strings=False, keep_lines=False):
             return j - at - 1, j + 1
         return None, at
 
-    while i < n:
-        ch = src[i]
-        if src.startswith("--", i):
-            start = i
-            level, after = long_bracket(i + 2)
-            if level is not None:
-                close = "]" + "=" * level + "]"
-                end = src.find(close, after)
-                i = n if end == -1 else end + len(close)
+    def add(kind, a, b):
+        if b > a:
+            segs.append((kind, a, b))
+
+    def backtick(i):
+        """Scan an interpolated string opening at `i`; `{...}` holes are scanned as code."""
+        start, j = i, i + 1
+        while True:
+            m = _TICK_STOP.search(src, j)
+            if not m:
+                j = n
+                break
+            j, c = m.start(), m.group()
+            if c == "\\":
+                j += 2
+            elif c == "`":
+                add("string", start, j + 1)
+                return j + 1
+            elif c == "\n":
+                break
+            else:  # `{` opens a hole
+                add("string", start, j + 1)
+                k = scan(j + 1, True)
+                if k >= n:
+                    return n
+                start, j = k, k + 1  # the closing `}` belongs to the string again
+        j = min(j, n)
+        add("string", start, j)
+        return j
+
+    def quoted(i):
+        """End of the quoted string opening at `i`: past its closing quote, or at its line's end."""
+        stop_rx, j = _QUOTE_STOP[src[i]], i + 1
+        while True:
+            m = stop_rx.search(src, j)
+            if not m:
+                return n
+            j = m.start()
+            if src[j] == "\\":
+                j += 2  # an escape, including `\` + newline, which continues the string
+            elif src[j] == "\n":
+                return j
             else:
-                end = src.find("\n", i)
-                i = n if end == -1 else end
-            out.append(" ")
-            if keep_lines:
-                out.append("\n" * src.count("\n", start, i))
-        elif ch == "[":
-            level, after = long_bracket(i)
-            if level is not None:
-                close = "]" + "=" * level + "]"
-                end = src.find(close, after)
-                stop = n if end == -1 else end + len(close)
-                if keep_strings:
-                    out.append(src[i:stop])
-                elif keep_lines:
-                    out.append("\n" * src.count("\n", i, stop))
-                i = stop
-            else:
-                out.append(ch)
+                return j + 1
+
+    def scan(i, hole):
+        """Scan from `i`; in a `{hole}` stop at the `}` that closes it and return its index."""
+        depth, code_at = 0, i
+        while i < n:
+            # Jump straight to the next character that can start a comment, string or hole.
+            m = _CODE_STOP.search(src, i)
+            if not m:
+                break
+            i = m.start()
+            ch = src[i]
+            if src.startswith("--", i):
+                add("code", code_at, i)
+                level, after = long_bracket(i + 2)
+                if level is not None:
+                    end = src.find("]" + "=" * level + "]", after)
+                    stop = n if end == -1 else end + level + 2
+                else:
+                    end = src.find("\n", i)
+                    stop = n if end == -1 else end
+                add("comment", i, stop)
+                i = code_at = stop
+            elif ch == "[":
+                level, after = long_bracket(i)
+                if level is None:
+                    i += 1
+                    continue
+                add("code", code_at, i)
+                end = src.find("]" + "=" * level + "]", after)
+                stop = n if end == -1 else end + level + 2
+                add("string", i, stop)
+                i = code_at = stop
+            elif ch in "\"'":
+                add("code", code_at, i)
+                stop = min(quoted(i), n)
+                add("string", i, stop)
+                i = code_at = stop
+            elif ch == "`":
+                add("code", code_at, i)
+                i = code_at = backtick(i)
+            elif hole and ch == "{":
+                depth += 1
                 i += 1
-        elif ch in "\"'":
-            start, quote, i = i, ch, i + 1
-            while i < n and src[i] != quote and src[i] != "\n":
-                i += 2 if src[i] == "\\" else 1
-            i += 1
-            if keep_strings:
-                out.append(src[start:i])
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
+            elif hole and ch == "}":
+                if depth == 0:
+                    add("code", code_at, i)
+                    return i
+                depth -= 1
+                i += 1
+            else:
+                i += 1
+        add("code", code_at, n)
+        return n
+
+    scan(0, False)
+    return segs
+
+
+_TOKEN = re.compile(r"[A-Za-z_]\w*|\d[\w.]*|==|~=|<=|>=|\.\.\.?|::|->|//|\S")
+# A token after which `if` starts an if-expression (`local x = if a then b else c`), which has no `end`.
+_EXPR_BEFORE = frozenset({"=", "(", ",", "{", "[", "return", "and", "or", "not", "..", "+", "-", "*",
+                          "/", "//", "%", "^", "#", "<", ">", "<=", ">=", "==", "~="})
+
+
+def block_end(code, at):
+    """Offset just past the `end` (or `until`) that closes the block whose opener starts at `at`.
+
+    `code` must be `masked()` text, so keywords inside strings and comments do not count. The opener
+    is `function`, `do`, `repeat` or a statement `if`; an if-expression opens nothing. Returns
+    len(code) when the block never closes.
+    """
+    depth, prev = 0, None
+    for m in _TOKEN.finditer(code, at):
+        t = m.group()
+        if t in ("function", "do", "repeat") or (t == "if" and prev not in _EXPR_BEFORE):
+            depth += 1
+        elif t in ("end", "until"):
+            depth -= 1
+            if depth <= 0:
+                return m.end()
+        prev = t
+    return len(code)
+
+
+def closing_paren(code, at):
+    """Offset of the `)` matching the `(` at `at` in `masked()` text, or -1 when it never closes."""
+    depth = 0
+    for i in range(at, len(code)):
+        c = code[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+_MODE = re.compile(r"(?m)^[ \t]*--!(strict|nonstrict|nocheck)\b")
+
+
+def type_mode(src):
+    """'strict', 'nonstrict' or 'nocheck' from the file's `--!` header, else None.
+
+    A mode comment counts anywhere before the first line of code, so ordinary comment lines above
+    `--!strict` do not hide it (luau-lsp honours it there too).
+    """
+    first = re.search(r"\S", masked(src))
+    m = _MODE.search(src, 0, first.start() if first else len(src))
+    return m.group(1) if m else None
