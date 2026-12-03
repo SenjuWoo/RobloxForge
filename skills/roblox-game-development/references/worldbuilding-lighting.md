@@ -295,7 +295,8 @@ rbforge probe assembly-check --run --dm Server
 - `wall-sweep` - knee, waist and head rays against every visible surface: WALK-THROUGH (seen, but every
   ray passes: no collider of its own and none around it) and THIN colliders under a stud.
 - `group-check` - visible parts a gameplay ray cannot hit: in a collision group that does not collide
-  with the ray's group (`RaycastParams.CollisionGroup`, Default when unset), or `CanQuery=false`.
+  with the ray's group (`RaycastParams.CollisionGroup`, Default when unset), or `CanQuery=false` with
+  `CanCollide=false` (CanQuery does nothing on a collidable part).
 - `assembly-check` - a character whose assembly root is not its HumanoidRootPart (welded gear won the
   root: an anchored part always wins, then `Massless=false`, then `RootPriority`), heavy gear, and in the
   Server datamodel who owns each unanchored assembly.

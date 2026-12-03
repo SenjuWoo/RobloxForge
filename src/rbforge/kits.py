@@ -55,6 +55,9 @@ def kit_root(name):
     return root
 
 
+TEXT_SUFFIXES = (".luau", ".lua", ".json", ".md", ".toml", ".txt")
+
+
 def copy(name, dest=".", force=False):
     root = kit_root(name)
     written, skipped = [], []
@@ -64,7 +67,15 @@ def copy(name, dest=".", force=False):
             skipped.append(rel)
             continue
         os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-        shutil.copyfile(os.path.join(root, *rel.split("/")), target)
+        src = os.path.join(root, *rel.split("/"))
+        if rel.endswith(TEXT_SUFFIXES):
+            # a Windows checkout with core.autocrlf hands us CRLF; the scaffold's StyLua wants LF
+            with open(src, "rb") as fh:
+                data = fh.read().replace(b"\r\n", b"\n")
+            with open(target, "wb") as fh:
+                fh.write(data)
+        else:
+            shutil.copyfile(src, target)
         written.append(rel)
     return {"kit": name, "to": os.path.abspath(dest), "written": written, "skipped": skipped,
             "doc": os.path.join(root, KIT_DOC),

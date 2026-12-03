@@ -49,8 +49,9 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   lookups and payloads. (docs)
 - **`WeldConstraint` keeps the offset the parts had when it was created.** Position first, weld
   second. (docs)
-- **Spatial queries and raycasts skip `CanQuery = false` parts.** A clear `GetPartBoundsInBox` does
-  not prove an area is empty (`box-scan` probe). (docs)
+- **Spatial queries and raycasts skip `CanQuery = false` parts** - once `CanCollide` is also false;
+  `CanQuery` has no effect on a collidable part. A clear `GetPartBoundsInBox` does not prove an area is
+  empty (`box-scan` probe). (docs)
 - **Raycasts obey collision groups.** A ray cast with the default `RaycastParams` (group `Default`)
   passes straight through parts whose group does not collide with `Default`. To hit a creature kept
   in its own group, set `params.CollisionGroup` to a group that meets it; a ray-only `Probe` group
@@ -143,8 +144,9 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   with no `CollisionGroup` set uses Default. Debris or VFX groups that skip Default are invisible to hit
   checks, placement rays and camera occlusion; so is any wall someone put in them. Probe `group-check`.
   (docs)
-- **`CanQuery=false` hides a part from every spatial query** while it still blocks characters if it
-  collides. (docs)
+- **`CanQuery=false` only works with `CanCollide=false`** (BasePart.CanQuery): a collidable part stays
+  visible to every ray and query whatever `CanQuery` says. A part in a group that ignores Default is
+  invisible to Default rays and lets Default characters through. (docs)
 - **Visible but walk-through:** decor with `CanCollide=false` and no invisible collider around it, or a
   collider that stops short of the mesh. Probe `wall-sweep` casts at knee, waist and head height.
   (field)
@@ -153,8 +155,8 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   the HumanoidRootPart. Set gear `Massless` or raise the root part's `RootPriority`. Probe
   `assembly-check`. (docs) An Accessory `Handle` inside a Humanoid model measured 0 mass and did not take
   the root; a plain welded part with `RootPriority 10` did. (field, 2026-12-02)
-- **A `WeldConstraint` a script builds in Edit can come out `Enabled=false`** (seen 2026-12-02 when
-  `Part0` and `Part1` were assigned before parenting); set `Enabled = true` and check `Active`. (field)
+- **A `WeldConstraint` a script built in Edit read `Enabled=false, Active=false`** (once, 2026-12-02;
+  cause not isolated). After building welds by script, read `Active` and set `Enabled = true` if needed. (field)
 - **There is no documented step-climb height**, and `Humanoid.MaxSlopeAngle` defaults to 89 degrees, so
   slopes stop nothing unless you set them. Pick your step limit from what your character climbs and check
   the world against it: probe `walk-sweep`. (docs)
