@@ -157,6 +157,15 @@ def _hermes():
     def status(_cfg=None):
         if not exe:
             return None
+        # The config file answers in a millisecond; `hermes mcp list` starts the whole CLI (8 s
+        # measured). The CLI is asked only when no config file can be read.
+        for cfg in _hermes_configs():
+            try:
+                with open(cfg, encoding="utf-8", errors="replace") as handle:
+                    found = _yaml_has_server(handle.read(), FORGE_SERVER)
+            except OSError:
+                continue
+            return {"configured": found, "detail": "read from %s" % cfg}
         done = _run([exe, "mcp", "list"])
         return {"configured": _mentions(done.stdout),
                 "detail": (done.stdout or done.stderr).strip()[-300:]}
@@ -198,11 +207,19 @@ def _claude():
     def status(_cfg=None):
         if not exe:
             return None
-        done = _run([exe, "mcp", "list"])
-        out = {"configured": _mentions(done.stdout),
-               "detail": (done.stdout or done.stderr).strip()[-300:]}
+        cfg_file = os.path.join(os.path.expanduser("~"), ".claude.json")
+        # `connect` registers at user scope, which is the top-level `mcpServers` of ~/.claude.json.
+        # `claude mcp list` health-checks every configured server first (5-32 s measured), so it is
+        # asked only when that file cannot be read.
+        servers = _claude_user_servers(cfg_file)
+        if servers is None:
+            done = _run([exe, "mcp", "list"])
+            out = {"configured": _mentions(done.stdout),
+                   "detail": (done.stdout or done.stderr).strip()[-300:]}
+        else:
+            out = {"configured": FORGE_SERVER in servers, "detail": "read from %s" % cfg_file}
         if not out["configured"]:
-            via = _claude_proxy(os.path.join(os.path.expanduser("~"), ".claude.json"))
+            via = _claude_proxy(cfg_file)
             if via:
                 out["reachable_via"] = via
         return out
@@ -234,6 +251,53 @@ def _claude():
         return "removed via `claude mcp remove`"
 
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
+
+
+def _claude_user_servers(cfg_file):
+    """Names of the user-scope MCP servers in ~/.claude.json, or None when the file cannot be read."""
+    try:
+        with open(cfg_file, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    table = data.get("mcpServers")
+    return set(table) if isinstance(table, dict) else set()
+
+
+def _hermes_configs():
+    """Hermes config files that exist. HERMES_HOME, when set, is the only home asked."""
+    env = os.environ.get("HERMES_HOME")
+    homes = [env] if env else [os.path.join(paths.local_appdata(), "hermes"),
+                               os.path.join(os.path.expanduser("~"), ".hermes")]
+    return [cfg for cfg in (os.path.join(home, "config.yaml") for home in homes) if os.path.isfile(cfg)]
+
+
+def _yaml_has_server(text, name):
+    """True when the top-level `mcp_servers:` mapping of a YAML document has the key `name`.
+
+    Hermes writes block-style YAML, so the direct children of `mcp_servers:` are the lines at the
+    first indent below it. No YAML parser ships with Python, and none is needed for one key.
+    """
+    indent = None
+    inside = False
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        depth = len(line) - len(line.lstrip(" "))
+        if depth == 0:
+            inside = line.split("#")[0].strip() == "mcp_servers:"
+            indent = None
+            continue
+        if not inside:
+            continue
+        if indent is None:
+            indent = depth
+        if depth == indent and line.strip().split(":")[0].strip("'\"") == name:
+            return True
+    return False
 
 
 def _claude_proxy(cfg_file):

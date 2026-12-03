@@ -13,21 +13,51 @@ def _line(label, value, fix=None):
 
 
 def collect(probe=True, host_vision=None):
-    """Everything doctor knows. Machine-readable form."""
-    snap = studio_mod.snapshot(probe=probe)
-    toolchain = tooling.status()
+    """Everything doctor knows. Machine-readable form.
+
+    Three causes, kept apart because they fail for different reasons: the forge's own payload
+    (`payload`), Studio and its MCP (`studio`, `mcp_probe`), and the optional toolchain (`toolchain`).
+    `failures` lists only what stops the forge itself from working; an absent Studio or tool is a
+    reported state with its fix, not a failure of this install.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Each of these waits on other processes (tasklist, the MCP handshake, eight `--version` runs),
+    # so they wait side by side: the report takes as long as the slowest, not the sum.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        snap_job = pool.submit(studio_mod.snapshot, probe=probe)
+        tools_job = pool.submit(tooling.status)
+        agents_job = pool.submit(agents.status)
+        snap, toolchain, agent_state = snap_job.result(), tools_job.result(), agents_job.result()
     caps = capabilities.compute(studio_snapshot=snap, probe=False,
                                 host_vision=host_vision, toolchain=toolchain)
+    own = payload()
     return {
         "version": _version(),
+        "payload": own,
         "studio": {k: v for k, v in snap.items() if k != "mcp_probe"},
         "mcp_probe": snap.get("mcp_probe"),
         "capabilities": caps,
         "capabilities_by_status": capabilities.summarize(caps),
         "docs": docs_mod.freshness(),
         "toolchain": toolchain,
-        "agents": agents.status(),
+        "agents": agent_state,
+        "failures": [{"check": "payload", "file": rel, "cause": "missing from this install",
+                      "fix": "restore the checkout (git checkout -- . or unpack the release again)"}
+                     for rel in own["missing"]],
     }
+
+
+def payload():
+    """The forge's own files: is this install whole? Reads the checkout only, never Studio."""
+    import os
+
+    from . import paths, skills
+    wanted = ["mcp_server/server.py", "rokit.toml", "templates/probes", "templates/kits",
+              "templates/starter", "templates/source-controlled", "templates/studio", "templates/genre"]
+    wanted += ["skills/%s/SKILL.md" % name for name in skills.OUR_SKILLS]
+    missing = [rel for rel in wanted if not os.path.exists(os.path.join(paths.REPO_ROOT, *rel.split("/")))]
+    return {"ok": not missing, "root": paths.REPO_ROOT, "checked": len(wanted), "missing": missing}
 
 
 def _version():
@@ -39,6 +69,11 @@ def render(report):
     """Human-readable doctor output. Optional absences are calm, failures loud."""
     s = report["studio"]
     lines = ["RobloxForge v%s doctor" % report["version"], ""]
+    own = report.get("payload")
+    if own:
+        lines.append(_line("RobloxForge files", "complete (%d checked)" % own["checked"] if own["ok"] else
+                           "INCOMPLETE: missing %s" % ", ".join(own["missing"][:5]),
+                           None if own["ok"] else "restore the checkout: %s" % own["root"]))
     lines.append(_line("Roblox Studio",
                        "installed (%s)" % s["studio_version"] if s["studio_installed"] else "NOT FOUND",
                        "install from roblox.com/create" if not s["studio_installed"] else None))

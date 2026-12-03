@@ -3287,6 +3287,32 @@ def _():
     assert backups, "the upgrade dropped the edited pointer without a backup"
     assert saved == "edited before the upgrade", saved
 
+@check("skills: an untouched older install is upgraded in place, with no backup and no 'user copy' claim")
+def _():
+    import rbforge
+    from rbforge import skills
+    with installed_tree() as (src, root, home, agent):
+        skills.install([agent])
+        # The next release: the skill's text changed and the version moved.
+        open(os.path.join(src, "roblox-docs", "SKILL.md"), "w").write("# roblox-docs, next release")
+        real = rbforge.__version__
+        rbforge.__version__ = "999.0.0"
+        try:
+            state = skills.state_of(os.path.join(root, "roblox-docs"))
+            result = skills.install([agent])
+            after = skills.state_of(os.path.join(root, "roblox-docs"))
+            text = open(os.path.join(root, "roblox-docs", "SKILL.md")).read()
+            backups = os.listdir(os.path.join(home, "backups")) if os.path.isdir(os.path.join(home, "backups")) else []
+        finally:
+            rbforge.__version__ = real
+    assert state.startswith("stale ("), state
+    assert after == "current" and text == "# roblox-docs, next release", (after, text)
+    # Every file matched the manifest this installer wrote, so nothing in it was the user's: a backup
+    # per skill per root per release grew to 108 copies (27 MB) on one machine.
+    assert not backups, "an unmodified install was backed up as a user copy: %r" % backups
+    assert "kept user copies" not in result[agent], result
+
+
 @check("types: project definitions win, then the cache, then a clear reason")
 def _():
     from rbforge import types as t
@@ -4392,8 +4418,9 @@ def _():
 def _fake_user_home():
     """expanduser('~') -> a temp dir, so agent config tests never read or write the real profile."""
     d = tempfile.mkdtemp(prefix="rbf-user-")
-    saved = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+    saved = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE", "HERMES_HOME")}
     os.environ["HOME"] = os.environ["USERPROFILE"] = d
+    os.environ["HERMES_HOME"] = os.path.join(d, ".hermes")  # Hermes keeps its real home under LOCALAPPDATA
     try:
         yield d
     finally:
@@ -4450,6 +4477,35 @@ def _():
         assert ["mcp", "add"] not in calls, calls
     finally:
         agents.paths.which, agents._run = old_which, old_run
+
+
+@check("agents: status reads the Claude and Hermes config files and starts neither CLI")
+def _():
+    from rbforge import agents
+    old_which, old_run = agents.paths.which, agents._run
+    calls = []
+    agents.paths.which = lambda name: "/bin/" + name
+    agents._run = lambda cmd, **k: calls.append(cmd) or type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+    try:
+        with _fake_user_home() as home:
+            os.makedirs(os.environ["HERMES_HOME"])
+            hermes_cfg = os.path.join(os.environ["HERMES_HOME"], "config.yaml")
+            claude_cfg = os.path.join(home, ".claude.json")
+            # A nested key with our name, and another server: neither is a registration.
+            open(hermes_cfg, "w").write("model: x\nmcp_servers:\n  other:\n    env:\n      robloxforge: 1\nlast: 1\n")
+            json.dump({"mcpServers": {"other": {}}, "projects": {}}, open(claude_cfg, "w"))
+            absent = agents.status(["claude", "hermes"])
+            open(hermes_cfg, "w").write("mcp_servers:\n  other:\n    command: a\n  robloxforge:\n    command: b\n")
+            json.dump({"mcpServers": {"robloxforge": {}}}, open(claude_cfg, "w"))
+            present = agents.status(["claude", "hermes"])
+            # An unreadable config is the only reason to start the CLI (5-32 s for `claude mcp list`).
+            open(claude_cfg, "w").write("{not json")
+            agents.status(["claude"])
+    finally:
+        agents.paths.which, agents._run = old_which, old_run
+    assert absent["claude"]["configured"] is False and absent["hermes"]["configured"] is False, absent
+    assert present["claude"]["configured"] is True and present["hermes"]["configured"] is True, present
+    assert [c[1:3] for c in calls] == [["mcp", "list"]], calls
 
 
 @check("agents: ~/.claude.json is replaced atomically and keeps unrelated keys")

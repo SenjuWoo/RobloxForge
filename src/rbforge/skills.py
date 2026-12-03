@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import time
 
 from . import paths
@@ -70,13 +71,7 @@ _ROOTS = {
 
 
 def _expand(p):
-    return paths.expand(p.replace("%LOCALAPPDATA%", "%LOCALAPPDATA%"))
-
-
-def root_for(agent):
-    """First skill root for this agent, if discoverable."""
-    roots = roots_for(agent)
-    return roots[0] if roots else None
+    return paths.expand(p)
 
 
 def roots_for(agent):
@@ -137,8 +132,12 @@ def _sha(path):
     return h.hexdigest()
 
 
-def safe_rel(rel, skill_dir):
+def safe_rel(rel, skill_dir, resolved=None):
     """Absolute path for a manifest entry, or None when the entry is not provably inside.
+
+    `resolved` is a dict the caller keeps for one skill directory. It holds the real path of each
+    folder already resolved, so a manifest resolves its two or three folders once instead of every
+    entry (three `GetFinalPathNameByHandle` calls each; `skills status` spent most of its time there).
 
     A manifest is user-editable data, so it can name `../victim.txt`, a drive-qualified path, or a
     link out of the tree. Anything that does not resolve inside the skill directory is refused, and
@@ -152,14 +151,35 @@ def safe_rel(rel, skill_dir):
     if any(part in ("", ".", "..") for part in parts):
         return None
     candidate = os.path.join(skill_dir, *parts)
-    root = os.path.realpath(skill_dir)
-    real = os.path.realpath(candidate)
+    resolved = {} if resolved is None else resolved
+
+    def real_dir(path):
+        if path not in resolved:
+            resolved[path] = os.path.realpath(path)
+        return resolved[path]
+
+    root = real_dir(skill_dir)
+    if _reparse_point(candidate):
+        real = os.path.realpath(candidate)
+    else:
+        # Not a link itself, so its real path is its folder's real path plus its own name.
+        real = os.path.join(real_dir(os.path.dirname(candidate)), parts[-1])
     if os.path.commonpath([root, real]) != root:
         return None  # a symlink or a crafted name escaped the tree
     return candidate
 
 
-def _read_manifest(skill_dir, version=None):
+def _reparse_point(path):
+    """True for a symlink, a junction or any other reparse point; one lstat, False when absent."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(
+        getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
+def _read_manifest(skill_dir, version=None, resolved=None):
     """A validated manifest, or None.
 
     Requires the documented shape, a version that matches the stamp, at least one entry, the
@@ -173,9 +193,10 @@ def _read_manifest(skill_dir, version=None):
         return None
     if not isinstance(data, dict) or set(data) - {"version", "files", "dirs"}:
         return None
+    resolved = {} if resolved is None else resolved
     dirs = data.get("dirs")
     if dirs is not None and (not isinstance(dirs, list)
-                             or any(safe_rel(d, skill_dir) is None for d in dirs)):
+                             or any(safe_rel(d, skill_dir, resolved) is None for d in dirs)):
         return None
     files = data.get("files")
     if not isinstance(files, dict) or not files:
@@ -187,7 +208,7 @@ def _read_manifest(skill_dir, version=None):
     for rel, want in files.items():
         if not isinstance(want, str) or len(want) != 64:
             return None
-        if safe_rel(rel, skill_dir) is None:
+        if safe_rel(rel, skill_dir, resolved) is None:
             return None
     return data
 
@@ -278,7 +299,8 @@ def state_of(skill_dir):
     version = _installed_version(skill_dir)
     if version is None:
         return "stale (unstamped)" if _looks_like_ours(skill_dir) else "foreign"
-    manifest = _read_manifest(skill_dir, version)
+    resolved = {}
+    manifest = _read_manifest(skill_dir, version, resolved)
     if manifest is None:
         if not os.path.isfile(os.path.join(skill_dir, ESSENTIAL)):
             # Pre-manifest installs can only be judged by their entry point.
@@ -290,7 +312,7 @@ def state_of(skill_dir):
         return "legacy (no manifest)"
     else:
         for rel, want in manifest["files"].items():
-            path = safe_rel(rel, skill_dir)
+            path = safe_rel(rel, skill_dir, resolved)
             if path is None or not os.path.isfile(path):
                 return "partial (missing %s)" % rel
             if _sha(path) != want:
@@ -315,9 +337,18 @@ def _combine(values):
 
 
 def status():
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Hundreds of small reads (25 skills in every root of every agent): disk-bound, so the roots
+    # are read side by side. One worker per directory keeps each result independent.
+    all_roots = {agent: roots_for(agent) for agent in _ROOTS}
+    dirs = sorted({os.path.join(r, name) for roots in all_roots.values() for r in roots for name in OUR_SKILLS})
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        states_by_dir = dict(zip(dirs, pool.map(state_of, dirs)))
+
     out = {}
     for agent in _ROOTS:
-        roots = roots_for(agent)
+        roots = all_roots[agent]
         entry = {"root": roots[0] if roots else None, "roots": roots}
         if not roots:
             entry["note"] = "skill directory not found"
@@ -326,7 +357,7 @@ def status():
             continue
         states = {}
         for name in OUR_SKILLS:
-            per_root = {r: state_of(os.path.join(r, name)) for r in roots}
+            per_root = {r: states_by_dir[os.path.join(r, name)] for r in roots}
             states[name] = _combine(list(per_root.values()))
             if len(roots) > 1:
                 entry.setdefault("by_root", {})[name] = per_root
@@ -443,15 +474,27 @@ def _plan(agent):
                 # Something on disk differs from what we recorded - an edited file, an added folder,
                 # a touched generated pointer. Never replace in place: keep a copy, always.
                 per_skill[name] = "backup-and-replace"
+            elif state.startswith("stale (") and _records_dirs(dst):
+                # An older release, and state_of just proved it untouched: every file matches the
+                # manifest that install wrote and nothing was added. It is ours, so it is replaced.
+                # Comparing it with the NEW source instead called every skill whose text changed
+                # between releases a user copy and kept a backup of it per root per upgrade.
+                per_skill[name] = "replace"
             else:
-                # Replace in place only when the whole tree - files AND directories - is provably
-                # the shipped copy. A manifest written before 0.13.11 has no `dirs`, so its word
-                # alone cannot prove that a folder or a link the user added is ours.
+                # No usable record of the tree (unstamped, legacy, or a manifest from before 0.13.11,
+                # which has no `dirs` and so cannot prove a folder or a link the user added is ours):
+                # replace in place only when files AND directories equal the shipped copy.
                 src_dir = os.path.join(src_root, name)
                 per_skill[name] = ("replace" if _matches_source(dst, src_dir)
                                    else "backup-and-replace")
         plan[root] = per_skill
     return roots, plan
+
+
+def _records_dirs(skill_dir):
+    """True when the install's own manifest inventories directories as well as files."""
+    manifest = _read_manifest(skill_dir, _installed_version(skill_dir))
+    return manifest is not None and manifest.get("dirs") is not None
 
 
 def _migration_note(migration, agent):

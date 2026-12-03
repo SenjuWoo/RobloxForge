@@ -59,23 +59,19 @@ def _which(name):
 
 
 def status():
+    from concurrent.futures import ThreadPoolExecutor
+
+    found = {name: _which(name) for name in TOOLS}
+    present = [name for name in TOOLS if found[name]]
+    # Each `--version` is a process start (a rokit shim that starts the real tool); asked together
+    # they cost one start, not eight.
+    with ThreadPoolExecutor(max_workers=len(present) or 1) as pool:
+        versions = dict(zip(present, pool.map(lambda name: _probe_version(found[name]), present)))
     out = {}
     for name, meta in TOOLS.items():
-        path = _which(name)
-        entry = {"found": bool(path), "purpose": meta["purpose"]}
-        if path:
-            entry["path"] = path
-            entry["version"] = _probe_version(path)
+        entry = {"found": bool(found[name]), "purpose": meta["purpose"]}
+        if found[name]:
+            entry["path"] = found[name]
+            entry["version"] = versions[name]
         out[name] = entry
     return out
-
-
-def recommend(project_style="studio-native"):
-    """What to install for a given workflow. Honest: studio-native needs none."""
-    if project_style == "studio-native":
-        return []
-    have = status()
-    wanted = ["rokit", "rojo", "stylua", "selene"]
-    return [{"tool": t, "purpose": TOOLS[t]["purpose"],
-             "already_installed": bool(have[t]["found"])}
-            for t in wanted if not have[t]["found"]]
