@@ -1,5 +1,87 @@
 # Changelog
 
+## 0.25.0 - 2026-12-03
+
+A whole-project audit against the forge's own claims: every finding below was reproduced before it was
+fixed and has a test. No command was removed or renamed; new JSON keys are additions.
+
+### Fixed
+- `skills install` treated every untouched older install as a user copy and backed it up, one folder per
+  skill per agent per release. An install whose files still match its manifest is now upgraded in place;
+  only edited files are backed up.
+- A mistyped command line printed nothing on stdout. It is now the JSON error object (`RBF-ARG-001`,
+  exit 2) with the usage line as the hint; a bug inside a command is `RBF-INTERNAL-001` JSON instead of
+  a traceback.
+- `push ALL` in a project whose `$path` folders do not exist exited 0; it is an argument error naming
+  them. A push that dies on one file now reports the files that landed (`error`, `not_attempted`,
+  `errors`), a failed history write no longer replaces the result (`ledger_error`), and a class-change
+  push reports the backup it made. A UTF-8 BOM no longer reaches a script's `Source`.
+- Jobs: a lock left by a dead process whose pid was reused no longer blocks new jobs or shows a dead job
+  as running; JSON state files are written through a temp file with retries.
+- `capture` restores the saved camera when a quality call fails. An official MCP launcher in a folder
+  whose name holds `&` or `^` now starts. A launcher that writes a lot to stderr no longer stalls the
+  doctor probe. A mistyped `RBFORGE_STUDIO` or `RBFORGE_MCP_LAUNCHER` is reported by `doctor` instead of
+  being ignored or raising. `RBFORGE_HOME=~/x` is expanded.
+- `check`: a fresh scaffold no longer fails on a machine without rojo (the typecheck is skipped with the
+  reason); project files that rojo builds (`optional` paths, `.toml`, `.csv`, `.yml`, `.jsonc`, two names
+  on one folder) are accepted and every `*.project.json` is validated; selene lints every project file,
+  not only `src`; a stale `sourcemap.json` no longer hides new modules; an empty folder is one clear
+  skip; `.spec.lua` files run; folders with glob characters in their names are excluded correctly.
+- `check --changed-only` on a clean tree is a pass that says it is not a whole-project audit; a bad
+  `--base-ref` is an argument error and can no longer be read as a git option.
+- Rules: `server/` and `client/` at the top level are recognised by traps, review and the project map;
+  the busy-loop, pcall, handler-body and `GetService` rules read code with strings and comments masked,
+  which removes false positives and finds the cases they missed; the remote-handler scan is linear
+  (a 200 KB line took minutes); `optimize` reads past the first 400 KB.
+- Starter project: a player who leaves while an autosave is in flight keeps the last change, and a
+  profile written by a newer schema is refused instead of being stripped and saved back.
+- `templates <name>`: `..` and `.` are not kit names.
+- MCP server: an unhashable tool name or deeply nested JSON no longer ends the server; arguments are
+  checked against each tool's schema and a mismatch is an `RBF-ARG-001` tool error; every request with an
+  id is answered; `limit` and reply sizes are bounded.
+- Receipts: a receipt that names a project, scenario or revision the observation did not record is no
+  longer `verified_playtest`; it is capped and says which field to bind.
+- `docs search`: prose queries are ranked on every term (the first and last word used to be read as
+  `Owner.member`), a qualified query needs its owner to match, result URLs no longer end in `/index`,
+  and enum, datatype, library and global pages have URLs. A git timeout during `docs update` keeps the
+  cache. `docs read` reports a missing cache as such and says when `--around` was not found.
+- `assets check`: a GLB with no triangles, no binary chunk, out-of-range accessors or invalid UTF-8 is
+  invalid (exit 2) instead of `within_limit`.
+- `plugins`: names match whole, so `AtmosphereEditor` is no longer reported as a paid tool.
+- `tools/install-toolchain.ps1`: the documented exit codes 2 and 4 reach the caller, and its pins are
+  read from `rokit.toml`.
+- CI tool installers: every download is checked against a pinned sha256, only the tool binary is
+  extracted, and the wrong asset names for Linux arm64 selene and macOS StyLua are gone.
+- On Windows, a first run from a shell inside a packaged desktop app created the state folder in that
+  app's private copy of AppData. The folder is now created for real, and `doctor` names a split copy.
+
+### Added
+- `doctor --json`, with `payload` (is this install complete), and `failures`; `doctor` exits 4 only when
+  the forge's own files are missing. An absent Studio or tool stays a reported state, exit 0.
+- `scripts/build_release.py`: the release zip from `git archive`, built twice and compared, with a
+  `.sha256` and a `.receipt.json`. The release workflow downloads the published asset and compares it.
+  `AI-INTEGRATION.md` now ships in the zip.
+- `scripts/install_ci_tools.py` and `scripts/ci-tools.lock.json` replace four separate installers; a
+  test keeps the lock, `rokit.toml`, the scaffold and the type-definition pin in agreement.
+- `AGENTS.md` (maintainer runbook), `DECISIONS.md`, `uabs-companion.json`.
+- `tools/install-toolchain.ps1 -ListPins`.
+
+### Changed
+- Speed (same machine, best of three): `doctor --no-probe` 6.27 s to 0.57 s, `doctor` 8.14 s to 1.66 s,
+  `agent status` 5.1 s to 0.17 s (it reads the agents' config files instead of starting their CLIs),
+  `skills status` 1.96 s to 0.48 s, `tools` 0.72 s to 0.34 s, `capabilities` 2.63 s to 1.87 s, `check`
+  on a new project 3.9 s to 3.15 s (the static tools, the specs and the rungs run side by side).
+- The unit rung stops starting specs after ten minutes and reports the rest as skipped.
+- A scaffold's `rokit.toml` is the forge's own file, so the pins have one source.
+- `STATE.md` holds the current release only (43 KB to under 2 KB); the earlier record is in
+  `docs/archive/`. New tests live in `tests/checks_<area>.py`; a test run removes its temp folders.
+- Prose `docs search` queries read every page: about 1.4 s, up from 0.6 s, for correct results.
+
+### Removed
+- Dead code: `tooling.recommend`, `plugins.render`, `capabilities.snapshot`, `skills.root_for`, two
+  unused rule tables in `review.py`, an unreachable receipt branch, and a `for ... do` optimize rule that
+  matched every loop.
+
 ## 0.24.0 - 2026-12-02
 
 Cheaper scale, collision, balance and QA for a from-scratch rebuild. A large action game built with the

@@ -224,7 +224,7 @@ python src\rbforge_cli.py agent connect all
 
 ## Status
 
-0.23.0. Only what was observed is listed as verified.
+0.25.0. Only what was observed is listed as verified.
 
 | Area | Status |
 |---|---|
