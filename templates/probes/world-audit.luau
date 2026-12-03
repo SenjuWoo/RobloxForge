@@ -1,12 +1,13 @@
 -- probe: world-audit
 -- datamodel: any
--- params: root=workspace gap=1 overlap=0.35 reach=40 skip={} max=25
+-- params: root=workspace gap=1 overlap=0.35 reach=40 skip={} max=200
 -- purpose: Placement audit of a built world: anchored pieces with nothing under or beside them (floating), pieces
 --   whose parts stand inside another piece's parts (a tent in a tower, stones through a wagon), and attachments
 --   far from their part (set by world position before they had a parent). A piece is a direct child of root, or
 --   of a Folder under it. Every line names the piece and a position; every line is a lead, not a verdict. Names
---   in skip (Luau patterns) are left out of the floating check and listed, so a skip never hides silently.
---   Run after every world rebuild, then still look at a capture.
+--   in skip (Luau patterns) are left out of the floating check and every one is listed with the pattern that
+--   matched, so a skip never hides silently. max caps the lines per section (0 = no cap); a capped section
+--   says "N of M shown". Run after every world rebuild, then still look at a capture.
 local root = {{root}}
 local GAP, OVERLAP, REACH, MAX = {{gap}}, {{overlap}}, {{reach}}, {{max}}
 local SKIP = {{skip}}
@@ -72,12 +73,16 @@ local function boxOf(piece)
 	return piece:GetBoundingBox()
 end
 local function skipped(name)
+	-- the pattern that matched, so the report can say why a piece was left out
 	for _, pattern in SKIP do
 		if string.find(name, pattern) then
-			return true
+			return pattern
 		end
 	end
-	return false
+	return nil
+end
+local function shown(n)
+	return if MAX > 0 then math.min(n, MAX) else n
 end
 
 -- 1. Floating: no ray below the footprint meets anything within GAP, and nothing touches the box ----
@@ -86,8 +91,9 @@ for _, piece in pieces do
 	breathe()
 	local parts = partsOf(piece)
 	if #parts > 0 and anchored(parts) then
-		if skipped(piece.Name) then
-			table.insert(skippedNames, piece.Name)
+		local why = skipped(piece.Name)
+		if why then
+			table.insert(skippedNames, string.format("%s (skip %q)", piece:GetFullName(), why))
 		else
 			local cf, size = boxOf(piece)
 			local params = RaycastParams.new()
@@ -246,28 +252,31 @@ end
 
 -- Report --------------------------------------------------------------------------------------------
 local leads = #floating + #inside + #stray
+local hidden = (#floating - shown(#floating)) + (#inside - shown(#inside)) + (#stray - shown(#stray))
 local out = {
 	string.format(
-		"WORLD-AUDIT %s: %d pieces, %d attachments under %s (gap %.1f, overlap %.2f, reach %d)",
+		"WORLD-AUDIT %s: %d pieces, %d attachments under %s (gap %.1f, overlap %.2f, reach %d)%s",
 		leads == 0 and "clean" or (leads .. " leads"),
 		#pieces,
 		attachments,
 		root:GetFullName(),
 		GAP,
 		OVERLAP,
-		REACH
+		REACH,
+		if hidden > 0 then string.format(" - %d LEADS NOT SHOWN: rerun with max=0", hidden) else ""
 	),
 }
 local function section(title, list, line)
 	if #list == 0 then
 		return
 	end
-	table.insert(out, string.format("%s (%d):", title, #list))
-	for i = 1, math.min(#list, MAX) do
-		table.insert(out, "  " .. line(list[i]))
+	if shown(#list) < #list then
+		table.insert(out, string.format("%s (%d of %d shown, max=%d; max=0 shows all):", title, shown(#list), #list, MAX))
+	else
+		table.insert(out, string.format("%s (%d):", title, #list))
 	end
-	if #list > MAX then
-		table.insert(out, string.format("  ... %d more", #list - MAX))
+	for i = 1, shown(#list) do
+		table.insert(out, "  " .. line(list[i]))
 	end
 end
 section("FLOATING", floating, function(f)
@@ -285,7 +294,10 @@ section("STRAY ATTACHMENT", stray, function(s)
 	return string.format("%s %.0f studs from its part, at %s", s.a:GetFullName(), s.off, where(s.a.WorldPosition))
 end)
 if #skippedNames > 0 then
+	-- Every skip, with the pattern that matched: a skip list must never hide a piece without saying so.
 	table.sort(skippedNames)
-	table.insert(out, string.format("SKIPPED from the floating check (%d): %s", #skippedNames, table.concat(skippedNames, ", ", 1, math.min(#skippedNames, MAX))))
+	section("SKIPPED from the floating check", skippedNames, function(s)
+		return s
+	end)
 end
 return table.concat(out, "\n")

@@ -12,6 +12,8 @@ Codes are stable strings; agents may branch on them.
     RBF-TYPES-*    Roblox type definitions for luau-lsp (download / digest)
     RBF-VERIFY-*   verification contract / receipts
     RBF-AGENT-*    agent config + skill installation
+    RBF-SAVE-*     save refused: the place holds test state (save-check)
+    RBF-CAPTURE-*  screen capture failed or looked blank
     RBF-ARG-*      caller supplied bad input
 """
 
@@ -37,6 +39,8 @@ _EXIT_BY_PREFIX = {
     "RBF-TYPES": ExitCode.DEPENDENCY,
     "RBF-VERIFY": ExitCode.VALIDATION,
     "RBF-AGENT": ExitCode.GENERIC,
+    "RBF-SAVE": ExitCode.REFUSED,
+    "RBF-CAPTURE": ExitCode.GENERIC,
 }
 
 

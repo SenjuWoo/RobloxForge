@@ -1,0 +1,6 @@
+{
+  "suites": [
+    { "name": "smoke", "file": "Smoke.server.luau", "attr": "SmokeTest", "timeout": 60 },
+    { "name": "pilot", "file": "Pilot.client.luau", "attr": "PilotTest", "datamodel": "Client", "timeout": 60 }
+  ]
+}

@@ -261,7 +261,44 @@ It reports floating pieces (a downward ray from the piece's footprint finds noth
 whose bounding boxes overlap past a tolerance, and attachments far from their part, each with a position.
 Every line is a lead. **Then look:** the one floater that audit was told to skip (a shield rail in mid-air)
 was found only in a capture. A skip list hides exactly the case you stopped checking, so the probe prints
-what it skipped.
+what it skipped, each with the pattern that matched, and says "N of M shown" when a section is capped
+(`max`, default 200; `max=0` shows all).
+
+## Scale first, then collision
+
+The owner of an abandoned action game named scale and collision as the two pains that kept coming back.
+Both are cheap to settle before content and expensive after it.
+
+**Scale before the first building.** Doors, steps, benches, walls and creature classes are sized against
+the avatar the game uses, not guessed. `rbforge templates scale-yard` builds a stock R15 mannequin beside
+the game's reference sizes (Edit, 400 studs off the origin, removed afterwards); `rbforge capture` shoots
+it from three sides; the `scale-check` probe measures the avatar (bounding-box height H, HipHeight, part
+sizes; StarterPlayer's jump height and slope limit) and reports each reference as a multiple of H,
+out-of-band first. Its bands are starting points to tune once the owner has walked through the door, not
+engine facts. Two engine numbers it reads instead of guessing: `CharacterJumpHeight` (7.2 studs by
+default: a wall lower than that is a step for a player) and `CharacterMaxSlopeAngle` (89 degrees by
+default, so a slope limit only exists if the game sets one). The engine documents no step-climb height:
+set it from what your character actually climbs.
+
+**Collision after every rebuild**, short and ranked, each line with a position:
+
+```text
+rbforge probe walk-sweep --run --set center=Vector3.new(0,0,0) --set size=Vector3.new(512,0,512)
+rbforge probe wall-sweep --run --set root=workspace.World --set skip='{"Leaf","Grass"}'
+rbforge probe group-check --run
+rbforge probe assembly-check --run --dm Server
+```
+
+- `walk-sweep` - a grid of downward rays as a character's ground check sees it: holes, steps too tall to
+  walk up but too low to be a wall, ground steeper than the slope limit; grouped into regions, largest
+  first.
+- `wall-sweep` - knee, waist and head rays against every visible surface: WALK-THROUGH (seen, but every
+  ray passes: no collider of its own and none around it) and THIN colliders under a stud.
+- `group-check` - visible parts a gameplay ray cannot hit: in a collision group that does not collide
+  with the ray's group (`RaycastParams.CollisionGroup`, Default when unset), or `CanQuery=false`.
+- `assembly-check` - a character whose assembly root is not its HumanoidRootPart (welded gear won the
+  root: an anchored part always wins, then `Massless=false`, then `RootPriority`), heavy gear, and in the
+  Server datamodel who owns each unanchored assembly.
 
 ## Checklist before calling a world done
 
@@ -271,4 +308,6 @@ what it skipped.
 - [ ] exactly one lighting preset, applied and screenshotted - at night too
 - [ ] a landmark is visible from the spawn exit
 - [ ] `world-audit` probe clean (or every lead explained) after the last rebuild
+- [ ] `scale-check` references in band (the bands tuned with the owner), scale yard removed
+- [ ] `walk-sweep`, `wall-sweep`, `group-check` and `assembly-check` clean or explained
 - [ ] `screen_capture` framed on the playable area, and actually looked at

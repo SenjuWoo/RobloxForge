@@ -1,0 +1,7 @@
+{
+  "views": [
+    { "name": "yard-front", "position": [30, 6, -360], "look": [30, 4, -400] },
+    { "name": "yard-side", "position": [-30, 8, -400], "look": [20, 4, -400] },
+    { "name": "yard-high", "position": [30, 45, -365], "look": [30, 0, -400] }
+  ]
+}

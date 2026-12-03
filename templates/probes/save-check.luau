@@ -1,10 +1,11 @@
 -- probe: save-check
 -- datamodel: Edit
--- params: attrs={"QaSlot"} prefixes={"Stage","Debug"} roots={game:GetService("ServerStorage"),workspace,game:GetService("ReplicatedStorage")}
+-- params: attrs={"QaSlot"} prefixes={"Stage","Debug","Forge"} roots={game:GetService("ServerStorage"),workspace,game:GetService("ReplicatedStorage")}
 -- purpose: Before save_place: is anything in the Edit place that a test or stage left behind? Lists the named
 --   test attributes (attrs) and any attribute starting with one of prefixes on the roots, and says whether a
 --   playtest is running. Ends with "safe to save_place: yes" or "no" and why. RobloxForge cannot block the MCP's
---   save_place itself: run this first, and clear what it lists. Set attrs to your project's own slot names.
+--   save_place itself: run this first, and clear what it lists (`rbforge save` does both). Set attrs to your
+--   project's own slot names. Forge* attributes are what an interrupted capture or quality probe left behind.
 local RunService = game:GetService("RunService")
 local ATTRS, PREFIXES, ROOTS = {{attrs}}, {{prefixes}}, {{roots}}
 local named = {}

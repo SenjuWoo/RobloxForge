@@ -1,0 +1,4 @@
+#!/bin/sh
+# RobloxForge CLI launcher for POSIX shells (Git Bash, MSYS, WSL, macOS, Linux): `rbforge <command>`.
+# Git Bash does not run rbforge.cmd by its bare name; this file sits beside it so both shells find `rbforge`.
+exec "${UABS_PYTHON:-python}" "$(dirname "$0")/src/rbforge_cli.py" "$@"

@@ -175,12 +175,20 @@ look_at_position = look)`. A screenshot you did not look at is not evidence.
 - **Bring Studio to the front before `screen_capture`.** With another window over Studio's 3D view the
   capture times out, and a timed-out capture can drop the Studio connection for about half a minute;
   `list_roblox_studios` brings it back. A background Studio also renders at reduced rate and quality.
+  A **minimized** Studio does not time out: it returns a near-blank frame with no error (live 2026-12-02,
+  Studio 0.749: mean brightness 26/255, 21 KB against 340 KB for a real frame at 1691x1074).
+  `rbforge capture --views views.json --out captures/` does the whole routine: fronts Studio's window,
+  forces render quality, places the camera, waits `--settle` (2.5 s), captures each named view to
+  `<name>.jpg`, flags blank frames, stops the batch at a timeout, and restores quality and the editor
+  camera whatever happened.
 - **Let the view settle before capturing.** Move the camera (`execute_luau` or a Studio-only camera
   attribute your client reads), wait about 2.5 s, then capture. Captured straight after a move, distant
   terrain shows LOD seams that look like geometry faults but are not.
-- **One StudioMCP process owns Studio's connection at a time.** Every `rbforge` live command starts its
-  own; the agent's own MCP connection then has to find Studio again. After an `rbforge push`, `exec`,
-  `servertest` or `probe` run, call `list_roblox_studios` before the next direct MCP call.
+- **Several StudioMCP clients share Studio now.** Re-checked live 2026-12-02 (Studio 0.749): a direct
+  `execute_luau` worked right after `rbforge exec`, and during an 8 s `rbforge` call, with two StudioMCP
+  processes connected. An older build displaced the agent's connection; if a direct call ever answers
+  that Studio is not connected, `list_roblox_studios` once and retry. A detached `servertest` still holds
+  `rbforge`'s own lock: do not Play/Stop or edit the place while it runs.
 - **Input Actions need a held key.** An instant `keyPress` may not register with an `InputAction`; send
   `keyDown`, wait 150-200 ms, `keyUp` in one call. Keys still queued in a macro keep firing after the
   character dies and respawns. `character_navigation` walks the character to a point; `W` moves relative
@@ -197,8 +205,10 @@ look_at_position = look)`. A screenshot you did not look at is not evidence.
   client. That is the owner's screen: do not start a multi-client test, a Team Test or a second Studio
   without asking. Puppets and QA slots (`testing-debugging.md`) prove multi-party behaviour in one window.
 - **A scripted camera ignores `screen_capture`'s camera arguments in Play.** A game that sets the camera
-  every frame overwrites them. In Play, stage the character where the game's own camera sees the subject,
-  or give the camera controller a Studio-only override attribute it honours; camera arguments work in Edit.
+  every frame overwrites them. With the stock camera they are honoured in Play too (live 2026-12-02). In
+  Play, stage the character where the game's own camera sees the subject, pin it (probe `camera-pin`), or
+  give the camera controller a Studio-only override attribute it honours; camera arguments work in Edit,
+  and `rbforge capture` warns in Play and names a Scriptable camera.
 - **One Studio, one operator.** When another agent or the owner is working in the place, a live call from
   you takes their MCP connection, and Play/Stop changes their session. Verify offline instead, or wait;
   never kill a Studio process you did not start. Select the instance by place id from

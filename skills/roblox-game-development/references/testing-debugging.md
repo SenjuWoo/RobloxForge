@@ -260,6 +260,11 @@ rbforge runs --text                             # every recorded run: rate, curr
   file is loaded, each result carries the `source_sha256` it ran, and the report's `tested` block holds
   the commit, the dirty flag and the manifest digest read before the first run - so merging a branch
   mid-run changes neither what runs nor what the ledger says was tested.
+- **Run one suite by name; cut the slow ones.** `--only combat,loot` runs those entries of a manifest (by
+  name, file name, or file name without `.server.luau`); an unknown name is an error that lists the real
+  ones. Every suite or streak run ends with a time budget on stderr (and `budget` in the JSON), slowest
+  first: delete or split what tops it. A run whose timeouts add up past about nine minutes says to use
+  `--detach` before it starts.
 - **Release proof = two sessions on one save.** `--sessions 2` (the same as `--repeat 2 --restart`):
   the manifest runs, Play restarts on the same save slot, and the manifest runs again; persistence
   tests only prove anything on the second run (a suite that wrote in run 1 reads it back in run 2).
@@ -270,17 +275,18 @@ rbforge runs --text                             # every recorded run: rate, curr
   still recovering from the last one. Re-issue the action for up to about 2 s before asserting it
   began; record a bot kill that runs past its budget (about 200 s for a boss) as partial, not as a
   failure of the feature.
-- **Receipt per task.** `docs/evidence/<ID>.md` begins with `Result: PASS` and `Tested SHA: <40 hex>`,
-  then the steps, what was observed (numbers, console lines, what was not checked) and the captures,
-  each looked at. The plan row carries `cmd:<command> @ <sha> exit=<n>`. Commit code, prove that
-  commit, then commit the receipt. The scaffold ships `docs/evidence/TEMPLATE.md`.
+- **No receipt per task by default.** A production project wrote a receipt file per task and restamped
+  them when commits moved; the owner of the abandoned rebuild named that overhead as a reason to stop.
+  The run ledger (`rbforge runs`, with the tested commit) and the commit itself are the record; write a
+  receipt only when someone asks for one. (0.23.0 shipped a receipt template; 0.24.0 removed it.)
 
 ### Release discipline (field 2026-11)
 
 - The full manifest passes in two consecutive Play sessions on one test slot (`--sessions 2`).
-- Never `save_place` while a test slot or a stage's changes are in the place: run the `save-check`
-  probe first (`rbforge probe save-check --run --set attrs='{"QaSlot"}'`). RobloxForge cannot block the
-  MCP's own `save_place`; the probe is the check, the habit is the guard.
+- Never `save_place` while a test slot or a stage's changes are in the place: save with `rbforge save`
+  (`--attrs QaSlot,Slot2 --prefixes Stage,Debug,Forge`), which runs the `save-check` probe and refuses
+  with one message while anything is listed or Play runs; `--override REASON` saves anyway and puts the
+  reason in the output. A direct MCP `save_place` bypasses it: do not use that one.
 - Never write the live data store from Studio tests; slot or rename the store (`persistence.md`).
 - One Studio instance (`studio-mcp.md`).
 
@@ -312,6 +318,22 @@ rbforge runs --text                             # every recorded run: rate, curr
   output when they change difficulty. Then drive the scene with a Pilot (next section), not with
   keystrokes. A stage is a fixture, never proof of the thing it shortcuts. Order matters inside a
   stage too: a reset that wipes the profile must run before the step that marks the tutorial skipped.
+
+## Thin QA: three checks per phase
+
+The rebuild of a large action game was abandoned partly over test overhead: about thirty live suites,
+receipts and restamping for every task. Per phase, keep three checks (`rbforge templates qa-minimal`; the
+scaffold ships the manifest):
+
+1. pure rules as Lune specs (`rbforge check`, seconds, no Studio) - most bugs belong here;
+2. a server smoke run (boots, a character stands on the ground, no errors);
+3. one client pilot driving the phase's new action through the player's own input.
+
+Then the owner plays it; that is the gate, and automation never closes it. Add a live suite only for what
+a spec cannot reach (replication, physics, a real remote round trip) and delete one when it stops finding
+bugs. Bots and pilots are smoke tests: they prove the path runs, not that it plays well; balance lives in
+a Lune model on the game's own config (`rbforge templates balance`) and in telemetry from the owner's
+playtests (`rbforge telemetry`).
 
 ## Proving it in one Studio instance (second production project, live 2026-11)
 
@@ -366,7 +388,10 @@ Lune) the Clock keeps the skip in a local, so pure rules can be specced with tim
 **Fixtures that outlive the test.** Threads a `servertest` script starts die when it reports (see the
 cleanup rule above). A fixture that must keep running (enemies thrown down a stair every nine seconds,
 a staged event) lives in a dev service, driven from a connection the service owns, and the test only
-asks for it by name.
+asks for it by name. `rbforge templates dev-bridge` is that service: a Studio-only BindableFunction in
+`ServerStorage` whose handler runs in the bridge script. Live 2026-12-02: a loop the test started stopped
+at its first tick when the test reported; the same loop started through the bridge kept ticking (3 -> 11
+over four seconds).
 
 **The proof ladder, cheapest first:** Lune spec (pure rules, shared state on an in-memory port, the
 Clock advanced) -> server suite with puppets -> client suite with the Pilot -> capture inspected ->
@@ -441,6 +466,11 @@ sandbox are invisible to the game. Two consequences:
   real `Script` in `ServerScriptService`, not through the sandbox.
 - Do not diagnose "the game is broken" from a sandbox read of module state. Cross-check with
   something the game writes: a `leaderstats` value, a workspace attribute, or the HUD text.
+- To read or set live module state without writing a test: `rbforge exec FILE --shared` (Play) runs the
+  file as a temporary Script inside the game and prints what it returns; or call the game's own dev
+  bridge from a plain exec (`ServerStorage.DevBridge:Invoke("get", "coins")`, kit `dev-bridge`). Live
+  2026-12-02: the exec copy of a counter read 0 while the bridge, invoked from the same exec, read the
+  game's 2. `rbforge exec` prints a note on stderr whenever the file calls `require`.
 
 An earlier Studio build refused `Script.Source` from the sandbox in Play mode
 (`cannot read 'Source' (lacking capability PluginOrOpenCloud)`). Re-checked 2026-11-16: creating a
