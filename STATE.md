@@ -10,7 +10,7 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.24.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.24.0 (0e3ae4e).
+0.25.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.24.0 (0e3ae4e).
 
 NEXT ACTION: finish the 0.25.0 upgrade in `PLAN.md` (branch `upgrade-0.25.0`), then release it.
 
