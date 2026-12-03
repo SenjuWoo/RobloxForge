@@ -6737,6 +6737,21 @@ def _():
         assert res["skipped"] == ["tests/suites.json"] and "tests/Smoke.server.luau" in res["written"]
         assert open(os.path.join(d, "tests", "suites.json")).read() == "mine", "an existing file was overwritten"
         assert kits.copy("qa-minimal", d, force=True)["skipped"] == []
+    # a CRLF checkout (core.autocrlf) must still copy LF text
+    with tempdir() as src_root, tempdir() as d:
+        kit = os.path.join(src_root, "crlf")
+        os.makedirs(kit)
+        with open(os.path.join(kit, "KIT.md"), "wb") as fh:
+            fh.write(b"# crlf - test kit\r\n")
+        with open(os.path.join(kit, "A.luau"), "wb") as fh:
+            fh.write(b"local x = 1\r\nreturn x\r\n")
+        orig = kits.kits_dir
+        kits.kits_dir = lambda: src_root
+        try:
+            kits.copy("crlf", d)
+        finally:
+            kits.kits_dir = orig
+        assert open(os.path.join(d, "A.luau"), "rb").read() == b"local x = 1\nreturn x\n"
     code, out = _cli("templates", "nope")
     assert code == 2 and "qa-minimal" in out["error"]["hint"]
     code, out = _cli("templates")
@@ -6814,7 +6829,8 @@ def _():
     markers = {"walk-sweep": ("HOLES", "STEPS", "STEEP", "CharacterMaxSlopeAngle", "RespectCanCollide",
                               "CollisionGroup"),
                "wall-sweep": ("WALK-THROUGH", "THIN", "RespectCanCollide"),
-               "group-check": ("CollisionGroupsAreCollidable", "CanQuery", "UNSEEN"),
+               "group-check": ("CollisionGroupsAreCollidable", "not p.CanQuery and not p.CanCollide", "UNSEEN",
+                               "characters pass through too"),
                "assembly-check": ("AssemblyRootPart", "RootPriority", "CHARACTER ROOT", "HEAVY GEAR",
                                   "GetNetworkOwner"),
                "scale-check": ("CreateHumanoidModelFromDescriptionAsync", "HipHeight", "CharacterJumpHeight",

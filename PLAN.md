@@ -30,7 +30,7 @@ Evidence format: `cmd:<command> @ <sha> exit=<n>`. `T=python tests/run_tests.py`
 | B | `exec --shared`, require hint | done | `RBFORGE_TEST_ONLY="exec" T` | live: plain exec 0, `--shared` 2, require note printed |
 | C | `capture --views` | done | `RBFORGE_TEST_ONLY="capture:" T` | live: 2 named views saved, not blank, framed; Play warning |
 | D | `save` wrapper | done | `RBFORGE_TEST_ONLY="save:" T` | live: refuse (exit 5) -> override saved with reason -> clean save; Play refusal |
-| E | world-audit cap; probes walk-sweep, wall-sweep, group-check, assembly-check, scale-check | done | `RBFORGE_TEST_ONLY="probes:" T` | live on planted faults + controls (STATE proven row); assembly-check fixed: single-part roots skipped, character owners listed |
+| E | world-audit cap; probes walk-sweep, wall-sweep, group-check, assembly-check, scale-check | done | `RBFORGE_TEST_ONLY="probes:" T` | live on planted faults + controls (STATE proven row), world-audit cap and skip list live; group-check fixed after review (CanQuery needs CanCollide=false, docs); assembly-check fixed: single-part roots skipped, character owners listed |
 | F | `templates` command; kits qa-minimal, dev-bridge, balance, scale-yard; scaffold drops receipts | done | `RBFORGE_TEST_ONLY="kits:" T` | offline: scaffold + every kit pass check static/structure/unit, Brute 40 fails the Balance spec; live: qa-minimal suites, dev-bridge fixture 100->115, scale-yard 8/8 in band |
 | G | `telemetry` CSV | done | `RBFORGE_TEST_ONLY="telemetry:" T` | live: 2 TELEMETRY lines -> CSV |
 | H | POSIX shim, docs, skills, knowledge | done | `RBFORGE_TEST_ONLY="docs:" T` | docs tests pass; Git Bash runs `./rbforge` |

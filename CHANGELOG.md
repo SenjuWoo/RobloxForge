@@ -22,7 +22,8 @@ are documented as such instead of worked around.
 - `rbforge save`: `save_place` behind the save-check probe, refused with one message (`RBF-SAVE-001`,
   exit 5) while a QA slot or `Stage*`/`Debug*`/`Forge*` attribute is set, or during Play (`RBF-SAVE-002`);
   `--override REASON` saves anyway and records the reason.
-- `rbforge templates [NAME --to DIR]`: copyable kits, never overwriting without `--force`:
+- `rbforge templates [NAME --to DIR]`: copyable kits, never overwriting without `--force`, text written
+  with LF whatever the checkout's line endings (`.gitattributes` keeps kits LF too):
   `qa-minimal` (server smoke + client pilot manifest), `dev-bridge` (Studio-only BindableFunction that
   exposes game state and runs fixtures that outlive a test), `balance` (Lune model on the game's own
   config: time to kill, damage taken, gold per hour per skill level, design targets asserted; Studio-only
@@ -31,7 +32,7 @@ are documented as such instead of worked around.
 - `rbforge telemetry FILE|--live [--out CSV]`: `TELEMETRY {json}` console lines to CSV.
 - Probes `walk-sweep` (holes, unclimbable steps, steep ground as regions), `wall-sweep` (visible
   walk-through surfaces, thin colliders, at knee/waist/head height), `group-check` (visible parts a
-  Default ray cannot hit: collision groups, `CanQuery=false`), `assembly-check` (welded gear as a
+  Default ray cannot hit: collision groups, `CanQuery=false` with `CanCollide=false`), `assembly-check` (welded gear as a
   character's assembly root, heavy gear, RootPriority, network owners), `scale-check` (avatar height,
   hip and jump height; tagged references in avatar-relative bands).
 - A POSIX `rbforge` launcher beside `rbforge.cmd`, so Git Bash runs `rbforge` by name (kept LF by
@@ -48,6 +49,8 @@ are documented as such instead of worked around.
 - `servertest --detach` note: direct Studio MCP calls still work during a job.
 
 ### Docs
+- `CanQuery=false` takes effect only when `CanCollide` is false (creator docs, BasePart.CanQuery);
+  the older sharp-edges line that said otherwise is corrected.
 - Item that no longer reproduces: an `rbforge` live call no longer displaces the agent's own Studio MCP
   connection (two StudioMCP clients served Studio at once); `studio-mcp.md` corrected.
 - AI-INTEGRATION: one Studio, one place, the owner plays at gates; Windows shells (Git Bash, heredocs,

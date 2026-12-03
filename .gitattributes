@@ -1,2 +1,4 @@
 # The POSIX launcher must keep LF line endings or /bin/sh cannot run it.
 rbforge text eol=lf
+# Kits are copied into projects whose StyLua config wants LF.
+templates/kits/** text eol=lf

@@ -25,7 +25,7 @@ Studio MCP's `execute_luau`. List them with `rbforge probe`.
 | `sound-audit` | Which sound ids fail to load, and which exist only in this Studio install |
 | `walk-sweep` | Where can a character not stand: holes, steps too tall to walk up, too-steep ground (regions, largest first) |
 | `wall-sweep` | Which visible surfaces can a character walk through, and which colliders are thinner than a stud |
-| `group-check` | Which visible parts can a gameplay ray not hit (collision group, CanQuery=false) |
+| `group-check` | Which visible parts can a gameplay ray not hit (collision group, CanQuery=false on a non-colliding part) |
 | `assembly-check` | Did welded gear become the character's assembly root; who owns each unanchored assembly |
 | `scale-check` | The avatar's real height, hip and jump height, and every tagged door/step/wall/creature against it |
 | `save-check` | Is test state in the place before a save (`rbforge save` runs it and refuses) |
