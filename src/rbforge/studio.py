@@ -190,18 +190,23 @@ def mcp_enabled_setting():
 
 # --------------------------------------------------------------- process state
 
-def studio_running():
-    """Is a Studio process live? running=None means we could not tell."""
-    names = _process_names()
+_ASK = object()  # "list the processes yourself"; None already means the listing failed
+
+
+def studio_running(names=_ASK):
+    """Is a Studio process live? running=None means we could not tell.
+
+    names: a `_process_names()` result the caller already has (one listing is a 0.4 s tasklist run)."""
+    names = _process_names() if names is _ASK else names
     if names is None:
         return {"running": None, "processes": [], "note": "process listing unavailable"}
     studio = [n for n in names if n.lower().startswith("robloxstudio")]
     return {"running": bool(studio), "processes": sorted(set(studio))}
 
 
-def mcp_processes():
+def mcp_processes(names=_ASK):
     """Live StudioMCP processes - roughly one per connected MCP client."""
-    names = _process_names()
+    names = _process_names() if names is _ASK else names
     if names is None:
         return {"count": None}
     return {"count": sum(1 for n in names if n.lower().startswith("studiomcp"))}
@@ -417,6 +422,7 @@ def snapshot(probe=True, timeout=25.0):
     """Everything doctor needs about Studio, each fact independent."""
     det = find_studio()
     launcher = find_mcp_launcher()
+    names = _process_names()
     out = {
         "studio_installed": bool(det),
         "studio_path": det["path"] if det else None,
@@ -425,8 +431,8 @@ def snapshot(probe=True, timeout=25.0):
         "mcp_launcher_found": bool(launcher),
         "mcp_launcher_path": launcher["path"] if launcher else None,
         "mcp_enabled_setting": mcp_enabled_setting(),
-        "studio_process": studio_running(),
-        "mcp_processes": mcp_processes(),
+        "studio_process": studio_running(names),
+        "mcp_processes": mcp_processes(names),
     }
     from . import jobs
     held = jobs.holder() if probe and os.environ.get(jobs.ENV_IGNORE) != "1" else None

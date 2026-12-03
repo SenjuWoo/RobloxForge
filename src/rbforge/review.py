@@ -22,15 +22,6 @@ _CLIENT_AUTHORITY = [
     (re.compile(r"PivotTo\s*\(\s*CFrame\.new\(", re.I), "teleports something"),
 ]
 
-_SERVER_REMOTE_SMELLS = [
-    (re.compile(r"OnServerEvent"), None),
-]
-
-_UNVALIDATED_HINTS = [
-    (re.compile(r"OnServerEvent[\s\S]{0,400}?\.Connect"), "handler body - check validation"),
-]
-
-
 def _collect_sources(path, include_snapshots=False):
     if path:
         det = project_mod.detect(path)

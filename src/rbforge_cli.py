@@ -51,16 +51,32 @@ def _luau_list(text):
     return "{%s}" % ",".join('"%s"' % x for x in items)
 
 
-def main(argv=None):
-    _utf8_output()
-    parser = argparse.ArgumentParser(prog="rbforge",
-                                     description="RobloxForge - AI-operable Roblox development workbench")
+class _Parser(argparse.ArgumentParser):
+    """argparse, but a bad command line is the same JSON error object every other failure is.
+
+    The stock parser prints usage to stderr and exits 2 with nothing on stdout, so a caller that
+    parses stdout got an empty string. The message names what was wrong; the hint is the usage line
+    of the command that was being parsed and where its full help is.
+    """
+
+    def error(self, message):
+        usage = " ".join(self.format_usage().split()[1:])
+        _emit(ForgeError("RBF-ARG-001", message,
+                         hint="usage: %s  (all options: %s --help)" % (usage, self.prog)).to_dict())
+        raise SystemExit(ExitCode.VALIDATION)
+
+
+def build_parser():
+    parser = _Parser(prog="rbforge",
+                     description="RobloxForge - AI-operable Roblox development workbench")
     from rbforge import __version__
     parser.add_argument("--version", action="version", version="rbforge %s" % __version__)
-    sub = parser.add_subparsers(dest="cmd")
+    sub = parser.add_subparsers(dest="cmd", parser_class=_Parser)
 
     p_doc = sub.add_parser("doctor", help="full health report")
     p_doc.add_argument("--no-probe", action="store_true", help="skip live MCP handshake")
+    p_doc.add_argument("--json", action="store_true",
+                       help="the whole report as JSON, with a `failures` list (check, file, cause, fix)")
     p_doc.add_argument("--vision", choices=["yes", "no"], default=None,
                        help="declare whether the host model can inspect images")
 
@@ -253,6 +269,12 @@ def main(argv=None):
     p_skills.add_argument("action", choices=["status", "install", "update", "remove"])
     p_skills.add_argument("name", nargs="?", help="hermes|claude|codex|grok|kimi or all")
 
+    return parser
+
+
+def main(argv=None):
+    _utf8_output()
+    parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(raw)
     args.raw_argv = raw  # `servertest --detach` re-runs exactly this command in the background
@@ -268,6 +290,14 @@ def main(argv=None):
         # Backstop for a file the caller named: every failure is JSON with a code, never a traceback.
         return _fail(ForgeError("RBF-ARG-001", "%s: %s" % (type(exc).__name__, exc),
                                 hint="check the path you passed"))
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:  # noqa: BLE001 - a bug in the forge, reported in the same shape
+        import traceback
+        frames = traceback.format_exc().strip().splitlines()
+        return _fail(ForgeError("RBF-INTERNAL-001", "%s: %s" % (type(exc).__name__, exc),
+                                hint="this is a RobloxForge bug, not your input: report it with this output",
+                                command=args.cmd, traceback=frames[-12:]))
 
 
 def _dispatch(args):
@@ -276,8 +306,12 @@ def _dispatch(args):
     if args.cmd == "doctor":
         report = doctor.collect(probe=not args.no_probe,
                                 host_vision={"yes": True, "no": False}.get(args.vision))
-        print(doctor.render(report))
-        return ExitCode.OK
+        if args.json:
+            _emit(report)
+        else:
+            print(doctor.render(report))
+        # An absent Studio or tool is a reported state. Only a broken install of the forge itself fails.
+        return ExitCode.DEPENDENCY if report["failures"] else ExitCode.OK
 
     if args.cmd == "capabilities":
         _emit(capabilities.compute(host_vision=None))
@@ -316,9 +350,8 @@ def _dispatch(args):
 
         if args.action == "check":
             if not args.path:
-                _emit({"error": "check needs an export path",
-                       "detail": "rbforge assets check <file.glb|file.fbx>"})
-                return ExitCode.VALIDATION
+                raise ForgeError("RBF-ARG-001", "assets check needs an export path",
+                                 hint="rbforge assets check model.glb   (.glb, .gltf, .fbx or .obj)")
             report = assets.inspect_export(args.path, require_uv=args.require_uv)
             _emit(report)
             status = report.get("status")
@@ -339,9 +372,8 @@ def _dispatch(args):
 
         if args.action == "prove":
             if not args.spec:
-                _emit({"error": "prove needs a spec",
-                       "detail": "rbforge map prove <name|path.json> [--out report.json]"})
-                return ExitCode.VALIDATION
+                raise ForgeError("RBF-ARG-001", "map prove needs a spec",
+                                 hint="rbforge map prove <name|path.json> [--out report.json]")
             report = mapkit.prove(args.spec, out_path=args.out, res=args.res)
             _emit(report)
             if not report.get("available"):
@@ -366,10 +398,9 @@ def _dispatch(args):
         from rbforge import check as check_mod
 
         if args.path and args.root and os.path.abspath(args.path) != os.path.abspath(args.root):
-            _emit({"error": "conflicting project paths",
-                   "detail": "pass the project directory once: `check [path]` or `check --root <dir>`",
-                   "path": args.path, "root": args.root})
-            return ExitCode.VALIDATION
+            raise ForgeError("RBF-ARG-001", "conflicting project paths",
+                             hint="pass the project directory once: `rbforge check <dir>` or "
+                                  "`rbforge check --root <dir>`", path=args.path, root=args.root)
         target = args.path or args.root or "."
         report = check_mod.run(target, scope=args.scope, changed_only=args.changed_only,
                                base_ref=args.base_ref)
