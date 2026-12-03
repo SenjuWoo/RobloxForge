@@ -13,6 +13,7 @@ License:   CC-BY-4.0 for prose, MIT-style LICENSE-CODE for code samples.
 Freshness is always reported honestly. Offline refresh failure degrades to the
 cached copy and says so - it never silently claims to be current.
 """
+import glob
 import json
 import os
 import re
@@ -50,10 +51,22 @@ def read_state():
 
 
 def write_state(**kw):
+    """Merge `kw` into the state file. Written to a temp file and swapped in, so a crash or a
+    concurrent reader never sees half a JSON document."""
     state = read_state()
     state.update(kw)
-    with open(_state_path(), "w", encoding="utf-8") as handle:
-        json.dump(state, handle, indent=2)
+    path = _state_path()
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    handle, temp = tempfile.mkstemp(prefix=".docs-state-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2)
+        os.replace(temp, path)
+        temp = None
+    finally:
+        if temp and os.path.exists(temp):
+            os.remove(temp)
     return state
 
 
@@ -91,8 +104,17 @@ def _git():
 def _run_git(args, cwd=None, timeout=600):
     # stdin is closed so git can never prompt (or read the MCP server's JSON-RPC stream), and
     # localized git messages cannot raise UnicodeDecodeError past the callers' error handling.
-    return subprocess.run([_git()] + args, cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
-                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    # A hang or a git that cannot start is a ForgeError like any other refresh failure, so the
+    # callers' "keep the cache, record the error" path covers it instead of a traceback.
+    try:
+        return subprocess.run([_git()] + args, cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
+                              text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ForgeError("RBF-DOCS-003", "git %s timed out after %ss" % (args[0], timeout),
+                         hint="the cached copy is still usable; retry when online: rbforge docs update")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ForgeError("RBF-DOCS-003", "git %s could not run: %s" % (args[0], exc),
+                         hint="check that git works (git --version), then: rbforge docs update")
 
 
 def _git_commit(cache):
@@ -100,7 +122,7 @@ def _git_commit(cache):
         done = _run_git(["rev-parse", "HEAD"], cwd=cache, timeout=60)
         if done.returncode == 0:
             return done.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ForgeError):
         pass
     return None
 
@@ -184,10 +206,22 @@ def _clone_git(cache):
             except OSError as exc:
                 raise ForgeError("RBF-DOCS-004", "cannot replace the creator-docs cache: %s" % exc,
                                  hint="close anything holding files in %s and retry" % cache)
-        os.replace(stage, cache)
+        try:
+            os.replace(stage, cache)
+        except OSError as exc:
+            # The old cache is already aside: put it back, or the user is left with no docs at all.
+            kept = "the existing cache was kept"
+            if old:
+                try:
+                    os.replace(old, cache)
+                except OSError:
+                    kept = "the previous cache is at %s; rename it back to %s" % (old, cache)
+            raise ForgeError("RBF-DOCS-004", "cannot move the new creator-docs cache into place: %s" % exc,
+                             hint="%s; close anything holding files in %s and retry" % (kept, parent))
         stage = None
-        if old:
-            _rmtree(old)
+        # Ours, plus any `.old-<pid>` an interrupted earlier run left behind.
+        for leftover in glob.glob(glob.escape(cache) + ".old-*"):
+            _rmtree(leftover)
     finally:
         if stage:
             _rmtree(stage)
@@ -396,20 +430,41 @@ def load_index():
 _SPLIT = re.compile(r"[.:\s]+")
 
 
-def _query_parts(query):
-    """`TweenService:Create` -> ("TweenService", "Create").
+_WORDS = re.compile(r"\w+")
+# Prose filler that matches nearly every page; dropping it lets the words that carry the question rank.
+_STOPWORDS = frozenset(
+    "how the for and what can does with use using why when get you your from that this are not into "
+    "way should which who will there make about".split())
 
-    A bare single token is treated as *both* an owner and a member candidate,
-    because `ProcessReceipt` and `StreamingEnabled` are members whose owning
-    class the caller usually does not know - that is why they are asking.
+MAX_QUERY_CHARS = 500   # an API name or a question; anything longer is not a search
+MAX_LIMIT = 50
+MAX_READ_CHARS = 50000
+_SEARCH_HINT = 'rbforge docs search "TweenService:Create"  (or a question: "how do I tween a part")'
+
+
+def _query_parts(query):
+    """Classify a query: ("qualified", owner, member, terms), ("single", name, name, terms) or
+    ("prose", None, None, terms).
+
+    Only one whitespace-free token with `.` or `:` between names is an API path: `TweenService:Create`.
+    A bare single token is treated as *both* an owner and a member candidate, because `ProcessReceipt`
+    and `StreamingEnabled` are members whose owning class the caller usually does not know - that is
+    why they are asking. Anything with spaces is prose: every word is a term, none is an owner.
     """
     query = query.strip()
-    parts = [p for p in _SPLIT.split(query) if p]
-    if len(parts) >= 2:
-        return parts[0], parts[-1], parts
-    if len(parts) == 1 and " " not in query:
-        return query, query, parts
-    return query, None, parts
+    words = [w.lower() for w in _WORDS.findall(query)]
+    if not re.search(r"\s", query):
+        parts = [p for p in _SPLIT.split(query) if p and _WORDS.search(p)]
+        if len(parts) >= 2:
+            return "qualified", parts[0].lower(), parts[-1].lower(), [p.lower() for p in parts if len(p) > 2]
+        if len(parts) == 1:
+            return "single", parts[0].lower(), parts[0].lower(), [parts[0].lower()]
+    terms = [w for w in words if len(w) > 2 and w not in _STOPWORDS]
+    seen = []
+    for term in terms or words:
+        if term not in seen:
+            seen.append(term)
+    return "prose", None, None, seen
 
 
 MIN_SCORE = 10
@@ -445,17 +500,124 @@ def _scan_bodies(terms, limit):
     return dict(sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))[:limit * 3])
 
 
+def _body_counts(terms, patterns):
+    """{path: {term: occurrences}} over every cached body, for prose ranking (one pass, ~27 MB)."""
+    root = paths.docs_cache_dir()
+    counts = {}
+    for full in _iter_doc_files():
+        try:
+            with open(full, "r", encoding="utf-8", errors="replace") as handle:
+                body = handle.read().lower()
+        except OSError:
+            continue
+        # Word starts only: "tween" finds TweenService and tweening, never "between".
+        found = {term: len(pattern.findall(body)) for term, pattern in patterns.items()}
+        found = {t: n for t, n in found.items() if n}
+        if found:
+            counts[os.path.relpath(full, root).replace("\\", "/")] = found
+    return counts
+
+
+def _words_of(text):
+    """`TweenService.yaml` -> ['tween', 'service', 'yaml']: camelCase and punctuation both split."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text or "")
+    spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", spaced)
+    return [w.lower() for w in re.split(r"[^A-Za-z0-9]+", spaced) if w]
+
+
+def _rank_prose(index, terms, kind):
+    """Score every term against title, path, headings and body, weighted by how rare the term is.
+
+    A question like "how do I tween a part" is about the rare word (tween), not the one on every page
+    (part); inverse document frequency makes that so without a hand-made synonym list. Pages that
+    cover more of the (weighted) terms outrank pages that hit one term hard.
+    """
+    import math
+    patterns = {t: re.compile(r"\b" + re.escape(t)) for t in terms}
+    bodies = _body_counts(terms, patterns)
+    total = max(1, len(index["documents"]))
+    df = {t: sum(1 for c in bodies.values() if t in c) for t in terms}
+    weight = {t: math.log((total + 1.0) / (df[t] + 1.0)) + 0.1 for t in terms}
+    all_weight = sum(weight.values())
+    scored = []
+    for doc in index["documents"]:
+        if kind and doc["kind"] != kind:
+            continue
+        title_words = _words_of(doc.get("title"))
+        api_l = (doc.get("api") or "").lower()
+        path_words = _words_of(doc["path"])
+        heading_words = [_words_of(h) for h in doc.get("headings") or []]
+        body = bodies.get(doc["path"], {})
+        raw, covered, why = 0.0, 0.0, set()
+        for term in terms:
+            s = 0
+            if term == "".join(title_words) or (api_l and term == api_l):
+                s += 40
+                why.add("exact title")
+            elif any(w.startswith(term) for w in title_words):
+                s += 15
+                why.add("title match")
+            if any(any(w.startswith(term) for w in words) for words in heading_words):
+                s += 8
+                why.add("heading match")
+            if any(w.startswith(term) for w in path_words):
+                s += 5
+                why.add("path match")
+            if body.get(term):
+                s += min(body[term], 10)
+                why.add("body text match")
+            if s:
+                covered += weight[term]
+                raw += s * weight[term]
+        if not covered:
+            continue
+        coverage = covered / all_weight
+        score = int(round(raw * coverage * coverage))
+        if score > 0:
+            scored.append((score, doc, sorted(why)))
+    return scored
+
+
 def search(query, limit=8, kind=None):
     """Rank documents for a query. Exact API identity always outranks prose."""
-    if not query or not query.strip():
-        raise ForgeError("RBF-ARG-001", "search query is empty")
+    if not isinstance(query, str) or not query.strip():
+        raise ForgeError("RBF-ARG-001", "search query is empty", hint=_SEARCH_HINT)
+    query = query.strip()
+    if len(query) > MAX_QUERY_CHARS:
+        raise ForgeError("RBF-ARG-001", "search query is %d characters; the limit is %d"
+                         % (len(query), MAX_QUERY_CHARS), hint=_SEARCH_HINT)
+    if not _WORDS.search(query):
+        raise ForgeError("RBF-ARG-001", "search query has no letters or digits", hint=_SEARCH_HINT)
+    try:
+        limit = max(1, min(int(limit), MAX_LIMIT))
+    except (TypeError, ValueError):
+        raise ForgeError("RBF-ARG-001", "limit must be a whole number", hint=_SEARCH_HINT)
+    mode, owner_l, member_l, terms = _query_parts(query)
     index = load_index()
-    owner, member, parts = _query_parts(query)
-    owner_l = owner.lower()
-    member_l = member.lower() if member else None
-    terms = [p.lower() for p in parts if len(p) > 2]
-    scored = []
+    if mode == "prose":
+        scored = _rank_prose(index, terms, kind)
+    else:
+        scored = _rank_identity(index, mode, owner_l, member_l, terms, kind, limit)
+    scored.sort(key=lambda item: (-item[0], item[1]["path"]))
+    results = []
+    for score, doc, why in scored[:limit]:
+        results.append({
+            "path": doc["path"], "title": doc["title"], "kind": doc["kind"],
+            "score": score, "why": sorted(set(why)),
+            "url": _doc_url(doc["path"]),
+        })
+    fresh = freshness()
+    return {"query": query, "results": results, "total_matches": len(scored),
+            "freshness": {"stale": fresh["stale"], "age_hours": fresh["age_hours"],
+                          "commit": fresh["commit"], "method": fresh["method"],
+                          "last_refresh_error": fresh["last_refresh_error"]},
+            "source": "Roblox/creator-docs (official)"}
 
+
+def _rank_identity(index, mode, owner_l, member_l, terms, kind, limit):
+    """API-shaped queries: exact identity first. For `Owner:member` the member bonus needs the owner,
+    so `TweenService:Create` does not rank every library that happens to have a `create`."""
+    scored = []
     for doc in index["documents"]:
         if kind and doc["kind"] != kind:
             continue
@@ -466,20 +628,24 @@ def search(query, limit=8, kind=None):
         base = os.path.basename(doc["path"]).lower()
         members_l = [m.lower() for m in doc.get("members") or []]
 
+        owner_hit = False
         if api_l and api_l == owner_l:
             score += 100
+            owner_hit = True
             why.append("exact API name")
         elif base.split(".")[0] == owner_l:
             score += 70
+            owner_hit = True
             why.append("exact file name")
         elif api_l and owner_l in api_l:
             score += 30
             why.append("API name contains query")
 
-        if member_l and member_l in members_l:
+        member_ok = member_l and (mode == "single" or owner_hit)
+        if member_ok and member_l in members_l:
             score += 60
-            why.append("declares member %s" % member)
-        elif member_l and any(member_l in m for m in members_l):
+            why.append("declares member %s" % _member_display(doc, member_l))
+        elif member_ok and any(member_l in m for m in members_l):
             score += 20
             why.append("member name match")
 
@@ -515,21 +681,20 @@ def search(query, limit=8, kind=None):
             if kind and doc["kind"] != kind:
                 continue
             scored.append((min(body_score, 40), doc, ["body text match"]))
+    return scored
 
-    scored.sort(key=lambda item: (-item[0], item[1]["path"]))
-    results = []
-    for score, doc, why in scored[:limit]:
-        results.append({
-            "path": doc["path"], "title": doc["title"], "kind": doc["kind"],
-            "score": score, "why": sorted(set(why)),
-            "url": _doc_url(doc["path"]),
-        })
-    fresh = freshness()
-    return {"query": query, "results": results, "total_matches": len(scored),
-            "freshness": {"stale": fresh["stale"], "age_hours": fresh["age_hours"],
-                          "commit": fresh["commit"], "method": fresh["method"],
-                          "last_refresh_error": fresh["last_refresh_error"]},
-            "source": "Roblox/creator-docs (official)"}
+
+def _member_display(doc, member_l):
+    """The member as the reference spells it (`Create`), for the `why` text."""
+    for name in doc.get("members") or []:
+        if name.lower() == member_l:
+            return name
+    return member_l
+
+
+_DOCS_URL = "https://create.roblox.com/docs"
+# Engine reference YAML lives one folder per kind; each page is served at reference/engine/<kind>/<Name>.
+_REFERENCE_KINDS = ("classes", "enums", "datatypes", "libraries", "globals")
 
 
 def _doc_url(rel):
@@ -537,11 +702,18 @@ def _doc_url(rel):
     if not rel.startswith("content/en-us/"):
         return None
     tail = rel[len("content/en-us/"):]
-    if tail.startswith("reference/engine/classes/"):
-        return "https://create.roblox.com/docs/reference/engine/classes/" + \
-               os.path.splitext(os.path.basename(tail))[0]
+    for kind in _REFERENCE_KINDS:
+        prefix = "reference/engine/%s/" % kind
+        if tail.startswith(prefix) and tail.lower().endswith((".yaml", ".yml")):
+            return "%s/%s%s" % (_DOCS_URL, prefix, os.path.splitext(os.path.basename(tail))[0])
     if tail.lower().endswith(".md"):
-        return "https://create.roblox.com/docs/" + tail[:-3]
+        page = tail[:-3]
+        # The site serves a folder's index.md at the folder URL; `/index` itself is a 404.
+        if page == "index":
+            return _DOCS_URL
+        if page.endswith("/index"):
+            page = page[:-len("/index")]
+        return "%s/%s" % (_DOCS_URL, page)
     return None
 
 
@@ -551,15 +723,28 @@ def read(rel_path, max_chars=8000, around=None):
     full = os.path.normpath(os.path.join(root, rel_path))
     if not full.startswith(os.path.normpath(root) + os.sep):
         raise ForgeError("RBF-ARG-003", "path escapes the docs cache: %r" % rel_path)
+    try:
+        max_chars = int(max_chars)
+    except (TypeError, ValueError):
+        max_chars = 0
+    if max_chars < 1:
+        raise ForgeError("RBF-ARG-001", "max_chars must be at least 1",
+                         hint="rbforge docs read <path>  (MCP: rb_docs_read with max_chars 1-%d)" % MAX_READ_CHARS)
+    max_chars = min(max_chars, MAX_READ_CHARS)
+    if not cache_present():
+        raise ForgeError("RBF-DOCS-001", "creator-docs cache is not present",
+                         hint="run: rbforge docs update")
     if not os.path.isfile(full):
         raise ForgeError("RBF-DOCS-005", "no such cached document: %r" % rel_path,
                          hint="run rbforge docs search first and use a returned path")
     with open(full, "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()
     truncated = False
+    around_found = None
     if around:
         low = text.lower()
         at = low.find(around.lower())
+        around_found = at >= 0
         if at >= 0:
             start = max(0, at - max_chars // 3)
             text = text[start:start + max_chars]
@@ -567,5 +752,9 @@ def read(rel_path, max_chars=8000, around=None):
     if len(text) > max_chars:
         text = text[:max_chars]
         truncated = True
-    return {"path": rel_path, "url": _doc_url(rel_path), "truncated": truncated,
-            "content": text, "source": "Roblox/creator-docs (official)"}
+    out = {"path": rel_path, "url": _doc_url(rel_path), "truncated": truncated, "max_chars": max_chars,
+           "content": text, "source": "Roblox/creator-docs (official)"}
+    if around:
+        # Not found: the start of the page is returned, and the caller is told so.
+        out["around_found"] = around_found
+    return out

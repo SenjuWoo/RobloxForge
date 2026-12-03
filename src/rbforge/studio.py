@@ -120,7 +120,13 @@ def studio_version(studio_path):
 def find_mcp_launcher():
     """The official launcher. On Windows this is mcp.bat in the Roblox dir."""
     override = paths.expand(os.environ.get("RBFORGE_MCP_LAUNCHER", ""))
-    if override and os.path.isfile(override):
+    if override:
+        # A typo used to fall back to the real launcher silently, unlike RBFORGE_STUDIO.
+        if not os.path.isfile(override):
+            raise ForgeError(
+                "RBF-MCP-001",
+                "RBFORGE_MCP_LAUNCHER points at %r which is not a file" % override,
+                hint="unset RBFORGE_MCP_LAUNCHER or point it at %LOCALAPPDATA%\\Roblox\\mcp.bat")
         return {"path": override, "source": "env:RBFORGE_MCP_LAUNCHER"}
     if MACOS:
         mac = "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"
@@ -141,7 +147,8 @@ def find_mcp_launcher():
 
 
 def mcp_command():
-    """argv that starts the official MCP server, matching Roblox's own docs."""
+    """What starts the official MCP server, matching Roblox's own docs: an argv list, or for a .bat/.cmd
+    launcher a complete cmd.exe command line (a string, for Popen with shell=False)."""
     launcher = find_mcp_launcher()
     if not launcher:
         raise ForgeError(
@@ -149,9 +156,19 @@ def mcp_command():
             hint="install or update Roblox Studio; the launcher ships with it at "
                  "%LOCALAPPDATA%\\Roblox\\mcp.bat")
     target = launcher["path"]
-    if target.lower().endswith(".bat"):
-        return ["cmd.exe", "/c", target]
+    if target.lower().endswith((".bat", ".cmd")):
+        # ["cmd.exe", "/c", path] is quoted only when the path has a space, so a profile folder such
+        # as "R&D" split at the & ("'...\R' is not recognized"). /s keeps the inner quotes as written.
+        return 'cmd.exe /d /s /c ""%s""' % target
     return [target]
+
+
+def launcher_of(cmd):
+    """The launcher path inside an `mcp_command()` result."""
+    if isinstance(cmd, str):
+        parts = cmd.split('""')
+        return parts[1] if len(parts) > 2 else cmd
+    return cmd[-1]
 
 
 # --------------------------------------------------------------- enable switch
@@ -192,6 +209,15 @@ def mcp_enabled_setting():
 
 _ASK = object()  # "list the processes yourself"; None already means the listing failed
 
+# Exact image names: a prefix match also counted RobloxStudioInstaller.exe as a running Studio.
+_STUDIO_NAMES = {"robloxstudiobeta", "robloxstudio"}
+_MCP_NAMES = {"studiomcp"}
+
+
+def _bare(name):
+    low = name.lower()
+    return low[:-4] if low.endswith(".exe") else low
+
 
 def studio_running(names=_ASK):
     """Is a Studio process live? running=None means we could not tell.
@@ -200,7 +226,7 @@ def studio_running(names=_ASK):
     names = _process_names() if names is _ASK else names
     if names is None:
         return {"running": None, "processes": [], "note": "process listing unavailable"}
-    studio = [n for n in names if n.lower().startswith("robloxstudio")]
+    studio = [n for n in names if _bare(n) in _STUDIO_NAMES]
     return {"running": bool(studio), "processes": sorted(set(studio))}
 
 
@@ -209,7 +235,7 @@ def mcp_processes(names=_ASK):
     names = _process_names() if names is _ASK else names
     if names is None:
         return {"count": None}
-    return {"count": sum(1 for n in names if n.lower().startswith("studiomcp"))}
+    return {"count": sum(1 for n in names if _bare(n) in _MCP_NAMES)}
 
 
 def _process_names():
@@ -256,11 +282,13 @@ def probe_mcp(timeout=25.0, list_studios=True):
     except ForgeError as exc:
         result["error"] = {"code": exc.code, "message": exc.message}
         return result
-    result["launcher"] = cmd[-1]
+    result["launcher"] = launcher_of(cmd)
 
     try:
+        # stderr is not read here: a PIPE nobody drains blocked a server that logged ~4 KB before
+        # answering, and the probe then reported "no initialize response".
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                 errors="replace", bufsize=1)
     except OSError as exc:
         result["error"] = {"code": "RBF-MCP-002",
@@ -285,6 +313,11 @@ def probe_mcp(timeout=25.0, list_studios=True):
                                 "clientInfo": {"name": "rbforge-doctor",
                                                "version": "0.1.1"}}})
         init = _await_id(lines, 1, proc, timeout)
+        if init is None and proc.poll() is not None:
+            result["error"] = {
+                "code": "RBF-MCP-002",
+                "message": "the launcher exited (code %s) before answering initialize" % proc.returncode}
+            return result
         if init is None:
             result["error"] = {
                 "code": "RBF-MCP-003",
@@ -307,11 +340,7 @@ def probe_mcp(timeout=25.0, list_studios=True):
             # A new StudioMCP lists nothing until Studio registers it (seconds after spawn), so one
             # early call reported "no place open" next to an open place. Poll while a Studio process
             # exists; with no Studio running an empty list is the true answer and returns at once.
-            try:
-                wait = float(os.environ.get("RBFORGE_STUDIO_WAIT") or 15)
-            except ValueError:
-                wait = 15.0
-            deadline = time.time() + wait
+            deadline = time.time() + studio_wait()
             name_deadline = None
             rid = 3
             while True:
@@ -334,6 +363,14 @@ def probe_mcp(timeout=25.0, list_studios=True):
     finally:
         _terminate(proc)
     return result
+
+
+def studio_wait():
+    """Seconds to poll list_roblox_studios for a Studio to register (RBFORGE_STUDIO_WAIT, default 15)."""
+    try:
+        return float(os.environ.get("RBFORGE_STUDIO_WAIT") or 15)
+    except ValueError:
+        return 15.0
 
 
 def _send(proc, obj):
@@ -420,8 +457,18 @@ def _terminate(proc):
 
 def snapshot(probe=True, timeout=25.0):
     """Everything doctor needs about Studio, each fact independent."""
-    det = find_studio()
-    launcher = find_mcp_launcher()
+    # A bad RBFORGE_STUDIO / RBFORGE_MCP_LAUNCHER is reported as a fact; raising took the whole doctor down.
+    errors = {}
+
+    def attempt(key, fn):
+        try:
+            return fn()
+        except ForgeError as exc:
+            errors[key] = {"code": exc.code, "message": exc.message, "hint": exc.hint}
+            return None
+
+    det = attempt("studio_error", find_studio)
+    launcher = attempt("mcp_launcher_error", find_mcp_launcher)
     names = _process_names()
     out = {
         "studio_installed": bool(det),
@@ -434,6 +481,7 @@ def snapshot(probe=True, timeout=25.0):
         "studio_process": studio_running(names),
         "mcp_processes": mcp_processes(names),
     }
+    out.update(errors)
     from . import jobs
     held = jobs.holder() if probe and os.environ.get(jobs.ENV_IGNORE) != "1" else None
     if held:

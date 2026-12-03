@@ -48,10 +48,12 @@ def catalog():
 
 
 def kit_root(name):
-    root = os.path.join(kits_dir(), name)
-    if not name or os.sep in name or "/" in name or not os.path.isdir(root):
+    # Only a catalog name: `..` or `.` is a directory too, and copied the whole templates tree in.
+    names = [k["name"] for k in catalog()]
+    root = os.path.join(kits_dir(), name or "")
+    if name not in names:
         raise ForgeError("RBF-ARG-002", "no kit named %r" % (name,),
-                         hint="kits: %s" % ", ".join(k["name"] for k in catalog()))
+                         hint="kits: %s" % ", ".join(names))
     return root
 
 

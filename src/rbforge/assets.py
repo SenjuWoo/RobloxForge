@@ -24,6 +24,7 @@ ADDON_MIN_BLENDER = (3, 2, 0)
 # glTF primitive modes (Khronos spec 3.7.2.1). Only 4/5/6 produce triangles.
 MODE_TRIANGLES, MODE_STRIP, MODE_FAN = 4, 5, 6
 NON_TRIANGLE_MODES = {0: "POINTS", 1: "LINES", 2: "LINE_LOOP", 3: "LINE_STRIP"}
+COMPRESSION_EXTENSIONS = ("KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression")
 
 STATUS_WITHIN = "within_limit"
 STATUS_OVER = "over_limit"
@@ -194,11 +195,83 @@ def _accessor_count(accessors, index, label):
     return count, None, None
 
 
-def _triangles_for_primitive(prim, accessors):
+# Accessor element sizes (glTF 2.0 spec 3.6.2): bytes per component, components per element.
+_COMPONENT_BYTES = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+_TYPE_COMPONENTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
+
+
+def _index_into(table, value, label):
+    """(item, problem) for `table[value]`, refusing bools, negatives and out-of-range indices."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None, "%s is not a non-negative integer" % label
+    if not isinstance(table, list) or value >= len(table):
+        return None, "%s %s is out of range" % (label, value)
+    if not isinstance(table[value], dict):
+        return None, "%s %s is not an object" % (label, value)
+    return table[value], None
+
+
+def _uint(value, default=None):
+    if value is None:
+        return default
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _accessor_data(doc, index, bin_len):
+    """(problem, kind) when accessor `index` does not read real bytes inside this GLB's BIN chunk.
+
+    The triangle count comes from the accessor's `count`; without this, a JSON chunk alone could claim
+    any number of triangles with no geometry behind them.
+    """
+    accessor = doc["accessors"][index]
+    count = accessor["count"]
+    if count == 0:
+        return None, None
+    if accessor.get("bufferView") is None:
+        if accessor.get("sparse") is not None:
+            return "accessor %d is sparse-only; its data is not checked" % index, STATUS_UNVERIFIED
+        return "accessor %d has no bufferView: it holds no vertex data" % index, STATUS_INVALID
+    view, problem = _index_into(doc.get("bufferViews"), accessor.get("bufferView"),
+                                "accessor %d bufferView" % index)
+    if problem:
+        return problem, STATUS_INVALID
+    buffer, problem = _index_into(doc.get("buffers"), view.get("buffer"), "bufferView buffer")
+    if problem:
+        return problem, STATUS_INVALID
+    if buffer.get("uri") is not None:
+        return ("accessor %d reads an external buffer (uri); only geometry inside the GLB is checked" % index,
+                STATUS_UNVERIFIED)
+    if bin_len is None:
+        return "accessor %d needs the GLB BIN chunk, and the file has none" % index, STATUS_INVALID
+    buffer_len, view_off, view_len = _uint(buffer.get("byteLength")), _uint(view.get("byteOffset"), 0), \
+        _uint(view.get("byteLength"))
+    if buffer_len is None or view_off is None or view_len is None:
+        return "accessor %d: buffer or bufferView has no usable byteLength/byteOffset" % index, STATUS_INVALID
+    if buffer_len > bin_len:
+        return "buffer declares %d bytes, the BIN chunk holds %d" % (buffer_len, bin_len), STATUS_INVALID
+    if view_off + view_len > buffer_len:
+        return ("bufferView of accessor %d ends at byte %d, past its buffer's %d"
+                % (index, view_off + view_len, buffer_len)), STATUS_INVALID
+    comp, ncomp = _COMPONENT_BYTES.get(accessor.get("componentType")), _TYPE_COMPONENTS.get(accessor.get("type"))
+    if not comp or not ncomp:
+        return "accessor %d has an unknown componentType or type" % index, STATUS_INVALID
+    element = comp * ncomp
+    stride = _uint(view.get("byteStride"), 0)
+    offset = _uint(accessor.get("byteOffset"), 0)
+    if stride is None or offset is None:
+        return "accessor %d has an unusable byteStride or byteOffset" % index, STATUS_INVALID
+    need = offset + (stride or element) * (count - 1) + element
+    if need > view_len:
+        return ("accessor %d needs %d bytes, its bufferView holds %d" % (index, need, view_len)), STATUS_INVALID
+    return None, None
+
+
+def _triangles_for_primitive(prim, accessors, data_check=None):
     """(triangles, problem, kind) for one primitive, respecting glTF mode and indexed/non-indexed geometry.
 
     `kind` is STATUS_INVALID for a structure that violates the spec, STATUS_UNVERIFIED for something
-    we simply cannot measure (an unknown mode), and None when the primitive was counted.
+    we simply cannot measure (an unknown mode), and None when the primitive was counted. `data_check`,
+    given an accessor index, says whether real bytes back it.
     """
     mode = prim.get("mode", MODE_TRIANGLES)
     if isinstance(mode, bool) or not isinstance(mode, int):
@@ -208,17 +281,32 @@ def _triangles_for_primitive(prim, accessors):
     if mode not in (MODE_TRIANGLES, MODE_STRIP, MODE_FAN):
         return 0, "unsupported primitive mode %s" % mode, STATUS_UNVERIFIED
     idx = prim.get("indices")
+    attributes = prim.get("attributes")
     if idx is not None:
-        count, problem, kind = _accessor_count(accessors, idx, "indices")
+        label, ref = "indices", idx
     else:
-        attributes = prim.get("attributes")
         if not isinstance(attributes, dict):
             return 0, "attributes is not an object", STATUS_INVALID
         if "POSITION" not in attributes:
             return 0, "primitive has neither indices nor a POSITION attribute", STATUS_INVALID
-        count, problem, kind = _accessor_count(accessors, attributes["POSITION"], "POSITION")
+        label, ref = "POSITION", attributes["POSITION"]
+    count, problem, kind = _accessor_count(accessors, ref, label)
     if problem or count is None:
         return 0, problem or "unusable accessor count", kind or STATUS_INVALID
+    if mode == MODE_TRIANGLES and count % 3:
+        return 0, "TRIANGLES %s count %d is not a multiple of 3" % (label, count), STATUS_INVALID
+    if data_check is not None:
+        refs = [ref]
+        if idx is not None and isinstance(attributes, dict) and "POSITION" in attributes:
+            position = attributes["POSITION"]
+            _c, problem, kind = _accessor_count(accessors, position, "POSITION")
+            if problem:
+                return 0, problem, kind or STATUS_INVALID
+            refs.append(position)  # indexed geometry still needs its vertices
+        for accessor_index in refs:
+            problem, kind = data_check(accessor_index)
+            if problem:
+                return 0, problem, kind or STATUS_INVALID
     if mode == MODE_TRIANGLES:
         return count // 3, None, None
     return max(0, count - 2), None, None  # STRIP/FAN: n vertices give n-2 triangles
@@ -251,11 +339,25 @@ def glb_summary(path):
             if len(raw) < chunk_len:
                 return {"status": STATUS_INVALID,
                         "error": "GLB JSON chunk declares %d bytes, file holds %d" % (chunk_len, len(raw))}
+            # The optional second chunk carries the binary buffer. Only its length is needed here.
+            bin_len = None
+            bin_header = f.read(8)
+            if len(bin_header) == 8:
+                next_len, next_type = struct.unpack("<II", bin_header)
+                if next_type == 0x004E4942:
+                    available = size - f.tell()
+                    if next_len > available:
+                        return {"status": STATUS_INVALID,
+                                "error": "GLB BIN chunk declares %d bytes, file holds %d" % (next_len, available)}
+                    bin_len = next_len
     except OSError as exc:
         return {"status": STATUS_INVALID, "error": "cannot read file: %s" % exc}
 
     try:
-        doc = json.loads(raw.decode("utf-8", "replace"))
+        # Strict: the spec requires UTF-8, and a replaced byte would let a damaged chunk parse.
+        doc = json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        return {"status": STATUS_INVALID, "error": "GLB JSON chunk is not valid UTF-8: %s" % exc}
     except ValueError as exc:
         return {"status": STATUS_INVALID, "error": "GLB JSON chunk is not valid JSON: %s" % exc}
     if not isinstance(doc, dict):
@@ -265,6 +367,18 @@ def glb_summary(path):
     meshes = doc.get("meshes") or []
     if not isinstance(accessors, list) or not isinstance(meshes, list):
         return {"status": STATUS_INVALID, "error": "accessors or meshes is not a list"}
+
+    # Compressed geometry legitimately has accessors without plain bufferView data: it cannot be measured
+    # here, which is unverified (exit 4), not invalid.
+    used = doc.get("extensionsUsed") if isinstance(doc.get("extensionsUsed"), list) else []
+    compressed = [e for e in used if e in COMPRESSION_EXTENSIONS]
+
+    def data_check(accessor_index):
+        problem, kind = _accessor_data(doc, accessor_index, bin_len)
+        if problem and compressed:
+            return "%s (geometry is compressed with %s; not measured here)" % (
+                problem, ", ".join(compressed)), STATUS_UNVERIFIED
+        return problem, kind
 
     per_mesh, problems, total, kinds = [], [], 0, set()
     for index, mesh in enumerate(meshes):
@@ -286,7 +400,7 @@ def glb_summary(path):
             attrs = prim.get("attributes")
             if not (isinstance(attrs, dict) and "TEXCOORD_0" in attrs):
                 has_uv = False
-            tris, problem, kind = _triangles_for_primitive(prim, accessors)
+            tris, problem, kind = _triangles_for_primitive(prim, accessors, data_check=data_check)
             if problem:
                 problems.append("mesh %d: %s" % (index, problem))
                 kinds.add(kind or STATUS_INVALID)
@@ -309,8 +423,14 @@ def glb_summary(path):
         # Fine for a vertex-colour pipeline; `--require-uv` makes it a failure for a textured one.
         "meshes_without_uv": [m["name"] for m in per_mesh if not m["uv"]],
         "counts_geometry": False,
-        "note": "counts come from accessor counts by primitive mode; vertex data is not inspected",
+        "note": "counts come from accessor counts by primitive mode, checked against the BIN chunk's "
+                "bounds; vertex values are not inspected",
     }
+    if not problems and total == 0:
+        # Nothing to import: no meshes, empty primitives, or only points/lines. Roblox needs triangles.
+        problems.append("no triangles: the file has %s" % (
+            "no meshes" if not per_mesh else "no mesh with a TRIANGLES, TRIANGLE_STRIP or TRIANGLE_FAN primitive"))
+        kinds.add(STATUS_INVALID)
     if declared != size:
         # Zero counts as a mismatch too: a header that disagrees with the file makes every number suspect.
         out["declared_bytes_mismatch"] = True

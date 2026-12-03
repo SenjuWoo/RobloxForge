@@ -25,6 +25,8 @@ local STORE_NAME = if RunService:IsStudio() then "PlayerData_Studio_v1" else "Pl
 local LOAD_ATTEMPTS = 4
 local AUTOSAVE_SECONDS = 120
 local SHUTDOWN_BUDGET = 25 -- BindToClose gives 30 s in total
+local LEAVE_BUDGET = 25 -- how long a leaving player's final save may take
+local FINAL_SAVE_ATTEMPTS = 3
 
 local DataService = {}
 
@@ -77,6 +79,13 @@ function DataService.load(player: Player): boolean
 	if player.Parent ~= Players then
 		return false
 	end
+	if ProfileSchema.isNewer(raw) then
+		-- Written by a newer version of the game (a rolling update is still reaching this server):
+		-- reconciling it here would strip that version's fields and save the profile back older.
+		warn(`[Data] profile of {player.UserId} has schema {raw.Schema}; this server knows {ProfileSchema.CURRENT}`)
+		player:Kick("Your data could not be loaded. Nothing was lost - please rejoin.")
+		return false
+	end
 	entries[player] = { profile = ProfileSchema.reconcile(raw), dirty = false, saving = false }
 	return true
 end
@@ -120,10 +129,37 @@ local function save(player: Player): boolean
 	return ok
 end
 
+-- The last save before an entry is dropped. A save already in flight took its snapshot before the
+-- latest markDirty, so this waits for it to finish and saves again while the entry is still dirty.
+-- Bounded by time and attempts, so a store that keeps failing cannot hold the entry forever.
+local function finalSave(player: Player, budget: number)
+	local entry = entries[player]
+	if not entry or not persistent then
+		return
+	end
+	local deadline = os.clock() + budget
+	local attempts = 0
+	while os.clock() < deadline do
+		if entry.saving then
+			task.wait(0.1)
+		elseif entry.dirty and attempts < FINAL_SAVE_ATTEMPTS then
+			attempts += 1
+			if not save(player) and attempts < FINAL_SAVE_ATTEMPTS then
+				task.wait(1)
+			end
+		else
+			break
+		end
+	end
+	if entry.dirty then
+		warn(`[Data] final save for {player.UserId} did not complete; the last changes are lost`)
+	end
+end
+
 -- Main calls this last in PLAYER_REMOVING, after every other service has seen the player leave, so
 -- they can still read the profile and their last changes are in the final save.
 function DataService.playerRemoving(player: Player)
-	save(player)
+	finalSave(player, LEAVE_BUDGET)
 	entries[player] = nil
 end
 
@@ -163,7 +199,7 @@ function DataService.start()
 		for player in entries do
 			pending += 1
 			task.spawn(function()
-				save(player)
+				finalSave(player, SHUTDOWN_BUDGET)
 				pending -= 1
 			end)
 		end

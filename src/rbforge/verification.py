@@ -449,14 +449,19 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
     observation = load_observation(observation_id)
     trusted = observation is not None
     binding = []
+    unbound = []
     # Omission is not a match. An observation recorded for project/scenario/revision X can only
     # verify a receipt that states X - otherwise a past playtest would support an unrelated claim
-    # simply by leaving the fields out.
+    # simply by leaving the fields out. The reverse holds too: a receipt that names X cannot be fully
+    # verified by an observation that never recorded X, or one unlabelled playtest would vouch for
+    # every project, scenario and revision for the observation's whole lifetime.
     if trusted:
         for field, given in (("project", project), ("scenario", scenario), ("revision", revision)):
             recorded = observation.get(field)
             if recorded is not None and given != recorded:
                 binding.append("%s recorded as %r, receipt says %r" % (field, recorded, given))
+            elif recorded is None and given is not None:
+                unbound.append(field)
         if studio_id and observation.get("studio_id") != studio_id:
             binding.append("studio recorded as %r, receipt says %r"
                            % (observation.get("studio_id"), studio_id))
@@ -480,9 +485,6 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
                   and s.get("verified_image")]
         state["screenshot_captured"] = bool(images)
         state["screenshot_inspected"] = bool((obs.get("visual_inspection") or {}).get("performed"))
-        for name in GAMEPLAY_CHECKS:
-            if (obs.get("checks") or {}).get(name) is True:
-                state[name] = True
 
     agent_tests = [t for t in (claimed_evidence.get("tests") or []) if isinstance(t, dict)]
     obs_tests = (obs.get("tests") or []) if trusted else []
@@ -496,6 +498,9 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
     # A verified receipt never carries a field that contradicts it.
     if level == "verified_playtest" and not (screenshots and inspected):
         level = "playtest_observed_partial"
+    # The receipt names a project/scenario/revision this observation cannot vouch for.
+    if level == "verified_playtest" and unbound:
+        level = "playtest_observed_partial"
 
     rec = {
         "task": task,
@@ -506,7 +511,7 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
         "evidence": {
             "observation_id": observation_id if trusted else None,
             "binding": {"project": project, "scenario": scenario, "revision": revision,
-                        "studio_id": studio_id, "mismatches": binding},
+                        "studio_id": studio_id, "mismatches": binding, "unbound": unbound},
             "provenance": "tool" if trusted else "agent",
             "studio_id": obs.get("studio_id"),
             "place": obs.get("place"),
@@ -535,6 +540,11 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
     if not trusted:
         rec["limitations"].append(
             "no observation was recorded by RobloxForge; the evidence is the caller's word")
+    if unbound:
+        rec["limitations"].append(
+            "%s unbound: the observation recorded no %s, so it cannot confirm the receipt's value; pass "
+            "%s to rb_collect_evidence when recording the observation"
+            % (", ".join(unbound), "/".join(unbound), ", ".join(unbound)))
 
     if save:
         with _FileLock(os.path.join(_receipts_dir(), ".receipts.lock")):

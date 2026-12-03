@@ -17,21 +17,36 @@ def detect(path):
     """Classify a directory. Returns dict; raises RBF-PROJECT-001 if absent."""
     if not os.path.isdir(path):
         raise ForgeError("RBF-PROJECT-001", "not a directory: %r" % path)
-    rojo = None
-    for name in ("default.project.json",):
-        candidate = os.path.join(path, name)
-        if os.path.isfile(candidate):
-            rojo = candidate
-    if not rojo:
-        for name in os.listdir(path):
-            if name.endswith(".project.json"):
-                rojo = os.path.join(path, name)
-                break
+    rojo = os.path.join(path, "default.project.json")
+    if not os.path.isfile(rojo):
+        rojo = next((os.path.join(path, name) for name in os.listdir(path)
+                     if name.endswith(".project.json")), None)
     style = "rojo" if rojo else "studio-native"
     return {"path": os.path.abspath(path), "style": style,
             "rojo_project": rojo,
-            "note": ("live Studio places are not on disk; analyze via the "
-                     "official MCP tools instead" if False else None)}
+            "note": None}
+
+
+def side(rel):
+    """'server', 'client' or 'shared' for a project-relative path.
+
+    The file's own suffix decides first (`.server.`/`.client.` is what Rojo turns into a Script or a
+    LocalScript), then its folders: a `server`/`client` folder at any depth, including the top level,
+    and the Roblox service folders. Only the path inside the project is judged, never the folders the
+    project happens to live in.
+    """
+    parts = rel.replace("\\", "/").lower().split("/")
+    name, dirs = parts[-1], parts[:-1]
+    if ".server." in name:
+        return "server"
+    if ".client." in name:
+        return "client"
+    for d in dirs:
+        if d == "server" or d.startswith(("serverscriptservice", "serverstorage")):
+            return "server"
+        if d == "client" or d.startswith(("starterplayer", "startergui")):
+            return "client"
+    return "shared"
 
 
 # Directories that hold copies of the code rather than the code: recovery snapshots and vendored
@@ -135,9 +150,6 @@ def analyze(path=None):
     monoliths = []
     hazards = []
 
-    _srv = re.compile(r"\.(server\.lua|server\.luau)$|(^|[\\/])Server[\\/]", re.I)
-    _cli = re.compile(r"\.(client\.lua|client\.luau)$|(^|[\\/])Client[\\/]", re.I)
-
     total = 0
     for full in _walk_sources(det["path"]):
         total += 1
@@ -149,17 +161,11 @@ def analyze(path=None):
             continue
         low = text.lower()
 
-        if ".server." in full or _srv.search(rel):
-            kind = "server"
-        elif ".client." in full or _cli.search(rel):
-            kind = "client"
-        else:
-            kind = "module"
+        kind = {"shared": "module"}.get(side(rel), side(rel))
 
         scripts[kind].append({"path": rel, "lines": text.count("\n") + 1})
 
-        for m in re.finditer(r"(RemoteEvent|RemoteFunction)\b", text):
-            pass  # names alone are weak signal; instance creation is stronger
+        # Instance creation, not a bare mention of the class name: names alone are a weak signal.
         for m in re.finditer(r'Instance\.new\("(RemoteEvent|RemoteFunction)"\)', text):
             remotes.add(m.group(1))
         if "getservice(\"datastoreservice\")" in low or "GetDataStore" in text:

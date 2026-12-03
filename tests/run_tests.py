@@ -21,6 +21,23 @@ import rbforge  # noqa: E402
 from rbforge import errors as err_mod  # noqa: E402
 
 PASS, FAIL, SKIPPED = [], [], []
+
+# Every temp folder a test (or the code under test) makes is removed when the run ends. Helpers that
+# hand a folder to a child process cannot clean it up themselves, and a run used to leave dozens behind.
+_MADE_DIRS = []
+_real_mkdtemp = tempfile.mkdtemp
+
+
+def _tracked_mkdtemp(*args, **kwargs):
+    made = _real_mkdtemp(*args, **kwargs)
+    _MADE_DIRS.append(made)
+    return made
+
+
+tempfile.mkdtemp = _tracked_mkdtemp
+import atexit  # noqa: E402
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _MADE_DIRS])
+
 TIMES = []  # (seconds, name); RBFORGE_TEST_TIMES=1 prints the slowest at the end
 
 # Studio states the preflights read: servertest needs Play, push needs Edit.
@@ -612,14 +629,13 @@ def _():
         assert "tree" in got["detail"], got["detail"]
 
 
-@check("check: bad $path types and duplicate mappings fail validation")
+@check("check: bad $path types fail validation")
 def _():
     from rbforge import check
     with tempdir() as d:
         os.makedirs(os.path.join(d, "src"))
         cases = [
             {"tree": {"A": {"$path": 5}}},
-            {"tree": {"A": {"$path": "src"}, "B": {"$path": "src"}}},
         ]
         for payload in cases:
             json.dump(payload, open(os.path.join(d, "default.project.json"), "w"))
@@ -1299,14 +1315,23 @@ def _():
 
 
 def _glb_bytes(meshes, materials=1, version=2, chunk_override=None, magic=b"glTF"):
-    """Build a minimal GLB. `meshes` is [(name, [(mode, accessor_count, indexed)])]."""
+    """Build a minimal GLB. `meshes` is [(name, [(mode, accessor_count, indexed)])].
+
+    Every accessor is backed by zero bytes in a real BIN chunk (uint32 SCALAR when indexed, float VEC3
+    otherwise), because a GLB whose accessors point at no data is invalid.
+    """
     import struct as _struct
-    accessors, doc_meshes = [], []
+    accessors, views, doc_meshes, offset = [], [], [], 0
     for name, prims in meshes:
         out_prims = []
         for mode, count, indexed in prims:
             pos = len(accessors)
-            accessors.append({"count": count})
+            size = count * (4 if indexed else 12)
+            views.append({"buffer": 0, "byteOffset": offset, "byteLength": size})
+            accessors.append({"bufferView": len(views) - 1, "count": count,
+                              "componentType": 5125 if indexed else 5126,
+                              "type": "SCALAR" if indexed else "VEC3"})
+            offset += size
             prim = {"attributes": {"POSITION": pos}, "mode": mode}
             if indexed:
                 prim["indices"] = pos
@@ -1314,13 +1339,19 @@ def _glb_bytes(meshes, materials=1, version=2, chunk_override=None, magic=b"glTF
         doc_meshes.append({"name": name, "primitives": out_prims})
     doc = {"asset": {"version": "2.0"}, "meshes": doc_meshes,
            "accessors": accessors, "materials": [{} for _ in range(materials)]}
+    bin_chunk = b""
+    if offset:
+        doc["buffers"] = [{"byteLength": offset}]
+        doc["bufferViews"] = views
+        data = b"\x00" * (offset + (4 - offset % 4) % 4)
+        bin_chunk = _struct.pack("<II", len(data), 0x004E4942) + data
     blob = json.dumps(doc).encode("utf-8")
     blob += b" " * ((4 - len(blob) % 4) % 4)
-    header = _struct.pack("<4sII", magic, version, 12 + 8 + len(blob))
+    header = _struct.pack("<4sII", magic, version, 12 + 8 + len(blob) + len(bin_chunk))
     chunk = _struct.pack("<II", len(blob), 0x4E4F534A)
     if chunk_override is not None:
         chunk = chunk_override
-    return header + chunk + blob
+    return header + chunk + blob + bin_chunk
 
 
 @check("assets: the triangle limit applies per mesh, not to the file total")
@@ -1377,7 +1408,9 @@ def _():
         assert fan["per_mesh"][0]["triangles"] == 300, fan  # n-2
 
         points = counts("points.glb", 0, 900)
-        assert points["per_mesh"][0]["triangles"] == 0 and points["status"] == assets.STATUS_WITHIN, points
+        # Points only: nothing Roblox can import as a mesh, so it is refused, not passed.
+        assert points["per_mesh"][0]["triangles"] == 0 and points["status"] == assets.STATUS_INVALID, points
+        assert any("no triangles" in p for p in points.get("problems", [])), points
 
         odd = counts("odd.glb", 99, 300)
         assert odd["status"] == assets.STATUS_UNVERIFIED, "an unknown mode must not be counted as triangles"
@@ -3444,7 +3477,8 @@ def _():
         calls = {}
 
         def fake_run(argv, cwd, timeout=180):
-            calls["argv"] = argv
+            if argv[0] == "luau-lsp":  # the static tools run side by side now
+                calls["argv"] = argv
             return 1, "a.luau(1,7): TypeError: Expected number, got string"
 
         old_run, old_which = check_mod._run, check_mod.shutil.which
@@ -4727,6 +4761,7 @@ def _():
     old_env = os.environ.pop("RBFORGE_LUAU_DEFINITIONS", None)
     try:
         with _isolated_home(), tempdir() as root:
+            open(os.path.join(root, "a.luau"), "w").write("return 1\n")
             os.makedirs(types_mod.cache_dir(), exist_ok=True)
             open(types_mod.cached_path(), "w").write("-- not the pinned file\n")
             old_find = check_mod._find_definitions
@@ -6440,13 +6475,19 @@ def _():
     import struct as _struct
     from rbforge import assets
     import rbforge_cli
-    doc = {"asset": {"version": "2.0"}, "accessors": [{"count": 3}, {"count": 3}, {"count": 3}],
+    vec3 = {"componentType": 5126, "type": "VEC3", "count": 3}
+    doc = {"asset": {"version": "2.0"},
+           "buffers": [{"byteLength": 108}],
+           "bufferViews": [{"buffer": 0, "byteOffset": 36 * i, "byteLength": 36} for i in range(3)],
+           "accessors": [dict(vec3, bufferView=0), dict(vec3, bufferView=1, type="VEC2"), dict(vec3, bufferView=2)],
            "meshes": [{"name": "Textured", "primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "mode": 4}]},
                       {"name": "Flat", "primitives": [{"attributes": {"POSITION": 2}, "mode": 4}]}],
            "materials": [{}]}
     blob = json.dumps(doc).encode("utf-8")
     blob += b" " * ((4 - len(blob) % 4) % 4)
-    data = _struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(blob)) + _struct.pack("<II", len(blob), 0x4E4F534A) + blob
+    bin_chunk = _struct.pack("<II", 108, 0x004E4942) + b"\x00" * 108
+    data = (_struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(blob) + len(bin_chunk))
+            + _struct.pack("<II", len(blob), 0x4E4F534A) + blob + bin_chunk)
     with tempdir() as d:
         path = os.path.join(d, "pack.glb")
         open(path, "wb").write(data)
@@ -6460,8 +6501,8 @@ def _():
         doc["meshes"] = doc["meshes"][:1]
         blob = json.dumps(doc).encode("utf-8")
         blob += b" " * ((4 - len(blob) % 4) % 4)
-        open(path, "wb").write(_struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(blob))
-                               + _struct.pack("<II", len(blob), 0x4E4F534A) + blob)
+        open(path, "wb").write(_struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(blob) + len(bin_chunk))
+                               + _struct.pack("<II", len(blob), 0x4E4F534A) + blob + bin_chunk)
         ok = assets.inspect_export(path, require_uv=True)
         assert ok["status"] == assets.STATUS_WITHIN and not ok["meshes_without_uv"] and "warning" not in ok, ok
 

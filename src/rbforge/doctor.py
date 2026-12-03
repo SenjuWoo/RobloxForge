@@ -57,7 +57,12 @@ def payload():
               "templates/starter", "templates/source-controlled", "templates/studio", "templates/genre"]
     wanted += ["skills/%s/SKILL.md" % name for name in skills.OUR_SKILLS]
     missing = [rel for rel in wanted if not os.path.exists(os.path.join(paths.REPO_ROOT, *rel.split("/")))]
-    return {"ok": not missing, "root": paths.REPO_ROOT, "checked": len(wanted), "missing": missing}
+    from . import msix
+    home = paths.home()
+    return {"ok": not missing, "root": paths.REPO_ROOT, "checked": len(wanted), "missing": missing,
+            # A packaged desktop app's private copy of the state folder: this process reads and writes
+            # the copy, every other terminal the real one.
+            "state_dir": home, "state_dir_shadowed_by": msix.shadow_of(home)}
 
 
 def _version():
@@ -74,6 +79,11 @@ def render(report):
         lines.append(_line("RobloxForge files", "complete (%d checked)" % own["checked"] if own["ok"] else
                            "INCOMPLETE: missing %s" % ", ".join(own["missing"][:5]),
                            None if own["ok"] else "restore the checkout: %s" % own["root"]))
+        copy = own.get("state_dir_shadowed_by")
+        if copy:
+            lines.append(_line("State folder", "SPLIT: a packaged app keeps its own copy",
+                               "close that app, move the contents of %s into %s, delete the copy"
+                               % (copy, own["state_dir"])))
     lines.append(_line("Roblox Studio",
                        "installed (%s)" % s["studio_version"] if s["studio_installed"] else "NOT FOUND",
                        "install from roblox.com/create" if not s["studio_installed"] else None))
@@ -85,6 +95,11 @@ def render(report):
                        studio_mod.MANUAL_ENABLE_STEPS if enabled is False else None))
     lines.append(_line("Official MCP launcher",
                        "found" if s["mcp_launcher_found"] else "not found"))
+    # A mistyped RBFORGE_STUDIO or RBFORGE_MCP_LAUNCHER: say so instead of quietly reporting "not found".
+    for key, label in (("studio_error", "Studio override"), ("mcp_launcher_error", "MCP launcher override")):
+        bad = s.get(key)
+        if bad:
+            lines.append(_line(label, "INVALID: %s" % bad.get("message"), bad.get("hint")))
 
     p = report["mcp_probe"] or {}
     if p.get("responding") is None:

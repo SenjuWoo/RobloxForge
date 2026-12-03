@@ -8,6 +8,7 @@ import os
 import re
 
 from .errors import ForgeError
+from . import luau_text
 from . import project as project_mod
 
 _CLIENT_AUTHORITY = [
@@ -21,6 +22,21 @@ _CLIENT_AUTHORITY = [
     (re.compile(r"TeleportToPlaceInstance\s*\(", re.I), "requests a teleport"),
     (re.compile(r"PivotTo\s*\(\s*CFrame\.new\(", re.I), "teleports something"),
 ]
+
+# Calls that hand the thread back to the scheduler: task.wait, any event's :Wait() (RunService.Heartbeat
+# included), legacy wait() and coroutine.yield.
+_YIELD = re.compile(r"\btask\.wait\s*\(|:\s*Wait\s*\(|(?<![\w.:])wait\s*\(|\bcoroutine\.yield\s*\(")
+
+
+def _busy_loop(text):
+    """True when a `while true do` loop's own body (to its matching `end`) contains no yield."""
+    bare = luau_text.masked(text)
+    for m in re.finditer(r"\bwhile\s+true\s+do\b", bare):
+        do_at = m.end() - 2
+        if not _YIELD.search(bare, do_at, luau_text.block_end(bare, do_at)):
+            return True
+    return False
+
 
 def _collect_sources(path, include_snapshots=False):
     if path:
@@ -45,23 +61,27 @@ def _read(rel_full):
         return rel_full[0], ""
 
 
-def security(path=None, live=False):
-    """Find client-authority writes and remote handlers worth reading."""
+def security(path=None, live=False, sources=None):
+    """Find client-authority writes and remote handlers worth reading.
+
+    `sources` is an already collected `[(rel, full)]` list of shipped files (audit passes its own, so
+    the tree is not walked and git-checked twice); by default they are collected from `path`.
+    """
     if live:
         from .errors import ForgeError as FE
         raise FE("RBF-VERIFY-004",
                  "live security review should use the official MCP's script_grep "
                  "(patterns: OnServerEvent, .Health =, leaderstats)",
                  hint="run script_grep via the Roblox Studio MCP, then read hits")
-    sources, _root = _collect_sources(path)
+    if sources is None:
+        sources, _root = _collect_sources(path)
 
     findings = []
     client_files = []
     for rel, full in sources:
         text = _read((rel, full))[1]
         low = text.lower()
-        is_client = ".client." in rel or "/client/" in rel or "\\client\\" in rel
-        if is_client:
+        if project_mod.side(rel) == "client":
             client_files.append(rel)
             for rx, why in _CLIENT_AUTHORITY:
                 if rx.search(text):
@@ -102,16 +122,16 @@ def architecture(path=None, live=False):
                         "why": "monolith candidate - split by system"})
         base = os.path.basename(full)
         if base.endswith((".server.lua", ".server.luau")) and (
-                "getservice(\"replicatedstorage\")" in text.lower().replace(" ", "")
+                re.search(r"getservice\s*\(\s*[\"']replicatedstorage[\"']\s*\)", text.lower())
                 and "waitforchild" not in text.lower()):
             findings.append({"severity": "medium", "file": rel,
                              "why": "server script reads ReplicatedStorage without WaitForChild - race on join"})
         if re.search(r"Instance\.new\(\"Script\"\)", text):
             findings.append({"severity": "low", "file": rel,
                              "why": "creates Script instances at runtime - usually a design smell"})
-        if re.search(r"while\s+true\s+do(?![\s\S]{0,200}task\.wait|[\s\S]{0,200}wait\()", text):
+        if _busy_loop(text):
             findings.append({"severity": "high", "file": rel,
-                             "why": "while true do without a visible wait in range - hang risk"})
+                             "why": "while true do whose body never yields - hang risk"})
 
     big.sort(key=lambda b: -b["lines"])
     return {

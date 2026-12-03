@@ -13,6 +13,7 @@ there by hand. A rename breaks the match, so an unmatched plugin is reported as
 nothing matches.
 """
 import os
+import re
 
 from . import paths
 
@@ -102,7 +103,7 @@ KNOWN = {
     "f3x": {
         "label": "F3X (building tools)",
         "price": "free",
-        "match": ("f3x",),
+        "match": ("f3x", "building tools by f3x", "f3x building tools"),
         "gives": "fast manual building/duplication",
         "bridge": "Mostly a human tool; the agent's equivalent is procedural part "
                   "building via execute_luau.",
@@ -123,20 +124,59 @@ def plugin_dirs():
     return out
 
 
+def _listdir(path):
+    """A folder we may not read (permissions, a sync client mid-update) is skipped, not fatal."""
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
 def _installed_names(dirs):
     names = []
     for base in dirs:
-        for entry in sorted(os.listdir(base)):
+        for entry in _listdir(base):
             low = entry.lower()
             if low.endswith(".rbxm") or low.endswith(".rbxmx"):
                 names.append(entry.rsplit(".", 1)[0])
             elif os.path.isdir(os.path.join(base, entry)):
                 names.append(entry)
                 # local plugins are often saved as Folder/Plugin.rbxm
-                for inner in os.listdir(os.path.join(base, entry)):
+                for inner in _listdir(os.path.join(base, entry)):
                     if inner.lower().endswith((".rbxm", ".rbxmx")):
                         names.append(inner.rsplit(".", 1)[0])
     return names
+
+
+# Words a user or the marketplace tacks on to a plugin's own name: `Atmos v2`, `Moon Animator 2`,
+# `Atmos - Copy`. Anything else after the name makes it a different plugin (`RoqerFan`).
+_TRAILING_NOISE = re.compile(r"^(?:v?\d+(?:\.\d+)*|plugin|plugins|beta|latest|copy|local|backup|old|new)$")
+
+
+def _name_tokens(name):
+    """`F3XClone-notreally` -> ['f3x', 'clone', 'notreally']; `MCPPlugin` -> ['mcp', 'plugin']."""
+    spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+    spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", spaced)
+    # `Animator2` -> `Animator 2`, but a `v2` version tag stays one token.
+    spaced = re.sub(r"([A-Za-z]{2,})(\d+)(?=$|[^A-Za-z0-9])", r"\1 \2", spaced)
+    return [t.lower() for t in re.split(r"[^A-Za-z0-9]+", spaced) if t]
+
+
+def _matches(name, phrases):
+    """True when the plugin is named exactly one of `phrases` (spacing, case and punctuation aside),
+    optionally followed by version or copy noise. Substrings never count: `AtmosphereEditor` is not
+    Atmos and `MyMcpPluginHelper` is not the MCP bridge."""
+    tokens = _name_tokens(name)
+    while tokens and _TRAILING_NOISE.match(tokens[-1]) and len(tokens) > 1:
+        candidate = "".join(tokens)
+        if candidate in phrases:
+            return True
+        tokens = tokens[:-1]
+    return "".join(tokens) in phrases
+
+
+def _phrases(meta):
+    return {re.sub(r"[^a-z0-9]", "", m.lower()) for m in meta["match"]}
 
 
 def status():
@@ -155,15 +195,12 @@ def status():
         }
 
     names = _installed_names(dirs)
-    lowered = [n.lower().replace("_", " ").replace("-", " ") for n in names]
-    matched_ids = set()
+    phrases = {key: _phrases(meta) for key, meta in KNOWN.items()}
     known = []
     for key, meta in KNOWN.items():
-        hits = [n for n, low in zip(names, lowered)
-                if any(tok in low for tok in meta["match"])]
+        hits = [n for n in names if _matches(n, phrases[key])]
         if not hits:
             continue
-        matched_ids.add(key)
         known.append({
             "id": key,
             "label": meta["label"],
@@ -174,8 +211,7 @@ def status():
             "free_alternative": meta["free_alternative"],
         })
 
-    unknown = [n for n, low in zip(names, lowered)
-               if not any(any(tok in low for tok in m["match"]) for m in KNOWN.values())]
+    unknown = [n for n in names if not any(_matches(n, p) for p in phrases.values())]
     paid_present = [k["label"] for k in known if k["price"] in ("paid", "freemium")]
 
     if not names:
@@ -196,19 +232,3 @@ def status():
         "note": note,
         "free_path_is_default": not known,
     }
-
-
-def render(info):
-    lines = ["Studio plugins (optional, never required)"]
-    if not info["plugin_dirs"]:
-        lines.append("  none installed - %s" % info["note"])
-        return "\n".join(lines)
-    for item in info["known"]:
-        lines.append("  %-26s %-12s %s" % (item["label"], item["price"],
-                                           item["gives"]))
-        lines.append("  %-26s bridge: %s" % ("", item["bridge"]))
-        lines.append("  %-26s free alternative: %s" % ("", item["free_alternative"]))
-    if info["unknown_count"]:
-        lines.append("  %d unrecognised plugin(s) also present" % info["unknown_count"])
-    lines.append("  " + info["note"])
-    return "\n".join(lines)

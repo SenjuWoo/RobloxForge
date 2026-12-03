@@ -2,7 +2,7 @@
 #
 # `rokit install` reads this file and puts exactly these versions on PATH, so a
 # machine, a CI runner and an agent worktree all format and typecheck
-# identically. Versions verified against upstream GitHub releases 2026-11-01;
+# identically. Versions verified against upstream GitHub releases 2026-12-01;
 # `rokit update` when you deliberately want to move.
 #
 # Every tool here is optional for a Studio-native prototype. `rbforge check`

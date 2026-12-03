@@ -9,7 +9,7 @@
 - Explicit GitHub publication: public and MIT for original work by default, subject to rights/platform terms; preserve existing licences. Generic publication uses the appropriate destination (Nexus for Skyrim); do not create duplicate source hosting for mods needing no compilation.
 - Existing-repository maintenance: preserve its remote/visibility and follow the requested update, documentation, push and release scope.
 - Read-only inputs: installed products, game Data/staging/saves and supplied references.
-- Release staging: `release.yml` builds the zip with `git archive` from an allowlist (runtime files, installers, README, CHANGELOG, licences); tests, STATE.md, CI config and this file stay out.
+- Release staging: `scripts/build_release.py` (run by `release.yml`) builds the zip with `git archive` from its `PATHS` allowlist (runtime files, installers, README, CHANGELOG, licences), twice with identical bytes, plus a `.sha256` and a receipt; tests, STATE.md, CI config and this file stay out.
 - Machine state: `%LOCALAPPDATA%\RobloxForge` (`RBFORGE_HOME`) holds the docs cache, receipts and the push ledger - never the checkout.
 - Recovery: read STATE.md and version/build/run metadata before continuing; keep the last known-good artifact.
 

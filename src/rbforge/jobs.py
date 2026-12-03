@@ -25,7 +25,7 @@ import uuid
 from .errors import ForgeError
 from . import paths as paths_mod
 
-_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
+_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}\Z")  # \Z: `$` let "<id>\n" through
 LOCK_NAME = "studio.lock"
 ENV_JOB = "RBFORGE_JOB_ID"            # set in the child: its own lock does not refuse it
 ENV_IGNORE = "RBFORGE_IGNORE_JOB_LOCK"  # set to 1 to talk to Studio anyway (you take the risk)
@@ -44,12 +44,30 @@ def _path(job_id, suffix):
     return os.path.join(jobs_dir(), job_id + suffix)
 
 
-def _write_json(path, data):
-    """Atomic: a reader never sees half a file."""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, default=str)
-    os.replace(tmp, path)
+def _write_json(path, data, attempts=6, pause=0.1):
+    """Atomic: a reader never sees half a file.
+
+    The temp name is per process, so two writers never share one. On Windows os.replace onto a file
+    another handle has open raises PermissionError until that handle closes, so it is retried briefly.
+    """
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, default=str)
+        for attempt in range(attempts):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == attempts - 1:
+                    raise
+                time.sleep(pause)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _read_json(path):
@@ -87,6 +105,68 @@ def pid_alive(pid):
     return True
 
 
+def process_started(pid):
+    """An opaque creation-time token for a live `pid`, or None when it cannot be read.
+
+    A pid alone does not name a process: once Windows reuses the pid of a killed job, its lock looked
+    held forever. The token tells the process that wrote a lock from a later one with the same pid.
+    """
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            times = [wintypes.FILETIME() for _ in range(4)]  # creation, exit, kernel, user
+            if not kernel32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+                return None
+            return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None  # no procfs (macOS): the pid check alone decides, as before
+    try:
+        # Field 2 (comm) may hold spaces or ")"; the fields after the last ")" start at field 3,
+        # so starttime (field 22) is index 19.
+        return int(raw.rsplit(b")", 1)[1].split()[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def _owner_alive(record):
+    """Is the process a lock or job record names still the one that wrote it?
+
+    Records without `created` (written by 0.24.0) are judged by the pid alone, as before.
+    """
+    pid = record.get("pid")
+    if not pid_alive(pid):
+        return False
+    created = record.get("created")
+    if created is None:
+        return True
+    now = process_started(pid)
+    return now is None or now == created
+
+
+def _drop_lock(seen):
+    """Remove the lock if it still holds `seen` (another job may have taken it since it was read)."""
+    if _read_json(lock_path()) == seen:
+        try:
+            os.remove(lock_path())
+        except OSError:
+            pass
+
+
 def new_id():
     return "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), uuid.uuid4().hex[:6])
 
@@ -112,10 +192,27 @@ def start(argv, cwd=None):
         proc = subprocess.Popen([sys.executable, "-m", "rbforge.jobs", job_id], cwd=cwd, env=env,
                                 stdin=subprocess.DEVNULL, stdout=out, stderr=log, close_fds=True, **kwargs)
     job["pid"] = proc.pid
-    _write_json(_path(job_id, ".json"), job)
-    # Taken here, not by the child once Python has started: otherwise a live command or a second
-    # --detach in that gap would pass the check. The child rewrites it with the same job id.
-    _write_json(lock_path(), {"job": job_id, "pid": proc.pid, "since": time.time()})
+    job["created"] = process_started(proc.pid)
+    try:
+        _write_json(_path(job_id, ".json"), job)
+        # Taken here, not by the child once Python has started: otherwise a live command or a second
+        # --detach in that gap would pass the check. The child rewrites it with the same job id.
+        _write_json(lock_path(), {"job": job_id, "pid": proc.pid, "created": job["created"], "since": time.time()})
+    except OSError as exc:
+        # A child running with no lock and no record is an orphan nobody can wait for: stop it.
+        try:
+            proc.kill()
+            proc.wait(timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            _write_json(_path(job_id, ".result.json"),
+                        {"exit": 1, "finished": time.time(), "error": "not started: %s" % exc})
+        except OSError:
+            pass
+        raise ForgeError("RBF-ARG-002", "cannot record detached job %s in %s: %s" % (job_id, jobs_dir(), exc),
+                         hint="close whatever holds the file, or set RBFORGE_HOME to a writable directory, "
+                              "then start it again")
     return job
 
 
@@ -132,12 +229,16 @@ def status(job_id):
         out["report"] = _read_json(job.get("out") or "")
         if result.get("error"):
             out["error"] = result["error"]
-    elif pid_alive(job.get("pid")):
+    elif _owner_alive(job):
         out["state"] = "running"
         out["seconds"] = round(time.time() - (job.get("started") or time.time()), 1)
     else:
         out["state"] = "died"
         out["hint"] = "the process ended without writing a result; read the log"
+        # A killed job never removes its own lock; left in place it refused every later command.
+        lock = _read_json(lock_path())
+        if lock and lock.get("job") == job_id and not _owner_alive(lock):
+            _drop_lock(lock)
     out["progress"] = _tail(job.get("log"), 12)
     return out
 
@@ -177,13 +278,15 @@ def lock_path():
 
 
 def holder():
-    """The running job that holds Studio, or None. A lock whose process is gone is stale and ignored."""
+    """The running job that holds Studio, or None. A lock whose process is gone, or whose pid now
+    belongs to another process, is stale and removed."""
     lock = _read_json(lock_path())
     if not lock:
         return None
     if lock.get("job") == os.environ.get(ENV_JOB):
         return None
-    if not pid_alive(lock.get("pid")):
+    if not _owner_alive(lock):
+        _drop_lock(lock)
         return None
     return lock
 
@@ -202,9 +305,11 @@ def refuse_if_held():
 
 def _child(job_id):
     job = _read_json(_path(job_id, ".json")) or {}
-    _write_json(lock_path(), {"job": job_id, "pid": os.getpid(), "since": time.time()})
     code, error = 1, None
     try:
+        # Inside the try: a failed lock write used to end the child with no result file at all.
+        _write_json(lock_path(), {"job": job_id, "pid": os.getpid(), "created": process_started(os.getpid()),
+                                  "since": time.time()})
         import rbforge_cli
         code = rbforge_cli.main(list(job.get("argv") or []))
     except SystemExit as exc:  # argparse exits on a bad argument

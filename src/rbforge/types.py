@@ -53,7 +53,17 @@ def installed_version():
 def discover(root, ref=REF):
     """(path, source) for the definitions to use, or (None, reason)."""
     env = os.environ.get("RBFORGE_LUAU_DEFINITIONS")
-    if env and os.path.isfile(env):
+    if env:
+        # An explicit setting that points nowhere is a mistake to report, not a reason to quietly
+        # fall back to some other file (or to none, and skip the typechecker).
+        if not os.path.isfile(env):
+            raise ForgeError("RBF-TYPES-003", "RBFORGE_LUAU_DEFINITIONS points to %s, which is not a file" % env,
+                             hint="set RBFORGE_LUAU_DEFINITIONS to a globalTypes.d.luau, or unset it and run "
+                                  "`rbforge types fetch`")
+        if os.path.getsize(env) == 0:
+            raise ForgeError("RBF-TYPES-003", "RBFORGE_LUAU_DEFINITIONS points to %s, which is empty" % env,
+                             hint="set RBFORGE_LUAU_DEFINITIONS to a globalTypes.d.luau, or unset it and run "
+                                  "`rbforge types fetch`")
         return env, "env"
     for rel in PROJECT_CANDIDATES:
         candidate = os.path.join(root, rel)
@@ -102,8 +112,13 @@ def fetch(ref=REF, force=False):
 
 def status(ref=REF):
     path = cached_path(ref)
-    found, source = discover(os.getcwd(), ref)
-    return {
+    error = None
+    try:
+        found, source = discover(os.getcwd(), ref)
+    except ForgeError as exc:
+        # status is a report: it says what is wrong instead of failing.
+        found, source, error = None, exc.message, exc.to_dict()["error"]
+    out = {
         "ref": ref,
         "cached": path if os.path.isfile(path) else None,
         "cached_sha256": _sha(path) if os.path.isfile(path) else None,
@@ -112,6 +127,9 @@ def status(ref=REF):
         "source": source,
         "luau_lsp": installed_version(),
     }
+    if error:
+        out["error"] = error
+    return out
 
 
 _DIGESTS = {}

@@ -17,8 +17,12 @@ from . import traps
 
 REF = "skills/roblox-game-development/references/"
 
-_HANDLER = re.compile(r"([\w.:\[\]\"'()]+?)\s*(?:::\s*[\w.]+\s*\))?\s*\.\s*(OnServerEvent\s*:\s*Connect\s*\(|"
-                      r"OnServerInvoke\s*=)\s*(function\s*\(([^)]*)\)|[\w.:]+)")
+# The event is found first and the remote is read backwards from it, in a bounded window: a lazy
+# receiver token scanned from every position was quadratic, and one long string took minutes.
+_HANDLER = re.compile(r"\.\s*(OnServerEvent\s*:\s*Connect\s*\(|OnServerInvoke\s*=)\s*"
+                      r"(function\s*\(([^)]*)\)|[\w.:]+)")
+_RECEIVER = re.compile(r"([\w.:\[\]\"'()]{1,120})\s*(?:::\s*[\w.]+\s*\))?\s*$")
+_RECEIVER_WINDOW = 200
 _GUARDS = {
     "type": re.compile(r"\btypeof\s*\(|\btype\s*\(|\btonumber\s*\(|:IsA\s*\(|\bt\.\w+\(|\bcheck\w*\s*\("),
     "range": re.compile(r"math\.(clamp|min|max|floor)\s*\(|[<>]=?\s*[\w.#]"),
@@ -47,48 +51,45 @@ CODE_UI_THRESHOLD = 150
 BUILDER_LINES_THRESHOLD = 1500
 
 
-def _body_at(lines, start):
-    """Lines of the block that opens on `lines[start]`, found by indentation (formatted code)."""
-    first = lines[start]
-    indent = len(first) - len(first.lstrip())
-    out = [first]
-    for line in lines[start + 1:start + 400]:
-        out.append(line)
-        if line.strip() and (len(line) - len(line.lstrip())) <= indent and line.lstrip().startswith("end"):
-            break
-    return "\n".join(out)
-
-
-def _function_body(code_lines, name):
+def _function_body(code, bare, name):
     """Body of `function <name>(` in this file; `name` may be `M.Fn` or `M:Fn`."""
     short = re.split(r"[.:]", name)[-1]
     rx = re.compile(r"function\s+[\w.:]*\b%s\s*\(|\b%s\s*=\s*function\s*\(" % (re.escape(short), re.escape(short)))
-    for i, line in enumerate(code_lines):
-        if rx.search(line):
-            return _body_at(code_lines, i)
-    return ""
+    m = rx.search(bare)
+    if not m:
+        return ""
+    at = bare.find("function", m.start())
+    return code[at:luau_text.block_end(bare, at)]
 
 
 def _remote_handlers(rel, code):
-    """One row per server remote handler: its arguments and which kinds of guard the code shows."""
+    """One row per server remote handler: its arguments and which kinds of guard the code shows.
+
+    A handler's body runs from its `function` to that function's own `end`, so a one-line handler
+    never borrows the guards of the function written after it.
+    """
     rows = []
-    code_lines = code.splitlines()
+    bare = luau_text.masked(code)
     for m in _HANDLER.finditer(code):
-        line_no = code.count("\n", 0, m.start()) + 1
-        target = m.group(3)
-        if m.group(4) is not None:
-            params = [p.split(":")[0].strip() for p in m.group(4).split(",") if p.strip()]
-            body = _body_at(code_lines, line_no - 1)
+        window_at = max(0, m.start() - _RECEIVER_WINDOW)
+        recv = _RECEIVER.search(code, window_at, m.start())
+        if not recv:
+            continue
+        line_no = code.count("\n", 0, recv.start(1)) + 1
+        target = m.group(2)
+        if m.group(3) is not None:
+            params = [p.split(":")[0].strip() for p in m.group(3).split(",") if p.strip()]
+            body = code[m.start(2):luau_text.block_end(bare, m.start(2))]
         else:  # a named function is connected directly
             params = None
-            body = _function_body(code_lines, target)
+            body = _function_body(code, bare, target)
         # Follow delegation one level: handlers are often one line that calls the real function.
         seen = set()
         for call in re.findall(r"([A-Za-z_][\w.:]*)\s*\(", body):
             if call in seen or len(seen) >= 4 or "." not in call and ":" not in call:
                 continue
             seen.add(call)
-            body += "\n" + _function_body(code_lines, call)
+            body += "\n" + _function_body(code, bare, call)
         guards = sorted(k for k, rx in _GUARDS.items() if rx.search(body))
         args = (params or [])[1:] if params is not None else None
         missing = []
@@ -99,8 +100,8 @@ def _remote_handlers(rel, code):
             missing.append("rate")
         rows.append({
             "file": rel, "line": line_no,
-            "remote": re.sub(r"\s+", "", m.group(1)).lstrip("(")[-60:],
-            "kind": "function" if "OnServerInvoke" in m.group(2) else "event",
+            "remote": re.sub(r"\s+", "", recv.group(1)).lstrip("(")[-60:],
+            "kind": "function" if "OnServerInvoke" in m.group(1) else "event",
             "args": args,
             "guards_seen": guards,
             "missing": missing,
@@ -110,14 +111,29 @@ def _remote_handlers(rel, code):
 
 
 def _strict_mode(text):
-    m = re.match(r"\s*--!(strict|nonstrict|nocheck)", text)
-    return m.group(1) if m else "none"
+    return luau_text.type_mode(text) or "none"
 
 
 def audit(path="."):
     sources, root = review_mod._collect_sources(path, include_snapshots=True)
     kept, skipped = project_mod.shipped_sources(root, [full for _rel, full in sources])
     keep = set(kept)
+    if not kept:
+        # An empty or wrong directory is not a project without tests: say what was actually found.
+        return {
+            "scope": root, "files": 0, "lines": 0,
+            "tests": {"unit_specs": 0, "studio_or_other": 0},
+            "skipped": {"snapshot_or_ignored": len(skipped)},
+            "typing": {"strict": 0, "nonstrict": 0, "nocheck": 0, "none": 0},
+            "largest_files": [], "remote_handlers": [], "trap_counts": {},
+            "fix_order": [{"tier": "0 no sources", "title": "No Luau sources found in %s" % root,
+                           "why": "nothing was audited: point audit at the project root (the folder that holds "
+                                  "src/ or default.project.json)",
+                           "count": 1, "where": [], "ref": REF + "existing-projects.md"}],
+            "next": "Run `rbforge audit <project root>`.",
+            "limits": ["static heuristics over files on disk: every item is a place to read, not a verdict",
+                       "a place that exists only in Studio is not on disk: use the official MCP's script_grep"],
+        }
 
     files = []
     trap_findings = []
@@ -209,7 +225,7 @@ def audit(path="."):
          "read each one: type, range, ownership, state and rate must all be decided on the server",
          ["%s:%d %s(%s)" % (h["file"], h["line"], h["remote"], ", ".join(h["args"] or ["?"]))
           for h in unguarded[:8]], len(unguarded), REF + "security-networking.md")
-    sec = review_mod.security(path)
+    sec = review_mod.security(path, sources=[(rel, full) for rel, full in sources if full in keep])
     client_auth = [f for f in sec["findings"] if f["severity"] == "high"]
     item("2 exploitable", "Client scripts that write authoritative-looking state",
          "health, currency and teleports decided on the client are decided by the exploiter",

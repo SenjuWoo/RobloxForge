@@ -24,7 +24,7 @@ _RULES = (
      (r"AssemblyLinearVelocity", r"ApplyImpulse", r"WeldConstraint"),
      "moving assemblies: simplify collisions, watch network ownership, measure the simulation cost"),
     ("procedural", "B", ("procedural", "generated", "spaceships", "spaceship", "leviathan", "random", "infinite"),
-     (r"EditableMesh", r"Terrain:FillRegion", r"for .* do\s*$"),
+     (r"EditableMesh", r"Terrain:FillRegion"),
      "runtime geometry: budget generation, chunk it, keep it deterministic and reusable"),
     ("persistence", "B", ("save", "saves", "progression", "inventories", "inventory", "economy", "profile", "profiles"),
      (r"DataStoreService", r"ProfileStore", r"UpdateAsync"),
@@ -71,8 +71,9 @@ def _strip_comments(source):
     return re.sub(r"--[^\n]*", " ", source)
 
 
-def _source_text(root, limit=400_000):
-    chunks, total = [], 0
+def _source_text(root):
+    # All of it: a scan cut at a size limit read the first files only and still reported "scanned".
+    chunks = []
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in {".git", "Packages", "node_modules", "artifacts",
                                                 "backups", "DevPackages", "ServerPackages"}]
@@ -85,9 +86,6 @@ def _source_text(root, limit=400_000):
             except OSError:
                 continue
             chunks.append(_strip_comments(text))
-            total += len(text)
-            if total > limit:  # a scan, not a parse: cap it and stop
-                return "\n".join(chunks)
     return "\n".join(chunks)
 
 

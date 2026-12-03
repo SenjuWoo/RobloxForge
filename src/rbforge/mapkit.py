@@ -46,14 +46,15 @@ def find_install(configured=None):
     return None
 
 
-def _probe_once(python):
-    """True when every module imports in this interpreter."""
-    try:
-        done = subprocess.run([python, "-c", "import %s" % ", ".join(MODULES)],
-                              capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return done.returncode == 0
+# Every child process: no stdin (it must never read the MCP server's JSON-RPC stream), and output decoded
+# as UTF-8 with replacement, so one stray byte from a third-party script cannot raise UnicodeDecodeError.
+_CHILD = {"capture_output": True, "stdin": subprocess.DEVNULL, "text": True,
+          "encoding": "utf-8", "errors": "replace"}
+
+# One interpreter tries every module and names the ones that failed, instead of one spawn per module.
+_PROBE_SCRIPT = ("import sys\nbad = []\nfor name in sys.argv[1:]:\n    try:\n        __import__(name)\n"
+                 "    except Exception:\n        bad.append(name)\nprint('RBF-MISSING:' + ','.join(bad))\n")
+_PROBE_MARK = "RBF-MISSING:"
 
 
 def missing_dependencies(python=None, probe=None):
@@ -64,19 +65,19 @@ def missing_dependencies(python=None, probe=None):
     if probe is not None:
         return list(probe(python or sys.executable))
     python = python or sys.executable
-    if _probe_once(python) or _probe_once(python):
-        return []  # one retry: a spawn can fail under memory pressure, and that is not a missing module
-    missing = []
-    for name in MODULES:
+    done = None
+    for _attempt in range(2):  # one retry: a spawn can fail under memory pressure, not a missing module
         try:
-            done = subprocess.run([python, "-c", "import %s" % name], capture_output=True,
-                                  text=True, timeout=120)
+            done = subprocess.run([python, "-c", _PROBE_SCRIPT] + list(MODULES), timeout=120, **_CHILD)
         except (OSError, subprocess.SubprocessError):
-            missing.append(name)
+            done = None
             continue
-        if done.returncode != 0:
-            missing.append(name)
-    return missing or ["<unknown import failure>"]
+        for line in (done.stdout or "").splitlines():
+            if line.startswith(_PROBE_MARK):
+                return [m for m in line[len(_PROBE_MARK):].strip().split(",") if m]
+    if done is None:
+        return list(MODULES)  # the interpreter cannot even start: nothing it needs is available
+    return ["<unknown import failure>"]
 
 
 def status(configured=None, python=None, probe=None):
@@ -156,7 +157,7 @@ def prove(spec, out_path=None, res=None, configured=None, python=None, timeout=6
                   "touches_studio": False, "spec": spec_path.replace("\\", "/")}
     try:
         try:
-            done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            done = subprocess.run(cmd, timeout=timeout, **_CHILD)
         except subprocess.TimeoutExpired:
             return dict(base, reason="prover timed out after %ss" % timeout)
         except (OSError, subprocess.SubprocessError) as exc:
@@ -165,7 +166,7 @@ def prove(spec, out_path=None, res=None, configured=None, python=None, timeout=6
         report, problem = _read_report(report_path)
         out: dict = dict(base)
         out["exit_code"] = done.returncode
-        out["stdout_tail"] = "\n".join(done.stdout.strip().splitlines()[-14:])
+        out["stdout_tail"] = "\n".join((done.stdout or "").strip().splitlines()[-14:])
         if problem:
             # The old report at out_path, if any, is deliberately left untouched: it is not this run's.
             out["reason"] = problem

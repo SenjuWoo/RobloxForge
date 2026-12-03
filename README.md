@@ -104,12 +104,14 @@ that `rbforge runs` reads. Details:
 
 ## Commands
 
-`doctor` and `check` print a readable report (`check --json` for machines); the other
-commands print JSON.
+`doctor`, `check` and `audit` print a readable report (`--json` for machines); `probe <name>`
+prints the Luau, `telemetry` CSV, and `runs --text` / `optimize --text` plain text. Everything
+else prints JSON, and so does every error: `{"ok": false, "error": {"code", "message", "hint"}}`
+on stdout with a non-zero exit code, including a mistyped command line.
 
 | Need | Command |
 |---|---|
-| Health report, each fact probed on its own | `rbforge doctor [--no-probe]` |
+| Health report, each fact probed on its own | `rbforge doctor [--no-probe] [--json]` |
 | Honest capability matrix (probed, not assumed) | `rbforge capabilities` |
 | New project: starter kit + slice plan + next steps | `rbforge new <path> --genre <g> --premise "..."` · `scaffold` |
 | Slice plan only | `rbforge plan <genre> "<premise>"` |
@@ -206,7 +208,8 @@ docs > verified community practice > model memory.
 | `templates/starter/` | the working starter kit `rbforge new` writes: loader, remotes, rate limiter, safe load/save, HUD, specs |
 | `mcp_server/server.py` | 19-tool MCP server (doctor, capabilities, docs, check, audit, plugins, assets, planning, reviews, receipts, probes, traps, evidence) |
 | `skills/` | 25 agent skills (2 first-party + 23 adopted MIT topic skills), installed into Hermes/Claude/Codex/Grok/Kimi |
-| `tests/run_tests.py` | 271 checks, no Roblox required |
+| `tests/run_tests.py`, `tests/checks_*.py` | the test suite, no Roblox required |
+| `scripts/build_release.py` | the release zip, built twice from Git and compared, with a `.sha256` and a receipt |
 
 - **Runs from the checkout.** No daemon; machine state lives in one folder you can delete.
 - **Absence is a skip, never a pass.** A missing formatter lowers coverage and the report says so.
