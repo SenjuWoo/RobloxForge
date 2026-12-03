@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "id": "roblox-forge",
+ "entry": {
+  "root_env": "ROBLOX_FORGE_ROOT",
+  "title": "RobloxForge",
+  "repo": "https://github.com/SenjuWoo/RobloxForge",
+  "install": {
+   "kind": "release_zip",
+   "asset": "RobloxForge-*.zip",
+   "entrypoint": "Install.ps1"
+  },
+  "update": {
+   "entrypoint": "Update.ps1"
+  },
+  "doctor": {
+   "entrypoint": ["python", "src/rbforge_cli.py", "doctor", "--no-probe", "--json"]
+  },
+  "markers": ["src/rbforge/__init__.py"],
+  "capabilities": {
+   "cli": "rbforge",
+   "mcp": "robloxforge",
+   "skills": "owned by RobloxForge; query `rbforge skills status`",
+   "gui": false
+  },
+  "requires": [],
+  "platforms": ["windows", "linux", "macos"],
+  "notes": "Owns the Roblox skill catalog and knowledge/vendor; the bundle never copies it. Studio work needs the separate official Roblox Studio MCP.",
+  "launch": [
+   {"name": "rbforge", "launcher": "src/rbforge_cli.py"}
+  ]
+ }
+}

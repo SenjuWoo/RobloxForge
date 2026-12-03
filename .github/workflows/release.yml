@@ -26,9 +26,7 @@ jobs:
       # skipping, which is what caught the invalid push script.
       - name: Install the pinned Luau toolchain (parser + formatter)
         run: |
-          python scripts/install_selene.py
-          python scripts/install_stylua.py
-          python scripts/install_lune.py
+          python scripts/install_ci_tools.py selene stylua lune
 
       - name: Gate the tag (never publish a tree that fails its own tests)
         run: python tests/run_tests.py
@@ -40,23 +38,15 @@ jobs:
           echo "tag=$tag version=$ver"
           test "$tag" = "$ver" || { echo "::error::tag $tag != package version $ver"; exit 1; }
 
-      - name: Build the asset from the tag
+      # The file list lives in scripts/build_release.py. It builds the archive twice from the tag's
+      # tree, refuses to continue unless both are byte-identical, and writes the zip, its sha256 and
+      # a receipt (commit, archive digest, every file's digest, the gate's tool pins).
+      - name: Build the asset from the tag (twice, identical bytes)
         run: |
           set -euo pipefail
-          name="RobloxForge-${GITHUB_REF_NAME}"
-          # Runtime/product files only. Tests, CI config and STATE.md stay in the
-          # repository; a downloader wants a working tool, not our paperwork.
-          # docs/presentation holds the README images, so the zip's README renders.
-          git archive --format=zip --prefix="$name/" -o "$name.zip" \
-            "$GITHUB_REF_NAME" \
-            src mcp_server skills scripts templates knowledge assets docs/presentation \
-            tools rokit.toml \
-            Install.ps1 Update.ps1 Uninstall.ps1 START-HERE.bat rbforge.cmd rbforge \
-            README.md CHANGELOG.md LICENSE SECURITY.md THIRD-PARTY-NOTICES.md \
-            CONTRIBUTING.md CODE_OF_CONDUCT.md
-          sha256sum "$name.zip" > "$name.zip.sha256"
-          unzip -l "$name.zip" | tail -3
-          ls -l "$name.zip"
+          python scripts/build_release.py "$GITHUB_REF_NAME" --out .
+          sha256sum -c "RobloxForge-${GITHUB_REF_NAME}.zip.sha256"
+          ls -l RobloxForge-*
 
       - name: Smoke-test the packaged artifact
         run: |
@@ -78,14 +68,29 @@ jobs:
             printf 'Automated release from tag `%s`.\n\n' "${GITHUB_REF_NAME}"
             printf '### Asset\n'
             printf -- '- `%s.zip` - runtime files, CLI, MCP server, templates, installers and both skills, exactly as tagged\n' "$name"
-            printf -- '- `%s.zip.sha256` - verify with `sha256sum -c`\n\n' "$name"
+            printf -- '- `%s.zip.sha256` - verify with `sha256sum -c`\n' "$name"
+            printf -- '- `%s.receipt.json` - the commit, the archive digest and the sha256 of every file in it\n\n' "$name"
             printf 'Tests, CI config and STATE.md are not shipped.\n\n'
             printf '### Gate\n'
-            printf 'The archive was unpacked and smoke-tested: package import, CLI startup, an offline command, both skills,\n'
-            printf 'and the MCP initialize/tools-list handshake.\n\n'
+            printf 'The test suite passed on the tagged commit. The archive was built twice with identical bytes, then\n'
+            printf 'unpacked and smoke-tested: package import, CLI startup, an offline command, the skill catalog and the\n'
+            printf 'MCP initialize/tools-list handshake.\n\n'
             printf '### Install\n'
             printf '```\nunzip %s.zip && cd %s\n./Install.ps1          # Windows\n```\n' "$name" "$name"
             printf 'Python 3.11+ is the only prerequisite. Nothing here costs money.\n'
           }
-          gh release create "$GITHUB_REF_NAME" "$name.zip" "$name.zip.sha256" \
+          gh release create "$GITHUB_REF_NAME" "$name.zip" "$name.zip.sha256" "$name.receipt.json" \
             --title "$GITHUB_REF_NAME" --notes "$(notes)"
+
+      # What a downloader gets must be what was built: fetch the published asset back and compare.
+      - name: Verify the published asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          name="RobloxForge-${GITHUB_REF_NAME}"
+          mkdir published
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir published \
+            --pattern "$name.zip" --pattern "$name.zip.sha256"
+          (cd published && sha256sum -c "$name.zip.sha256")
+          cmp "$name.zip" "published/$name.zip"

@@ -1,0 +1,57 @@
+{
+  "comment": "Pinned Luau tools for CI and local integration tests. Versions mirror rokit.toml (a test fails when they differ); sha256 values are the release assets' digests as published by GitHub (gh api repos/<repo>/releases/tags/<tag>, read 2026-12-03). scripts/install_ci_tools.py refuses a download whose bytes do not match.",
+  "tools": {
+    "selene": {
+      "repo": "Kampfkarren/selene",
+      "version": "0.33.0",
+      "tag": "0.33.0",
+      "binary": "selene",
+      "assets": {
+        "windows-x86_64": {"name": "selene-0.33.0-windows.zip", "sha256": "6f8f04a0958bc2a68ba7c2498db38395f31621c871d9a39a34d3d864e6b12795"},
+        "linux-x86_64": {"name": "selene-0.33.0-linux.zip", "sha256": "713a9c35758e51ca008a00f6fdc2bdfe36504a04212f06e63013fa5a6fe41168"},
+        "macos-x86_64": {"name": "selene-0.33.0-macos.zip", "sha256": "f320eede54718c3c64239c435aedbecf26bd76fc9841cd5fd5b77622057ac37d"},
+        "macos-aarch64": {"name": "selene-0.33.0-macos.zip", "sha256": "f320eede54718c3c64239c435aedbecf26bd76fc9841cd5fd5b77622057ac37d"}
+      }
+    },
+    "stylua": {
+      "repo": "JohnnyMorganz/StyLua",
+      "version": "2.6.0",
+      "tag": "v2.6.0",
+      "binary": "stylua",
+      "assets": {
+        "windows-x86_64": {"name": "stylua-windows-x86_64.zip", "sha256": "fd13b4014e3b779c244bbc03f2c282e357f15bc526de6a6fa5ecbc447538313c"},
+        "linux-x86_64": {"name": "stylua-linux-x86_64.zip", "sha256": "a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895"},
+        "linux-aarch64": {"name": "stylua-linux-aarch64.zip", "sha256": "8e67539e5fdf7a81cd03cf592b0df18d3bb96ee17a5ea5d9bf67b86387b903b0"},
+        "macos-x86_64": {"name": "stylua-macos-x86_64.zip", "sha256": "90779aa873837b2dff8eb3361bd27950303914c24265a59cae0a0d0629d71585"},
+        "macos-aarch64": {"name": "stylua-macos-aarch64.zip", "sha256": "dab9b66d340ca5ffc8225211f1dcf89b84783e09b8cbec8c518497eba81f3c42"}
+      }
+    },
+    "lune": {
+      "repo": "lune-org/lune",
+      "version": "0.11.2",
+      "tag": "v0.11.2",
+      "binary": "lune",
+      "assets": {
+        "windows-x86_64": {"name": "lune-0.11.2-windows-x86_64.zip", "sha256": "6d57c0becb358e5865abc60a5b8c442f4a48e3882439c6e7c39f24216b623790"},
+        "windows-aarch64": {"name": "lune-0.11.2-windows-aarch64.zip", "sha256": "bf152ed4070405864abc5a92f36655ef6a2d4d92e36f32151869ec55fdb4553e"},
+        "linux-x86_64": {"name": "lune-0.11.2-linux-x86_64.zip", "sha256": "319d7ffaca3a0c18ce3bea918f05a9c4d92baec66b9dde4b497d528bdead6b7e"},
+        "linux-aarch64": {"name": "lune-0.11.2-linux-aarch64.zip", "sha256": "54cddb21812ef229769036b63ddd69ab1fecdc66f72ee1559f5c7874bf2ec33a"},
+        "macos-x86_64": {"name": "lune-0.11.2-macos-x86_64.zip", "sha256": "6cc504d9910ec77f0c5b06bfe3d0a3bbf0d68220115eb8a84418ec0d0f71988a"},
+        "macos-aarch64": {"name": "lune-0.11.2-macos-aarch64.zip", "sha256": "36f4fddf552d1f18d33dfde431085a57a849f4f76b400dcaeca4d81a95557593"}
+      }
+    },
+    "luau-lsp": {
+      "repo": "JohnnyMorganz/luau-lsp",
+      "version": "1.70.1",
+      "tag": "1.70.1",
+      "binary": "luau-lsp",
+      "assets": {
+        "windows-x86_64": {"name": "luau-lsp-win64.zip", "sha256": "64225b9738102a30de6ee09fb28e5a3827edc402ecf2a6364af570312468159f"},
+        "linux-x86_64": {"name": "luau-lsp-linux-x86_64.zip", "sha256": "1a2ea1ae4f98f8946cefd970a4b54853e11ab4775e6932faa7f60cf920346567"},
+        "linux-aarch64": {"name": "luau-lsp-linux-arm64.zip", "sha256": "6062345b95124ca937b8c324b74bc3fddb1d6919ba133c58f8b17945ce1acbc2"},
+        "macos-x86_64": {"name": "luau-lsp-macos.zip", "sha256": "7d3936e8dec6dc77547abd061d2e950da392562a5f94858b880f23dba50d84cd"},
+        "macos-aarch64": {"name": "luau-lsp-macos.zip", "sha256": "7d3936e8dec6dc77547abd061d2e950da392562a5f94858b880f23dba50d84cd"}
+      }
+    }
+  }
+}

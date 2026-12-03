@@ -21,6 +21,7 @@ import rbforge  # noqa: E402
 from rbforge import errors as err_mod  # noqa: E402
 
 PASS, FAIL, SKIPPED = [], [], []
+TIMES = []  # (seconds, name); RBFORGE_TEST_TIMES=1 prints the slowest at the end
 
 # Studio states the preflights read: servertest needs Play, push needs Edit.
 _PLAY_STATE = "- Current Studio Mode: Play\n- Available DataModels: Client, Server\n"
@@ -109,6 +110,7 @@ def check(name):
     def deco(fn):
         if _ONLY and _ONLY not in name:
             return fn
+        started = time.perf_counter()
         try:
             # A test that cannot run its subject returns "skip: <why>". That is never counted as a
             # pass: an integration test that silently degrades to green is worse than no test.
@@ -126,6 +128,7 @@ def check(name):
             tb = traceback.format_exc().strip().splitlines()
             for line in tb[-6:]:
                 print("     " + line)
+        TIMES.append((time.perf_counter() - started, name))
         return fn
     return deco
 
@@ -1198,18 +1201,22 @@ def _():
     assert '"rb_studio_probe"' in text and '"rb_traps_review"' in text
 
 
-@check("installer: a cached luau-lsp is trusted only when it reports the pinned version")
-def _():
-    # A file at the cache path proves nothing: an older pin, a half-written download or an
-    # unrelated executable all live there. The decision is the binary's own --version.
+def _ci_installer():
     import importlib.util
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     spec = importlib.util.spec_from_file_location(
-        "rbf_install_lsp", os.path.join(root, "scripts", "install_luau_lsp.py"))
-    assert spec and spec.loader, "install_luau_lsp.py cannot be loaded"
+        "rbf_install_ci_tools", os.path.join(root, "scripts", "install_ci_tools.py"))
+    assert spec and spec.loader, "install_ci_tools.py cannot be loaded"
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod, root
 
+
+@check("installer: a cached tool is trusted only when it reports the pinned version")
+def _():
+    # A file at the cache path proves nothing: an older pin, a half-written download or an
+    # unrelated executable all live there. The decision is the binary's own --version.
+    mod, _root = _ci_installer()
     with tempdir() as tmp:
         cached = os.path.join(tmp, "luau-lsp")
         open(cached, "wb").write(b"\x00not really a binary")
@@ -1221,7 +1228,74 @@ def _():
                               probe=lambda p: "1.70.1") is False, "a missing file counted as current"
         # Reading the real path: garbage cannot report a version, so it must come back as None.
         assert mod.probe_version(cached) is None, "an unusable binary reported a version"
-    assert mod.VERSION == "1.70.1", mod.VERSION
+
+
+@check("installer: a download that does not match its pinned sha256 is refused before it is unpacked")
+def _():
+    import hashlib
+    import io as _io
+    import zipfile
+    mod, _root = _ci_installer()
+    buf = _io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("../escape.txt", "outside")
+        z.writestr("bin/selene.exe", "tool")
+        z.writestr("bin/selene", "tool")
+    blob = buf.getvalue()
+    good = hashlib.sha256(blob).hexdigest()
+    key = mod.platform_key()
+    lock = {"selene": {"repo": "o/r", "version": "9.9.9", "tag": "9.9.9", "binary": "selene",
+                       "assets": {key: {"name": "selene.zip", "sha256": "0" * 64}}}}
+    old_dest = mod.DEST
+    with tempdir() as tmp:
+        mod.DEST = os.path.join(tmp, "tools")
+        try:
+            try:
+                mod.install("selene", lock, fetch=lambda url: blob)
+                raise AssertionError("a tampered download was installed")
+            except SystemExit as exc:
+                assert "does not match" in str(exc), exc
+            assert not os.listdir(mod.DEST), "something was written before the digest was checked"
+            lock["selene"]["assets"][key]["sha256"] = good
+            target = mod.install("selene", lock, fetch=lambda url: blob)
+            assert open(target).read() == "tool"
+            # Only the executable leaves the archive: a `../` member cannot land outside the folder.
+            assert sorted(os.listdir(mod.DEST)) == [os.path.basename(target)], os.listdir(mod.DEST)
+            assert not os.path.exists(os.path.join(tmp, "escape.txt"))
+            try:
+                mod.install("nope", lock)
+                raise AssertionError("an unpinned tool was accepted")
+            except SystemExit as exc:
+                assert "selene" in str(exc), exc
+        finally:
+            mod.DEST = old_dest
+
+
+@check("pins: the CI lock, rokit.toml and the scaffold's rokit.toml name the same versions")
+def _():
+    mod, root = _ci_installer()
+    lock = mod.load_lock()
+
+    def pins(path):
+        text = open(path, encoding="utf-8").read()
+        return {m.group(1): m.group(2) for m in re.finditer(r'(?m)^([\w-]+)\s*=\s*"[^"@]+@([^"]+)"', text)}
+    ours = pins(os.path.join(root, "rokit.toml"))
+    scaffold = pins(os.path.join(root, "templates", "source-controlled", "rokit.toml"))
+    assert ours and ours == scaffold, "the scaffold pins differ from rokit.toml: %r vs %r" % (scaffold, ours)
+    assert sorted(lock) == ["luau-lsp", "lune", "selene", "stylua"], sorted(lock)
+    for name, tool in lock.items():
+        assert tool["version"] == ours[name], "%s: lock %s, rokit.toml %s" % (name, tool["version"], ours[name])
+        assert tool["tag"].lstrip("v") == tool["version"], (name, tool["tag"])
+        for key in ("windows-x86_64", "linux-x86_64"):  # the CI matrix
+            assert key in tool["assets"], "%s has no %s asset" % (name, key)
+        for key, asset in tool["assets"].items():
+            assert re.fullmatch(r"[0-9a-f]{64}", asset["sha256"]), (name, key)
+            assert asset["name"].endswith(".zip"), (name, key)
+    from rbforge import types as types_mod
+    assert types_mod.REF == lock["luau-lsp"]["version"], "the type definitions follow the luau-lsp pin"
+    for wf in ("ci.yml", "release.yml"):
+        text = open(os.path.join(root, ".github", "workflows", wf), encoding="utf-8").read()
+        assert "install_ci_tools.py" in text and "install_selene.py" not in text, wf
 
 
 def _glb_bytes(meshes, materials=1, version=2, chunk_override=None, magic=b"glTF"):
@@ -4181,7 +4255,7 @@ def _():
     lune = _shutil.which("lune")
     if not lune:
         if os.environ.get("CI"):
-            raise AssertionError("lune is required in CI (scripts/install_lune.py)")
+            raise AssertionError("lune is required in CI (scripts/install_ci_tools.py lune)")
         return "skip: lune not installed (rokit add lune-org/lune)"
     here = os.path.dirname(os.path.abspath(__file__))
     prelude = open(os.path.join(here, "lune", "mock_datamodel.luau"), encoding="utf-8").read()
@@ -4247,7 +4321,7 @@ def _():
         assert "tests/Config.spec.luau" in files, files
         if not _shutil.which("lune"):
             if os.environ.get("CI"):
-                raise AssertionError("lune is required in CI (scripts/install_lune.py)")
+                raise AssertionError("lune is required in CI (scripts/install_ci_tools.py lune)")
             return "skip: lune not installed"
         good = check.rung_unit(root)["checks"]
         assert len(good) == 4 and {c["status"] for c in good} == {"pass"}, good
@@ -5389,7 +5463,7 @@ def _():
     stylua = shutil.which("stylua")
     if not stylua:
         if os.environ.get("CI"):
-            raise AssertionError("stylua is required in CI (scripts/install_stylua.py)")
+            raise AssertionError("stylua is required in CI (scripts/install_ci_tools.py stylua)")
         return "skip: stylua not installed"
 
     def parses(code):
@@ -6947,4 +7021,8 @@ if __name__ == "__main__":
         print("  SKIPPED: %s -> %s" % (name, why))
     for name, exc in FAIL:
         print("  FAILED: %s -> %r" % (name, exc))
+    if os.environ.get("RBFORGE_TEST_TIMES"):
+        print("slowest of %.1f s:" % sum(t for t, _ in TIMES))
+        for seconds, name in sorted(TIMES, reverse=True)[:12]:
+            print("  %6.2f s  %s" % (seconds, name))
     sys.exit(1 if FAIL else 0)
