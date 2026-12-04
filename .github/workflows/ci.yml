@@ -125,7 +125,7 @@ jobs:
       # Two suite tests honestly refuse to pass without a Luau formatter, so install it here too.
       - name: Install the pinned toolchain (luau-lsp + stylua)
         run: |
-          python scripts/install_ci_tools.py luau-lsp stylua lune
+          python scripts/install_ci_tools.py luau-lsp selene stylua lune
 
       - name: Confirm the analyzer is the pinned build
         run: luau-lsp --version
