@@ -12,7 +12,8 @@ Studio boots, and make every success claim checkable.
 
 0.25.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.24.0 (0e3ae4e).
 
-NEXT ACTION: finish the 0.25.0 upgrade in `PLAN.md` (branch `upgrade-0.25.0`), then release it.
+NEXT ACTION: release 0.25.0 (AGENTS.md, Release): merge `upgrade-0.25.0` to `main`, push, checks green on
+that commit, tag `v0.25.0`, verify the published asset, `Update.ps1 -SkipPull`, doctor. Record it here.
 
 ## Build / run
 
