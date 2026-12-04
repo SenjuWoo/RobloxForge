@@ -212,3 +212,19 @@ def _():
                           "mcp_probe": {"responding": None}, "docs": {"present": False},
                           "toolchain": {}, "agents": {}, "capabilities_by_status": {}})
     assert "INVALID: no such file: nope.bat" in text and "unset RBFORGE_MCP_LAUNCHER" in text, text
+
+
+@check("docs: `Enum.Material` is the enum's own page, and a page is readable by its site path")
+def _():
+    from rbforge import docs, paths
+    assert docs._query_parts("Enum.Material")[:3] == ("single", "material", "material")
+    assert docs._query_parts("TweenService:Create")[:3] == ("qualified", "tweenservice", "create")
+    with _isolated_home():
+        page = os.path.join(paths.docs_cache_dir(), "content", "en-us", "input", "actions.md")
+        os.makedirs(os.path.dirname(page))
+        open(page, "w", encoding="utf-8").write("# Actions\n")
+        short = docs.read("input/actions.md")
+        full = docs.read("content/en-us/input/actions.md")
+        assert short["content"] == full["content"] == "# Actions\n"
+        assert short["path"] == full["path"] == "content/en-us/input/actions.md", short["path"]
+        assert short["url"] == full["url"] and short["url"], short

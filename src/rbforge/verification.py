@@ -438,8 +438,8 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
             scenario=None, revision=None, save=True):
     """Build (and by default persist) a verification receipt.
 
-    Trust comes from `observation_id` alone - an id returned by `collect_evidence()` or
-    `record_observation()`. `provenance` and a caller-supplied `evidence` dict are recorded as
+    Trust comes from `observation_id` alone - an id returned by `collect_evidence()`.
+    `provenance` and a caller-supplied `evidence` dict are recorded as
     claims; they can never promote a receipt beyond `playtest_claimed`, whatever they contain.
     """
     evidence = evidence if isinstance(evidence, dict) else {}

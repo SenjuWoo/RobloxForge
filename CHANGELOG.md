@@ -44,7 +44,8 @@ fixed and has a test. No command was removed or renamed; new JSON keys are addit
 - `docs search`: prose queries are ranked on every term (the first and last word used to be read as
   `Owner.member`), a qualified query needs its owner to match, result URLs no longer end in `/index`,
   and enum, datatype, library and global pages have URLs. A git timeout during `docs update` keeps the
-  cache. `docs read` reports a missing cache as such and says when `--around` was not found.
+  cache. `docs read` reports a missing cache as such, says when `--around` was not found, and accepts
+  the short site path the skills use (`input/input-action-system.md`). `Enum.Material` finds the enum.
 - `assets check`: a GLB with no triangles, no binary chunk, out-of-range accessors or invalid UTF-8 is
   invalid (exit 2) instead of `within_limit`.
 - `plugins`: names match whole, so `AtmosphereEditor` is no longer reported as a paid tool.
