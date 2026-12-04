@@ -39,7 +39,10 @@ PATHS = [
 
 
 def _git(*args):
-    done = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True)
+    # The same bytes on every machine: no line-ending conversion from the builder's Git config, and
+    # UTC, because a zip stores each file's time as local time.
+    done = subprocess.run(["git", "-C", ROOT, "-c", "core.autocrlf=false", "-c", "core.eol=lf"] + list(args),
+                          capture_output=True, env=dict(os.environ, TZ="UTC"))
     if done.returncode != 0:
         raise SystemExit("git %s failed: %s" % (" ".join(args), done.stderr.decode("utf-8", "replace").strip()))
     return done.stdout

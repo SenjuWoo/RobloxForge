@@ -42,7 +42,7 @@ Evidence format: `cmd:<command> @ <sha> exit=<n>`. `T=python tests/run_tests.py`
 | U11 | Dead and duplicated code | done | U02, U03 | `cmd:T` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed); removed: `tooling.recommend`, `plugins.render`, `capabilities.snapshot`, `skills.root_for`, two rule tables, a dead receipt branch, four installer scripts |
 | U12 | Workspace waste: `.ci-tools` (50 MB), 108 skill backups (27 MB) | waiting on owner | owner agrees | report, then delete | report: `.ci-tools` 48 MB (ignored download cache), 108 backup folders 27 MB in `RBFORGE_HOME/backups` (0.25.0 no longer creates them); nothing deleted |
 | U13 | Version 0.25.0, changelog, README, skill text in step with the code | done | U01-U11 | `cmd:T` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed) (version, changelog and STATE agreement is a test) |
-| U14 | Verifier pass, then release: push, checks green on the exact commit, tag, published asset verified, install, doctor | in progress | U13 | `cmd:gh run list` + asset sha256 | verifier PASS at 97fe4b4 (4 should-fix items fixed in 0c94327); release evidence in `STATE.md` |
+| U14 | Verifier pass, then release: push, checks green on the exact commit, tag, published asset verified, install, doctor | done | U13 | `cmd:gh run list` + asset sha256 | verifier PASS at 97fe4b4 (4 should-fix items fixed in 0c94327); `cmd:gh run list --commit b11baf9 exit=0` (CI, CodeQL success); published zip sha256 8e4b6746...b8b4 equals a local rebuild |
 
 ## Decisions
 

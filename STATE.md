@@ -10,10 +10,17 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.25.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.24.0 (0e3ae4e).
+0.25.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.0.
 
-NEXT ACTION: release 0.25.0 (AGENTS.md, Release): merge `upgrade-0.25.0` to `main`, push, checks green on
-that commit, tag `v0.25.0`, verify the published asset, `Update.ps1 -SkipPull`, doctor. Record it here.
+- Commit `b11baf9a50714917e82fe3d0e561ddff4e11172a`; CI and CodeQL green on it; 0 open Dependabot,
+  code-scanning and secret-scanning alerts.
+- Asset `RobloxForge-v0.25.0.zip`, 1,513,797 bytes, sha256
+  `8e4b6746381ba03df4663478efd0f76623f1175c4f05a9b0af7d6cf066a2b8b4`. Downloaded and hashed; a local
+  `python scripts/build_release.py v0.25.0` on Windows gives the same digest.
+- After the tag: `build_release.py` pins UTC and LF itself (a Windows builder with `core.autocrlf` or
+  another time zone produced different bytes). Ships with the next release.
+
+NEXT ACTION: none open. Candidates are in `PLAN.md` under "Kept on purpose" and "Still unverified" below.
 
 ## Build / run
 
