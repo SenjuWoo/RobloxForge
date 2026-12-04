@@ -455,6 +455,9 @@ def _query_parts(query):
     words = [w.lower() for w in _WORDS.findall(query)]
     if not re.search(r"\s", query):
         parts = [p for p in _SPLIT.split(query) if p and _WORDS.search(p)]
+        if len(parts) >= 2 and parts[0].lower() == "enum":
+            # `Enum.Material` is the page of the enum itself, not a member of a class called Enum.
+            return "single", parts[1].lower(), parts[1].lower(), [parts[1].lower()]
         if len(parts) >= 2:
             return "qualified", parts[0].lower(), parts[-1].lower(), [p.lower() for p in parts if len(p) > 2]
         if len(parts) == 1:
@@ -734,6 +737,13 @@ def read(rel_path, max_chars=8000, around=None):
     if not cache_present():
         raise ForgeError("RBF-DOCS-001", "creator-docs cache is not present",
                          hint="run: rbforge docs update")
+    if not os.path.isfile(full):
+        # `input/actions.md` is how the docs site and the skills name a page; the cache keeps it
+        # under content/en-us.
+        short = os.path.normpath(os.path.join(root, CONTENT_SUBDIR, rel_path))
+        if short.startswith(os.path.normpath(root) + os.sep) and os.path.isfile(short):
+            full = short
+            rel_path = os.path.relpath(full, root).replace(os.sep, "/")
     if not os.path.isfile(full):
         raise ForgeError("RBF-DOCS-005", "no such cached document: %r" % rel_path,
                          hint="run rbforge docs search first and use a returned path")

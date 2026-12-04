@@ -106,7 +106,8 @@ def _():
     schema = server.TOOLS["rb_verify_receipt"][1]
     assert schema.get("required") == ["task"], schema.get("required")
     # Union types and null optional arguments are accepted.
-    ok = call("rb_verify_receipt", {"task": "t", "limitations": "one", "project": None})
+    with _isolated_home():  # a receipt is written: never into the real state folder
+        ok = call("rb_verify_receipt", {"task": "t", "limitations": "one", "project": None})
     assert ok["result"].get("isError") is not True or "RBF-ARG" not in ok["result"]["content"][0]["text"], ok
 
 

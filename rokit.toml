@@ -7,7 +7,7 @@
 #
 # Every tool here is optional for a Studio-native prototype. `rbforge check`
 # reports each absent one as a skip and refuses to call the run a pass.
-# Install them with:  .\\tools\\install-toolchain.ps1
+# Install them with:  .\tools\install-toolchain.ps1
 
 [tools]
 rojo = "rojo-rbx/rojo@7.7.1"

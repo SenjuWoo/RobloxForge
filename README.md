@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/SenjuWoo/RobloxForge/actions/workflows/ci.yml/badge.svg)](https://github.com/SenjuWoo/RobloxForge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SenjuWoo/RobloxForge?label=release&color=3ec8e8)](https://github.com/SenjuWoo/RobloxForge/releases/latest)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.13-7fa9b6?labelColor=0b1520)](.github/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.13-7fa9b6?labelColor=0b1520)](https://github.com/SenjuWoo/RobloxForge/blob/main/.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ec8e8?labelColor=0b1520)](LICENSE)
 
 **[Install](#install)** · **[Tour](#a-two-minute-tour)** · **[Commands](#commands)** · **[Skills](#the-skill-catalog-the-actual-product)** · **[How it works](#how-it-works)** · **[Status](#status)** · **[Changelog](CHANGELOG.md)**
@@ -208,13 +208,13 @@ docs > verified community practice > model memory.
 | `templates/starter/` | the working starter kit `rbforge new` writes: loader, remotes, rate limiter, safe load/save, HUD, specs |
 | `mcp_server/server.py` | 19-tool MCP server (doctor, capabilities, docs, check, audit, plugins, assets, planning, reviews, receipts, probes, traps, evidence) |
 | `skills/` | 25 agent skills (2 first-party + 23 adopted MIT topic skills), installed into Hermes/Claude/Codex/Grok/Kimi |
-| `tests/run_tests.py`, `tests/checks_*.py` | the test suite, no Roblox required |
+| `tests/run_tests.py`, `tests/checks_*.py` | the test suite, no Roblox required (in the repository, not in the release zip) |
 | `scripts/build_release.py` | the release zip, built twice from Git and compared, with a `.sha256` and a receipt |
 
 - **Runs from the checkout.** No daemon; machine state lives in one folder you can delete.
 - **Absence is a skip, never a pass.** A missing formatter lowers coverage and the report says so.
 - **Studio work goes through the official MCP.** RobloxForge reads state, pushes sources and runs tests through it; it never ships its own engine bridge.
-- **Third-party tools are evaluated, not vendored.** See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+- **Third-party tools are evaluated, not vendored.** See [docs/INTEGRATIONS.md](https://github.com/SenjuWoo/RobloxForge/blob/main/docs/INTEGRATIONS.md).
 
 Register the MCP server manually (all agents, disabled) instead of using the installer:
 
@@ -250,7 +250,7 @@ python src\rbforge_cli.py agent connect all
 | Real E2E weak-model benchmark (baseline vs RobloxForge obby) | **not yet run** |
 
 v1.0.0 waits for the E2E benchmark proving behavioral improvement. See
-[tests/agent-benchmarks/01-weak-model-obby.md](tests/agent-benchmarks/01-weak-model-obby.md).
+[tests/agent-benchmarks/01-weak-model-obby.md](https://github.com/SenjuWoo/RobloxForge/blob/main/tests/agent-benchmarks/01-weak-model-obby.md).
 Every release is listed in the [changelog](CHANGELOG.md).
 
 ## Trademark notice

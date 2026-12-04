@@ -77,7 +77,7 @@ def build(ref, out_dir):
         "commit": commit,
         "archive": {"name": name + ".zip", "sha256": digest, "bytes": len(first)},
         "built_with": "git archive --format=zip, built twice, identical bytes",
-        "gate": "python tests/run_tests.py (run by release.yml before this build)",
+        "gate": "python tests/run_tests.py (release.yml runs it before this build; a local build does not)",
         "gate_tools": pins,
         "bundled_binaries": [],
         "files": files,

@@ -97,7 +97,7 @@ if stale, `rb_docs_update` first (offline keeps the cache and says so).
 
 1. Call `rb_collect_evidence` with the Studio id and, optionally, a server test path. It returns
    `observation_id`; RobloxForge recorded that observation itself.
-2. Call `rb_verify_receipt` with the same `observation_id`.
+2. Call `rb_verify_receipt` with `task` (what was done) and the same `observation_id`.
 3. Claims (`checks`, an `evidence` dict, `provenance`) are recorded as the caller's word and can
    never exceed `playtest_claimed`. `verified_playtest` also needs a logged console, zero console
    errors and an inspected screenshot, all recorded in the observation.
