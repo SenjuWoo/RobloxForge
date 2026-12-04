@@ -29,20 +29,20 @@ Evidence format: `cmd:<command> @ <sha> exit=<n>`. `T=python tests/run_tests.py`
 
 | ID | Task | Status | Depends on | Verify | Evidence |
 |---|---|---|---|---|---|
-| U01 | `skills install` backed up every unmodified older install as a "user copy" (one per skill per root per release) | pending | - | `cmd:RBFORGE_TEST_ONLY="untouched older install" T` | - |
-| U02 | Live path: `push ALL` with nothing mapped exits 0; a mid-batch error hides what landed; a ledger write error replaces the result; class-change backup unreported; stale job lock on a reused pid; capture leaves `ForgeSavedCamera`; launcher path with `&`; stderr pipe stall; launcher override typo ignored; raw OSError from Session | pending | - | `cmd:RBFORGE_TEST_ONLY="live" T` + `file:tests/checks_live.py` | - |
-| U03 | Gate: clean scaffold fails without rojo; valid Rojo projects rejected; selene lints a fraction; `--changed-only`/`--base-ref` conflations and an argument injection; top-level `server/`/`client/` unseen by traps and review; stale sourcemap; empty dir; kit name `..`; rule false positives; starter DataService drops the last change on leave during a save | pending | - | `cmd:RBFORGE_TEST_ONLY="check" T` + `file:tests/checks_gate.py` | - |
-| U04 | Docs, types, assets, receipts, MCP server defects and docs-versus-code drift | pending | - | `cmd:T` | - |
-| U05 | CI tool downloads unverified, `extractall`, four near-identical scripts, wrong StyLua asset name on Intel macOS, pins not test-enforced | pending | - | `cmd:RBFORGE_TEST_ONLY="pins" T` | - |
-| U06 | A bad command line printed nothing on stdout; an internal error was a traceback; three ad hoc error shapes | pending | - | `cmd:python src/rbforge_cli.py bogus` (JSON, exit 2) | - |
-| U07 | `doctor`: no JSON, no own-payload check, no failures list, serial probes; `agent status` waits on agent CLIs; `skills status`, `tools` slow | pending | - | `cmd:python src/rbforge_cli.py doctor --no-probe --json` | - |
-| U08 | `check`: static tools and Lune specs run one after another | pending | U03 | before/after wall time | - |
-| U09 | Release: not built twice, no receipt, published asset not compared, `AI-INTEGRATION.md` (linked from the README) not shipped | pending | - | `cmd:python scripts/build_release.py HEAD --out dist` | - |
-| U10 | Agent cost and continuity: 43 KB `STATE.md`, no `AGENTS.md`, no `DECISIONS.md`, no `uabs-companion.json`, one 7000-line test file | pending | - | `file:AGENTS.md`, `file:DECISIONS.md`, `file:STATE.md` | - |
-| U11 | Dead and duplicated code | pending | U02, U03 | `cmd:T` | - |
-| U12 | Workspace waste: `.ci-tools` (50 MB), 108 skill backups (27 MB) | pending | owner agrees | report, then delete | - |
-| U13 | Version 0.25.0, changelog, README, skill text in step with the code | pending | U01-U11 | `cmd:T` | - |
-| U14 | Verifier pass, then release: push, checks green on the exact commit, tag, published asset verified, install, doctor | pending | U13 | `cmd:gh run list` + asset sha256 | - |
+| U01 | `skills install` backed up every unmodified older install as a "user copy" (one per skill per root per release) | done | - | `cmd:RBFORGE_TEST_ONLY="untouched older install" T` | `cmd:RBFORGE_TEST_ONLY="untouched older install" T @ 0c94327 exit=0`; verifier: 0.24.0 -> HEAD install, 25 skills, 0 backups |
+| U02 | Live path: `push ALL` with nothing mapped exits 0; a mid-batch error hides what landed; a ledger write error replaces the result; class-change backup unreported; stale job lock on a reused pid; capture leaves `ForgeSavedCamera`; launcher path with `&`; stderr pipe stall; launcher override typo ignored; raw OSError from Session | done | - | `cmd:RBFORGE_TEST_ONLY="live" T` + `file:tests/checks_live.py` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed); 22 tests in `tests/checks_live.py`. Offline and Lune only, no live Studio run |
+| U03 | Gate: clean scaffold fails without rojo; valid Rojo projects rejected; selene lints a fraction; `--changed-only`/`--base-ref` conflations and an argument injection; top-level `server/`/`client/` unseen by traps and review; stale sourcemap; empty dir; kit name `..`; rule false positives; starter DataService drops the last change on leave during a save | done | - | `cmd:RBFORGE_TEST_ONLY="check" T` + `file:tests/checks_gate.py` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed); 30 tests in `tests/checks_gate.py`, each failing on v0.24.0; 10 genres x all kits pass `rbforge check` |
+| U04 | Docs, types, assets, receipts, MCP server defects and docs-versus-code drift | done | - | `cmd:T` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed); 16 tests in `tests/checks_services.py`; MCP server answers a ping after both crashing inputs |
+| U05 | CI tool downloads unverified, `extractall`, four near-identical scripts, wrong StyLua asset name on Intel macOS, pins not test-enforced | done | - | `cmd:RBFORGE_TEST_ONLY="pins" T` | `cmd:RBFORGE_TEST_ONLY="pins" T @ 0c94327 exit=0`; all four tools downloaded and hash-checked once |
+| U06 | A bad command line printed nothing on stdout; an internal error was a traceback; three ad hoc error shapes | done | - | `cmd:python src/rbforge_cli.py bogus` (JSON, exit 2) | `cmd:python src/rbforge_cli.py bogus @ 0c94327 exit=2` (JSON `RBF-ARG-001` on stdout) |
+| U07 | `doctor`: no JSON, no own-payload check, no failures list, serial probes; `agent status` waits on agent CLIs; `skills status`, `tools` slow | done | - | `cmd:python src/rbforge_cli.py doctor --no-probe --json` | `cmd:python src/rbforge_cli.py doctor --no-probe --json @ 0c94327 exit=0`; 6.27 s -> 0.57 s, agent status 5.1 s -> 0.17 s |
+| U08 | `check`: static tools and Lune specs run one after another | done | U03 | before/after wall time | 3.9 s -> 3.15 s best of three; floor is luau-lsp (3.0 s) |
+| U09 | Release: not built twice, no receipt, published asset not compared, `AI-INTEGRATION.md` (linked from the README) not shipped | done | - | `cmd:python scripts/build_release.py HEAD --out dist` | `cmd:python scripts/build_release.py HEAD --out dist @ 0c94327 exit=0` (reproducible: true); unpacked zip passes `scripts/smoke_artifact.py` |
+| U10 | Agent cost and continuity: 43 KB `STATE.md`, no `AGENTS.md`, no `DECISIONS.md`, no `uabs-companion.json`, one 7000-line test file | done | - | `file:AGENTS.md`, `file:DECISIONS.md`, `file:STATE.md` | `file:AGENTS.md`, `file:DECISIONS.md`, `file:uabs-companion.json`; `STATE.md` 43,184 -> under 2,000 bytes; four `tests/checks_*.py` |
+| U11 | Dead and duplicated code | done | U02, U03 | `cmd:T` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed); removed: `tooling.recommend`, `plugins.render`, `capabilities.snapshot`, `skills.root_for`, two rule tables, a dead receipt branch, four installer scripts |
+| U12 | Workspace waste: `.ci-tools` (50 MB), 108 skill backups (27 MB) | waiting on owner | owner agrees | report, then delete | report: `.ci-tools` 48 MB (ignored download cache), 108 backup folders 27 MB in `RBFORGE_HOME/backups` (0.25.0 no longer creates them); nothing deleted |
+| U13 | Version 0.25.0, changelog, README, skill text in step with the code | done | U01-U11 | `cmd:T` | `cmd:python tests/run_tests.py @ 0c94327 exit=0` (362 passed) (version, changelog and STATE agreement is a test) |
+| U14 | Verifier pass, then release: push, checks green on the exact commit, tag, published asset verified, install, doctor | in progress | U13 | `cmd:gh run list` + asset sha256 | verifier PASS at 97fe4b4 (4 should-fix items fixed in 0c94327); release evidence in `STATE.md` |
 
 ## Decisions
 
@@ -59,3 +59,16 @@ Policy lives in `DECISIONS.md`. Specific to this plan:
 
 Recorded per task as they are fixed; the audit reports with file:line and command output are summarized
 in `CHANGELOG.md` under 0.25.0.
+
+Kept on purpose:
+- The `mismatched` key in `push` output is never filled (Studio reports `rolled_back` instead). It stays:
+  removing it changes the output format.
+- `verification.classify_console` and `live._CONSOLE_ERROR` judge a stack-less error line differently.
+  No captured real console sample shows which is right; left until one does.
+- `CREATE_BREAKAWAY_FROM_JOB` for detached jobs: not provable offline, and the flag fails inside a job
+  that forbids breakaway.
+- MCP arguments are type-checked strictly (`"limit": "5"` is refused with the working call in the hint).
+
+After numbers (same machine): suite 362 passed in about 80 s (283 in 65 s); release zip 1,514,388 bytes
+(1,470,811); router `SKILL.md` 15,745 bytes (15,415); `capabilities` 1.87 s (2.63); `doctor` 1.66 s (8.14);
+`skills status` 0.48 s (1.96); `tools` 0.34 s (0.72). Prose `docs search` is slower: 1.4 s (0.6).
