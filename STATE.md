@@ -10,7 +10,7 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.25.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.0.
+0.25.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.0.
 
 - Commit `b11baf9a50714917e82fe3d0e561ddff4e11172a`; CI and CodeQL green on it; 0 open Dependabot,
   code-scanning and secret-scanning alerts.
