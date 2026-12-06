@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.1 - 2026-12-05
+
+### Fixed
+- `scripts/build_release.py` now pins UTC and LF itself, so release builds are timezone- and
+  line-ending-independent: the same tag produces byte-identical archives on every machine. Landed on
+  `main` after v0.25.0 (d18bd22); this release is the first to ship it.
+
 ## 0.25.0 - 2026-12-03
 
 A whole-project audit against the forge's own claims: every finding below was reproduced before it was
