@@ -10,15 +10,18 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.25.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.0.
+0.25.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.1.
 
-- Commit `b11baf9a50714917e82fe3d0e561ddff4e11172a`; CI and CodeQL green on it; 0 open Dependabot,
-  code-scanning and secret-scanning alerts.
-- Asset `RobloxForge-v0.25.0.zip`, 1,513,797 bytes, sha256
-  `8e4b6746381ba03df4663478efd0f76623f1175c4f05a9b0af7d6cf066a2b8b4`. Downloaded and hashed; a local
-  `python scripts/build_release.py v0.25.0` on Windows gives the same digest.
-- After the tag: `build_release.py` pins UTC and LF itself (a Windows builder with `core.autocrlf` or
-  another time zone produced different bytes). Ships with the next release.
+- Commit `3613ef2108a579a232ba43fdfdea7728741f6685`; CI, CodeQL and Release green on it; 0 open
+  Dependabot, code-scanning and secret-scanning alerts after the push.
+- Asset `RobloxForge-v0.25.1.zip`, 1,514,043 bytes, sha256
+  `1ed37df63d1bf32f3c04dc9c524c2b63de14fb88add1ea3ca76f3f7c3b38a965`. Downloaded and hashed; a local
+  `python scripts/build_release.py v0.25.1` on Windows gives the same digest (the published zip is
+  `cmp`-identical to the local rebuild).
+- Determinism (the d18bd22 fix, shipped here): pre-fix builds under differing Git line-ending config
+  differed (`25b7cb9e...b56b` with `core.autocrlf=true` vs `adb76c90...cac30` with forced LF); builds
+  with the fix under `TZ=Pacific/Kiritimati` + CRLF config and `TZ=America/New_York` + LF config are
+  byte-identical (`1ed37df6...a965` both).
 
 NEXT ACTION: none open. Candidates are in `PLAN.md` under "Kept on purpose" and "Still unverified" below.
 

@@ -72,3 +72,18 @@ Kept on purpose:
 After numbers (same machine): suite 362 passed in about 80 s (283 in 65 s); release zip 1,514,388 bytes
 (1,470,811); router `SKILL.md` 15,745 bytes (15,415); `capabilities` 1.87 s (2.63); `doctor` 1.66 s (8.14);
 `skills status` 0.48 s (1.96); `tools` 0.34 s (0.72). Prose `docs search` is slower: 1.4 s (0.6).
+
+## 0.25.1 patch release: ship the UTC/LF determinism fix (d18bd22)
+
+The one commit after v0.25.0 pinned UTC and LF in `scripts/build_release.py` but was in no release.
+Evidence format as above; `T=python tests/run_tests.py`.
+
+- Determinism, before: `git archive` (pre-fix logic) at d18bd22 with `core.autocrlf=true`/CRLF gave
+  sha256 `25b7cb9e379ba1...49156b`, with forced LF gave `adb76c903fc723...cac30` (differ).
+- Determinism, after: `cmd:TZ=Pacific/Kiritimati GIT_CONFIG_GLOBAL=<crlf> python scripts/build_release.py v0.25.1`
+  and `cmd:TZ=America/New_York GIT_CONFIG_GLOBAL=<lf> python scripts/build_release.py v0.25.1` both give
+  sha256 `1ed37df63d1bf32f3c04dc9c524c2b63de14fb88add1ea3ca76f3f7c3b38a965`, 1,514,043 bytes, `cmp`-identical.
+- Gate and release: `cmd:T @ 3613ef2 exit=0` (362 passed); `cmd:gh run list --commit 3613ef2 exit=0`
+  (CI, CodeQL success; Release success on tag v0.25.1); tag `v0.25.1` resolves to
+  `3613ef2108a579a232ba43fdfdea7728741f6685`; published zip sha256 equals the local rebuild above;
+  0 open Dependabot, code-scanning and secret-scanning alerts after the push.
