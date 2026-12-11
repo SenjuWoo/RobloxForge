@@ -5,8 +5,8 @@ different job: that is `AI-INTEGRATION.md` and the `roblox-game-development` ski
 
 ## Read first
 
-1. `lessons/` and `FIELD-REPORTS.md`, when present: defects other sessions hit. Reproduce, fix, note it in
-   the changelog, then remove the entry.
+1. `lesson-inbox/`, when present: defects and better ways other sessions found. Reproduce, fix, note it in
+   the changelog, then close it with `lesson.py done <file>`.
 2. `STATE.md`: version, next action, what is proven and what is not.
 3. `PLAN.md`: the open work, one row per task with its verify command.
 4. `DECISIONS.md` before changing a policy (exit codes, what ships, what the forge never does).
