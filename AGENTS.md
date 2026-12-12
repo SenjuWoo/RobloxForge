@@ -69,3 +69,10 @@ python scripts/build_release.py HEAD --out dist    # the release build, twice, i
   clones are never vendored (`docs/INTEGRATIONS.md`).
 - Public text (README, changelog, release notes) says what the product does: no personal names, machine
   paths or session stories.
+
+## Agent contract (all forges)
+
+- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
+- ``rbforge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
+- MCP: native MCP server (`mcp_server/server.py`, included in the release zip): tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
+- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
