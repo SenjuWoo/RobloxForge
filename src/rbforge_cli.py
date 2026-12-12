@@ -138,9 +138,10 @@ def build_parser():
                        choices=GENRES)
     p_new.add_argument("--premise", default="", help="one sentence: what the game is")
 
-    p_plan = sub.add_parser("plan", help="vertical-slice plan for a premise")
-    p_plan.add_argument("genre", choices=GENRES)
-    p_plan.add_argument("premise")
+    p_plan = sub.add_parser("plan", help="vertical-slice plan for a premise: `plan <genre> <premise>` or plain words")
+    p_plan.add_argument("words", nargs="+", metavar="genre premise",
+                        help=f"a genre ({', '.join(GENRES[:6])}, ...) then the premise, or one plain-language request "
+                             "(the genre is read from its words, else generic)")
 
     p_audit = sub.add_parser("audit", help="ranked health report for an existing project: what to fix first")
     p_audit.add_argument("path", nargs="?", default=".")
@@ -276,6 +277,11 @@ def main(argv=None):
     _utf8_output()
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    if "--json" in raw:  # agents pass --json to every forge; drop it where the command's output is JSON already
+        name = next((a for a in raw if not a.startswith("-")), None)
+        sub = next((a.choices.get(name) for a in parser._actions if isinstance(a, argparse._SubParsersAction)), None)
+        if sub is not None and "--json" not in sub._option_string_actions:
+            raw = [a for a in raw if a != "--json"]
     args = parser.parse_args(raw)
     args.raw_argv = raw  # `servertest --detach` re-runs exactly this command in the background
     if not args.cmd:
@@ -452,7 +458,14 @@ def _dispatch(args):
 
     if args.cmd == "plan":
         from rbforge import planning
-        _emit(planning.vertical_slice(args.genre, args.premise))
+        words = list(args.words)
+        if len(words) > 1 and words[0] in GENRES:
+            genre, premise = words[0], " ".join(words[1:])
+        else:  # one plain request, as agents send it: take the first genre word it names
+            premise = " ".join(words)
+            tokens = re.findall(r"[a-z_\-]+", premise.lower())
+            genre = next((t for t in tokens if t in GENRES and t != "generic"), "generic")
+        _emit(planning.vertical_slice(genre, premise))
         return ExitCode.OK
 
     if args.cmd == "audit":

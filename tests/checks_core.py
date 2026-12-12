@@ -34,6 +34,16 @@ def _():
         assert code == 2 and json.loads(out)["error"]["hint"].startswith("rbforge "), (argv, out)
 
 
+@check("cli: --json is accepted by every command (agents pass it to every forge); real --json flags keep their meaning")
+def _():
+    for argv in (["capabilities", "--json"], ["plan", "make a round-based obby", "--json"]):
+        code, out, _ = _cli(argv)
+        assert code != 2, (argv, out)
+        json.loads(out)
+    code, out, _ = _cli(["doctor", "--json", "--no-probe"])
+    assert code == 0 and json.loads(out), out
+
+
 @check("cli: a bug inside a command is reported as RBF-INTERNAL-001 JSON, not a traceback")
 def _():
     from rbforge import planning
