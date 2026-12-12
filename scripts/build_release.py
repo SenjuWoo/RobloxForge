@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # README images, so the zip's README renders.
 PATHS = [
     "src", "mcp_server", "skills", "scripts", "templates", "knowledge", "assets", "docs/presentation",
-    "tools", "rokit.toml", "uabs-companion.json",
+    "tools", "rokit.toml", "uabs-companion.json", "forge_mcp.py",
     "Install.ps1", "Update.ps1", "Uninstall.ps1", "START-HERE.bat", "rbforge.cmd", "rbforge",
     "README.md", "AI-INTEGRATION.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "THIRD-PARTY-NOTICES.md",
     "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",

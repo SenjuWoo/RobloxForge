@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.2 - 2026-12-11
+
+AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. `plan` now takes a plain-language request as well as `<genre> <premise>`.
+
 ## 0.25.1 - 2026-12-05
 
 ### Fixed
