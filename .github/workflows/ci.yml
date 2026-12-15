@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
 
@@ -61,6 +61,15 @@ jobs:
               assert t["inputSchema"]["type"] == "object"
           print("MCP OK:", len(names), "tools")
           EOF
+
+      - name: Documented installer, dry run, under Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # A child powershell.exe inherits pwsh 7's PSModulePath and loses core cmdlets: clear it.
+          $env:PSModulePath = ''
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -DryRun
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: CLI smoke (JSON output, no Studio needed)
         shell: bash

@@ -837,10 +837,13 @@ def _():
         skills._ROOTS["sandbox"] = ("RBFORGE_SANDBOX_SKILLS", (root,))
         try:
             res = skills.install(["sandbox"])
-            assert "installed" in res["sandbox"], res
+            assert "installed 1" in res["sandbox"], res
             st = skills.status()
-            assert all(v == "current" for v in st["sandbox"]["skills"].values())
-            assert os.path.isdir(os.path.join(root, "roblox-game-development"))
+            assert st["sandbox"]["current"] is True and st["sandbox"]["state"] == "current", st["sandbox"]
+            assert st["sandbox"]["mode"] == "router", st["sandbox"]
+            assert sorted(os.listdir(root)) == ["roblox-game-development"], os.listdir(root)
+            full = skills.status(full=True)["sandbox"]["skills"]
+            assert full["roblox-game-development"] == "current", full
             skills.remove(["sandbox"])
             assert not os.path.isdir(os.path.join(root, "roblox-game-development"))
         finally:
@@ -855,7 +858,7 @@ def _():
         open(os.path.join(foreign, "SKILL.md"), "w").write("---\nname: roblox-docs\nnot ours\n")
         skills._ROOTS["sbx2"] = ("RBFORGE_SBX2_SKILLS", (root,))
         try:
-            res = skills.install(["sbx2"])
+            res = skills.install(["sbx2"], full=True)
             assert "blocked" in res["sbx2"], res
         finally:
             del skills._ROOTS["sbx2"]
@@ -2608,7 +2611,10 @@ def _():
         os.makedirs(target)
         open(os.path.join(target, "SKILL.md"), "w").write("# x")
         skills._write_manifest(target, skills_version())
-        assert skills.state_of(target) == "current", skills.state_of(target)
+        # Measured against what the source would install; here the source is "# x" itself.
+        assert skills.state_of(target, {"SKILL.md": skills._sha(os.path.join(target, "SKILL.md"))}) \
+            == "current", skills.state_of(target)
+        assert skills.state_of(target).startswith("stale"), "not what this checkout ships"
         open(os.path.join(target, "SKILL.md"), "w").write("# changed")
         assert skills.state_of(target).startswith("modified"), skills.state_of(target)
         open(os.path.join(target, "SKILL.md"), "w").write("# x")
@@ -2636,12 +2642,12 @@ def _():
         skills.roots_for = lambda agent: [root]
         skills.paths.home = lambda: home
         try:
-            first = skills.install(["hermes"])
+            first = skills.install(["hermes"], full=True)
             bdir = os.path.join(home, "backups")
             backups = os.listdir(bdir) if os.path.isdir(bdir) else []
             saved = os.path.join(bdir, backups[0], "MY-NOTES.md") if backups else None
             kept_text = open(saved).read() if saved and os.path.isfile(saved) else None
-            second = skills.install(["hermes"])
+            second = skills.install(["hermes"], full=True)
             leftovers = [n for n in os.listdir(root) if n.startswith(".rbforge-stage")]
         finally:
             skills.paths.skills_source_dir, skills.roots_for = orig_source, orig_roots
@@ -2666,7 +2672,7 @@ def _():
         skills.paths.skills_source_dir = lambda: src
         skills.roots_for = lambda agent: [root]
         try:
-            result = skills.install(["hermes"])
+            result = skills.install(["hermes"], full=True)
         finally:
             skills.paths.skills_source_dir, skills.roots_for = orig_source, orig_roots
         installed_others = [n for n in os.listdir(root)
@@ -2686,7 +2692,7 @@ def _():
         skills.paths.skills_source_dir = lambda: src
         skills.roots_for = lambda agent: [root]
         try:
-            skills.install(["hermes"])
+            skills.install(["hermes"], full=True)
             notes = os.path.join(root, "roblox-audio", "MY-NOTES.md")
             open(notes, "w").write("mine")
             result = skills.remove(["hermes"])
@@ -2799,7 +2805,7 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             target = os.path.join(root, "roblox-audio", "SKILL.md")
             open(target, "w").write("# edited by the user")
             result = skills.remove(["sandbox"])
@@ -2870,7 +2876,7 @@ def _():
         error = None
         try:
             try:
-                skills.install(["sandbox"])
+                skills.install(["sandbox"], full=True)
             except Exception as exc:  # noqa: BLE001
                 error = exc
         finally:
@@ -2905,7 +2911,7 @@ def _():
         error = None
         try:
             try:
-                skills.install(["sandbox"])
+                skills.install(["sandbox"], full=True)
             except Exception as exc:  # noqa: BLE001
                 error = exc
         finally:
@@ -2998,7 +3004,7 @@ def _():
         skills.shutil.copytree = half_copy
         try:
             try:
-                skills.install(["sbx-partial"])
+                skills.install(["sbx-partial"], full=True)
                 raised = False
             except Exception:  # noqa: BLE001
                 raised = True
@@ -3038,7 +3044,7 @@ def _():
         skills.os.replace = no_backup
         try:
             try:
-                skills.install(["sbx-move"])
+                skills.install(["sbx-move"], full=True)
                 raised = False
             except Exception:  # noqa: BLE001
                 raised = True
@@ -3055,7 +3061,7 @@ def _():
 def _():
     from rbforge import skills
     with installed_tree() as (src, root, home, agent):
-        skills.install([agent])
+        skills.install([agent], full=True)
         edited = os.path.join(root, "roblox-docs", "SKILL.md")
         open(edited, "w").write("# user edit that must survive")
         real_replace = skills.os.replace
@@ -3069,7 +3075,7 @@ def _():
         try:
             raised = False
             try:
-                skills.install([agent])
+                skills.install([agent], full=True)
             except Exception:  # noqa: BLE001
                 raised = True
         finally:
@@ -3082,7 +3088,7 @@ def _():
 def _():
     from rbforge import skills
     with installed_tree() as (src, root, home, agent):
-        skills.install([agent])
+        skills.install([agent], full=True)
         edited = os.path.join(root, "roblox-docs", "SKILL.md")
         open(edited, "w").write("# edited")
         real_replace = skills.os.replace
@@ -3098,7 +3104,7 @@ def _():
         try:
             error = None
             try:
-                skills.install([agent])
+                skills.install([agent], full=True)
             except Exception as exc:  # noqa: BLE001
                 error = exc
         finally:
@@ -3122,7 +3128,7 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             pointer = os.path.join(root, "roblox-docs", "KNOWLEDGE-PATH.txt")
             open(pointer, "w").write("my own path notes")
             result = skills.remove(["sandbox"])
@@ -3177,7 +3183,7 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             mine = os.path.join(root, "roblox-docs", "my-notes")
             os.makedirs(mine)
             result = skills.remove(["sandbox"])
@@ -3205,7 +3211,7 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             link = os.path.join(root, "roblox-docs", "outside")
             kind = _make_link(link, target)
             if kind:
@@ -3232,7 +3238,7 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             broken = os.path.join(root, "roblox-docs", "gone")
             made = _make_link(broken, os.path.join(root, "does-not-exist"))
             if made:
@@ -3260,10 +3266,10 @@ def _():
         skills.paths.home = lambda: home
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             mine = os.path.join(root, "roblox-docs", "keep-me")
             os.makedirs(mine)
-            skills.install(["sandbox"])  # same version, but the tree is no longer provably ours
+            skills.install(["sandbox"], full=True)  # same version, but the tree is no longer provably ours
             bdir = os.path.join(home, "backups")
             backups = [n for n in os.listdir(bdir) if "roblox-docs" in n] if os.path.isdir(bdir) else []
             saved = os.path.isdir(os.path.join(bdir, backups[0], "keep-me")) if backups else False
@@ -3298,7 +3304,7 @@ def _():
 
     with installed_tree(old_schema=True) as (src, root, home, agent):
         os.makedirs(os.path.join(root, "roblox-docs", "mine"))
-        result = skills.install([agent])
+        result = skills.install([agent], full=True)
         backups = _backups_in(home, "roblox-docs")
         saved = os.path.isdir(os.path.join(backups[0], "mine")) if backups else False
     assert backups, "the old-schema install was replaced without a backup: %s" % result
@@ -3315,7 +3321,7 @@ def _():
             made["v"] = _make_link(os.path.join(root, "roblox-docs", "outside"), target)
             if not made["v"]:
                 raise AssertionError("no link could be created on this host")
-            skills.install([agent])
+            skills.install([agent], full=True)
             backups = _backups_in(home, "roblox-docs")
             saved = os.path.lexists(os.path.join(backups[0], "outside")) if backups else False
             target_alive = os.path.isfile(os.path.join(target, "precious.txt"))
@@ -3358,11 +3364,11 @@ def _():
         skills.roots_for = lambda agent: [root]
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             pointer = os.path.join(root, "roblox-docs", "KNOWLEDGE-PATH.txt")
             open(pointer, "w").write("my own notes")
             state = skills.state_of(os.path.join(root, "roblox-docs"))
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             backups = _backups_in(home, "roblox-docs")
             saved = None
             if backups:
@@ -3384,7 +3390,7 @@ def _():
         pointer = os.path.join(root, "roblox-docs", "KNOWLEDGE-PATH.txt")
         open(pointer, "w").write("edited before the upgrade")
         state = skills.state_of(os.path.join(root, "roblox-docs"))
-        skills.install([agent])
+        skills.install([agent], full=True)
         backups = _backups_in(home, "roblox-docs")
         saved = None
         if backups:
@@ -3399,14 +3405,14 @@ def _():
     import rbforge
     from rbforge import skills
     with installed_tree() as (src, root, home, agent):
-        skills.install([agent])
+        skills.install([agent], full=True)
         # The next release: the skill's text changed and the version moved.
         open(os.path.join(src, "roblox-docs", "SKILL.md"), "w").write("# roblox-docs, next release")
         real = rbforge.__version__
         rbforge.__version__ = "999.0.0"
         try:
             state = skills.state_of(os.path.join(root, "roblox-docs"))
-            result = skills.install([agent])
+            result = skills.install([agent], full=True)
             after = skills.state_of(os.path.join(root, "roblox-docs"))
             text = open(os.path.join(root, "roblox-docs", "SKILL.md")).read()
             backups = os.listdir(os.path.join(home, "backups")) if os.path.isdir(os.path.join(home, "backups")) else []
@@ -3847,10 +3853,10 @@ def _():
         skills.paths.home = lambda: home
         _sandbox_agent(skills, root, "sandbox")
         try:
-            skills.install(["sandbox"])
+            skills.install(["sandbox"], full=True)
             target = os.path.join(root, "roblox-docs", "SKILL.md")
             open(target, "w").write("# edited")
-            skills.install(["sandbox"])  # forces a backup of the modified skill
+            skills.install(["sandbox"], full=True)  # forces a backup of the modified skill
             inside = [n for n in os.listdir(root) if "rbforge-backup" in n]
             kept = os.listdir(os.path.join(home, "backups")) if os.path.isdir(os.path.join(home, "backups")) else []
         finally:
@@ -3966,7 +3972,7 @@ def _():
 
         skills.os.replace = refuses_moves
         try:
-            result = skills.install([agent])
+            result = skills.install([agent], full=True)
         finally:
             skills.os.replace = real_replace
         still_there = os.path.isdir(stale)

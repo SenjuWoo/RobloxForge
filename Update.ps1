@@ -11,7 +11,10 @@ param(
   # Skip `git pull` and only refresh what was written into the agents.
   [switch]$SkipPull,
   # Also refresh the creator-docs cache (~27 MB via git).
-  [switch]$Docs
+  [switch]$Docs,
+  # Keep the 24 specialists installed as separate skills too. Without it each
+  # agent gets the one router skill, and untouched separate copies are removed.
+  [switch]$FullSkillSet
 )
 $ErrorActionPreference = 'Stop'
 
@@ -76,7 +79,9 @@ function Invoke-Rbforge {
 
 # `skills update` is the same code path as install (see rbforge_cli._dispatch),
 # so this overwrites the copies in each agent home with the freshly pulled ones.
-Invoke-Rbforge -Label "skills update $Agent" -CliArgs @('skills', 'update', $Agent)
+$skillArgs = @('skills', 'update', $Agent)
+if ($FullSkillSet) { $skillArgs += '--full-set' }
+Invoke-Rbforge -Label "skills update $Agent" -CliArgs $skillArgs
 if ($Docs) { Invoke-Rbforge -Label 'docs update' -CliArgs @('docs', 'update') }
 Invoke-Rbforge -Label 'doctor --no-probe' -CliArgs @('doctor', '--no-probe')
 

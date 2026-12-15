@@ -24,11 +24,15 @@ def collect(probe=True, host_vision=None):
 
     # Each of these waits on other processes (tasklist, the MCP handshake, eight `--version` runs),
     # so they wait side by side: the report takes as long as the slowest, not the sum.
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    from . import skills
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
         snap_job = pool.submit(studio_mod.snapshot, probe=probe)
         tools_job = pool.submit(tooling.status)
         agents_job = pool.submit(agents.status)
+        skills_job = pool.submit(skills.drift)
         snap, toolchain, agent_state = snap_job.result(), tools_job.result(), agents_job.result()
+        skill_state = skills_job.result()
     caps = capabilities.compute(studio_snapshot=snap, probe=False,
                                 host_vision=host_vision, toolchain=toolchain)
     own = payload()
@@ -42,6 +46,9 @@ def collect(probe=True, host_vision=None):
         "docs": docs_mod.freshness(),
         "toolchain": toolchain,
         "agents": agent_state,
+        # Installed skill copies compared with this checkout by content hash. Drift is this PC's
+        # state with its fix, never a failure of the forge itself.
+        "skills": skill_state,
         "failures": [{"check": "payload", "file": rel, "cause": "missing from this install",
                       "fix": "restore the checkout (git checkout -- . or unpack the release again)"}
                      for rel in own["missing"]],
@@ -143,6 +150,13 @@ def render(report):
         if info.get("installed") is False:
             val += " (agent not installed)"
         lines.append(_line("%s integration" % name, val, note))
+
+    for name, info in (report.get("skills") or {}).items():
+        if info.get("note"):
+            lines.append(_line("%s skills" % name, "no skill folder"))
+            continue
+        val = "current" if info.get("current") else "%s (%d to fix)" % (info.get("state"), info.get("problems", 0))
+        lines.append(_line("%s skills" % name, val, info.get("fix")))
 
     lines.append("")
     lines.append("Capabilities: " + ", ".join(

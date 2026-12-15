@@ -1,6 +1,6 @@
 ---
 name: roblox-game-development
-description: Use when building, fixing, testing, or reviewing any Roblox game or Roblox Studio work - Roblox, Roblox Studio, Luau, obby, tycoon, simulator, Roblox UI, Roblox combat, DataStore, RemoteEvent, Roblox multiplayer, Studio MCP. Router skill; load the matching reference for the task.
+description: Use for any Roblox game or Roblox Studio work - building, fixing, testing, reviewing. Luau, obby, tycoon, simulator, UI/HUD, combat, NPCs, pathfinding, DataStore saves, RemoteEvent security, monetization, game passes, physics, vehicles, animation, teleport, matchmaking, text chat, performance, Studio MCP, Open Cloud. Router; carries 24 specialist guides, load the one the task needs.
 ---
 
 # Roblox Game Development (RobloxForge)
@@ -35,12 +35,12 @@ animated by clips through the Animator**; per-frame procedural rigs are a measur
 
 ## Where the knowledge is
 
-Twenty-four specialist skills are installed beside this one. They are typechecked against the
-current API and are the authority on API facts; the references in this skill are workflow, field
-evidence and the rules that decide whether the game survives. Load the specialist for the system
-you are building:
+Twenty-four specialist guides travel inside this skill: for the system you are building, read
+`specialists/<name>/SPECIALIST.md` next to this file (its `references/` sit beside it). A full-set
+install also lists them as separate skills. They are typechecked against the current API and are the
+authority on API facts; the references here are workflow, field evidence and the survival rules.
 
-| Building | Specialist skill | This skill's reference |
+| Building | Specialist | Reference |
 |---|---|---|
 | Module layout, loader, replication, streaming | `roblox-architecture` | `references/architecture.md` |
 | Remotes, validation, exploits | `roblox-networking`, `roblox-security` | `references/security-networking.md` |
@@ -61,6 +61,7 @@ you are building:
 | Review before merge | `roblox-code-review` | `rbforge audit`, `rbforge review --kind all` |
 | Driving Studio through the MCP | `roblox-studio-mcp` | `references/studio-mcp.md`, `references/live-iteration.md` |
 | Analytics, live ops, Open Cloud, toolchain | `roblox-analytics-liveops`, `roblox-open-cloud`, `roblox-tooling` | `references/tooling.md` |
+| Looking up an API in the official docs | `roblox-docs` | `rbforge docs search` |
 
 If a specialist and a reference here disagree on an API fact, the specialist and the official docs
 (`rb_docs_search`) win; report the disagreement.

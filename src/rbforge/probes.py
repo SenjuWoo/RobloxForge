@@ -72,6 +72,18 @@ def catalog():
     return out
 
 
+def _first_sentence(text, limit=110):
+    first = re.split(r"(?<=[.;:])\s", text, maxsplit=1)[0]
+    return first if len(first) <= limit else first[:limit - 3].rstrip() + "..."
+
+
+def brief():
+    """The listing an agent reads first: name, datamodel and the first sentence of the purpose.
+    Parameters and the full purpose come from `rbforge probe <name>` (about 3 KB instead of 13 KB)."""
+    return [{"name": p["name"], "datamodel": p["datamodel"], "purpose": _first_sentence(p["purpose"])}
+            for p in catalog()]
+
+
 def render(name, overrides=None):
     """Return the probe's code with parameters filled in, plus how to run it."""
     path = os.path.join(probes_dir(), "%s.luau" % name)
