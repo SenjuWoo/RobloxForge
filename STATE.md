@@ -1,7 +1,7 @@
 # STATE - RobloxForge
 
-Live source of truth. Update at every milestone. History through 0.24.0, with the evidence for every
-earlier release, is in `docs/archive/STATE-through-0.24.0.md`; per-release detail is in `CHANGELOG.md`.
+Current truth only. Per-release detail is in `CHANGELOG.md`; history through 0.24.0 is in
+`docs/archive/STATE-through-0.24.0.md`, finished plans are in `docs/archive/PLAN-*.md`.
 
 ## Goal
 
@@ -10,20 +10,21 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.25.2 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Last good release: v0.25.1.
+0.26.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Committed locally, not yet
+released: it goes out by the release path in `AGENTS.md`.
 
-- Commit `3613ef2108a579a232ba43fdfdea7728741f6685`; CI, CodeQL and Release green on it; 0 open
-  Dependabot, code-scanning and secret-scanning alerts after the push.
-- Asset `RobloxForge-v0.25.1.zip`, 1,514,043 bytes, sha256
-  `1ed37df63d1bf32f3c04dc9c524c2b63de14fb88add1ea3ca76f3f7c3b38a965`. Downloaded and hashed; a local
-  `python scripts/build_release.py v0.25.1` on Windows gives the same digest (the published zip is
-  `cmp`-identical to the local rebuild).
-- Determinism (the d18bd22 fix, shipped here): pre-fix builds under differing Git line-ending config
-  differed (`25b7cb9e...b56b` with `core.autocrlf=true` vs `adb76c90...cac30` with forced LF); builds
-  with the fix under `TZ=Pacific/Kiritimati` + CRLF config and `TZ=America/New_York` + LF config are
-  byte-identical (`1ed37df6...a965` both).
+Last known-good release: v0.25.2.
 
-NEXT ACTION: none open. Candidates are in `PLAN.md` under "Kept on purpose" and "Still unverified" below.
+- Commit `bc304621b355f3100cfcfcde371dfeca037f5fbd`; CI (run 48940486179), CodeQL and Release
+  (run 48941568758) green on it; 0 open Dependabot and code-scanning alerts (checked 2026-12-15).
+- Asset `RobloxForge-v0.25.2.zip`, 1,514,583 bytes, sha256
+  `214a91587e850257331bdad6837d45484c51f928d897f6ec06e32c07a95ec3a5` (from the published `.sha256`).
+- The tag was moved once: Release first ran on v0.25.2 at a69e92a (run 48929550622), then the tag
+  was re-pointed to bc30462 and Release ran again. Never move a published tag again; a mistake gets a
+  new patch version.
+
+NEXT ACTION: release 0.26.0 by the path in `AGENTS.md` (push, CI and CodeQL green on the commit, tag,
+then `Update.ps1 -SkipPull` and `rbforge doctor` on this PC).
 
 ## Build / run
 
@@ -35,8 +36,10 @@ python scripts/build_release.py HEAD --out dist
 rbforge <command>                             # the same CLI by name (rbforge.cmd; POSIX shells: ./rbforge)
 ```
 
+Test counts and timings: see the verify output, not this file.
+
 Logs and state: `%LOCALAPPDATA%\RobloxForge` (`RBFORGE_HOME`): `runs/` (test ledger, job logs),
-`receipts/`, `backups/`, `creator-docs/`.
+`receipts/`, `backups/`, `config-backups/`, `creator-docs/`.
 
 ## Open items
 
@@ -47,5 +50,16 @@ See `PLAN.md`.
 - Weak-model end-to-end benchmark: no baseline-versus-Forge run yet. This gates 1.0.0.
 - Published-place workflow (Open Cloud upload, live server): untested. `rbforge push` ran only against
   an unpublished disposable place.
-- Multiplayer behaviour with more than one real client: untested.
+- Multiplayer behaviour with more than one real client: untested (no multi-client automation by
+  decision, DECISIONS #12).
 - Mobile device testing (touch UI, memory, thermal): untested.
+- Kimi MCP wiring is proven on fixtures and on a temp copy of a real Kimi Code `mcp.json`; a live Kimi
+  session with the server enabled has not been run.
+
+## Dead ends
+
+- One hardcoded Hermes skill root: it updated the wrong profile. Every profile is a root.
+- Version stamps as proof of a current install: two patch releases with no skill change called 290
+  copies stale. Content hashes decide.
+- Specialists nested as `SKILL.md` inside the router: Hermes and Codex scan recursively and would list
+  them again. They are `SPECIALIST.md`.

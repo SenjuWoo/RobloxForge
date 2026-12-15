@@ -26,15 +26,16 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Runtime and product files only. Tests, CI config, STATE.md, PLAN.md and the other maintainer
-# paperwork stay in the repository; a downloader wants a working tool. docs/presentation holds the
-# README images, so the zip's README renders.
+# Runtime and product files only. Tests, CI config, STATE.md, PLAN.md and QUALITY.md stay in the
+# repository; a downloader wants a working tool. docs/presentation holds the README images, so the zip's
+# README renders. AGENTS.md is the agent contract, so it ships with the files it names (a test checks
+# that every file the docs name is here or is listed as repository-only).
 PATHS = [
     "src", "mcp_server", "skills", "scripts", "templates", "knowledge", "assets", "docs/presentation",
-    "tools", "rokit.toml", "uabs-companion.json",
+    "docs/INTEGRATIONS.md", "tools", "rokit.toml", "uabs-companion.json",
     "Install.ps1", "Update.ps1", "Uninstall.ps1", "START-HERE.bat", "rbforge.cmd", "rbforge",
-    "README.md", "AI-INTEGRATION.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "THIRD-PARTY-NOTICES.md",
-    "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
+    "README.md", "AI-INTEGRATION.md", "AGENTS.md", "CLAUDE.md", "DECISIONS.md", "CHANGELOG.md",
+    "LICENSE", "SECURITY.md", "THIRD-PARTY-NOTICES.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
 ]
 
 

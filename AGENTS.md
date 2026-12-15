@@ -1,78 +1,98 @@
-# AGENTS.md - maintaining RobloxForge
+# AGENTS.md - RobloxForge
 
-Runbook for a session that changes this repository. Using the forge to build a Roblox game is a
-different job: that is `AI-INTEGRATION.md` and the `roblox-game-development` skill.
+The one home of the agent contract (`CLAUDE.md` only points here). Building a Roblox game with the
+forge is `AI-INTEGRATION.md` and the `roblox-game-development` skill; this file is the CLI contract
+and the runbook for changing this repository.
+
+## Contract
+
+- Entry: `rbforge <command>` (`rbforge.cmd` on Windows, `./rbforge` in POSIX shells, or
+  `python src/rbforge_cli.py`). `rbforge --help` lists the commands; `--help` and `--version` print
+  and exit 0, they never start anything.
+- Start here: `rbforge doctor --no-probe --json` (health: `failures` lists only what is broken in
+  the forge itself) -> `rbforge plan "<request>"` (a vertical-slice plan) -> `rbforge check <dir> --json`
+  (the offline gate, before any Studio run).
+- Output: JSON on stdout (compact unless stdout is a terminal); progress goes to stderr. Every
+  command accepts `--json`.
+- Errors: one JSON object `{"ok": false, "error": {"code", "message", "hint"}}` on stdout, stderr
+  empty. A usage error (`RBF-ARG-*`, exit 2) also carries `fix` and `next`, the exact command to run
+  next (for example `rbforge doctor --help`).
+- Exit codes: 0 ok, 1 generic, 2 bad input or a proven defect, 3 not found, 4 a dependency is
+  missing so nothing was proven (`check` incomplete; `doctor` only when the forge's own files are
+  missing), 5 refused. `runs --job --wait` returns 124 while the job still runs.
+- Bounded listings: `capabilities`, `doctor --json`, `skills status` and `probe` stay under 8 KB;
+  `skills status --full` and `probe --full` print everything.
+- No prompt on any path. The forge never launches Studio, publishes a place, uploads assets or
+  spends Robux.
+- MCP: `mcp_server/server.py` is an optional stdio server, wired disabled by `rbforge agent
+  connect`; its tools are `rb_*` (`rb_doctor`, `rb_capabilities`, `rb_docs_search`, `rb_check`, ...;
+  `tools/list` has them all). The CLI is the interface (DECISIONS #2).
+- Skills: `rbforge skills install all` puts one router skill in each agent, carrying the 24
+  specialists as on-demand files; `--full-set` also installs them as separate skills. `skills status`
+  and `doctor` compare installed copies with this checkout by content hash.
+- Conformance: `tests/checks_core.py` and `tests/checks_skills.py` (JSON errors, usage envelope,
+  byte ceilings, installer dry run under Windows PowerShell 5.1) run in the suite and in CI.
 
 ## Read first
 
-1. `lesson-inbox/`, when present: defects and better ways other sessions found. Reproduce, fix, note it in
-   the changelog, then close it with `lesson.py done <file>`.
+1. `lesson-inbox/`, when present: findings other sessions left. Reproduce, fix, note it in the
+   changelog, then close each with `lesson.py done <file>`.
 2. `STATE.md`: version, next action, what is proven and what is not.
-3. `PLAN.md`: the open work, one row per task with its verify command.
+3. `PLAN.md`: open work only, one row per task with its verify command.
 4. `DECISIONS.md` before changing a policy (exit codes, what ships, what the forge never does).
 
 ## Where things live
 
 | Path | What |
 |---|---|
-| `src/rbforge_cli.py` | every command: `build_parser()` and `_dispatch()`. Output is JSON on stdout |
+| `src/rbforge_cli.py` | every command: `build_parser()` and `_dispatch()` |
 | `src/rbforge/` | one module per area (`check`, `live`, `studio`, `skills`, `agents`, `docs`, `doctor`, ...) |
 | `src/rbforge/errors.py` | `ForgeError(code, message, hint)`; the code prefix picks the exit code |
-| `mcp_server/server.py` | optional stdio MCP server, thin wrappers over the same modules |
-| `templates/` | probes (Luau run in Studio), kits, the starter project `rbforge new` copies, genre plans |
-| `skills/` | the skill catalog `rbforge skills install` copies into agents. `roblox-game-development` routes |
-| `knowledge/` | vendored references and their source manifest |
-| `scripts/` | `install_ci_tools.py` + `ci-tools.lock.json` (pinned, sha256-checked), `build_release.py`, `smoke_artifact.py` |
-| `tests/run_tests.py`, `tests/checks_*.py` | the suite. No pytest, no Roblox needed |
+| `mcp_server/server.py` | the optional MCP server, thin wrappers over the same modules |
+| `templates/` | probes, kits, the starter project `rbforge new` copies, genre plans |
+| `skills/` | the catalog: `roblox-game-development` routes, 24 specialists beside it |
+| `scripts/` | `build_release.py`, `smoke_artifact.py`, `install_ci_tools.py` + `ci-tools.lock.json` |
+| `tests/run_tests.py`, `tests/checks_*.py` | the suite: no pytest, no Roblox |
 
-Sources of truth: the version is `src/rbforge/__init__.py`; tool pins are `rokit.toml` (the CI lock and
-the scaffold must agree, a test checks it); the release file list is `PATHS` in `scripts/build_release.py`;
-machine state lives in `RBFORGE_HOME` (`%LOCALAPPDATA%\RobloxForge`), never in the checkout.
+Sources of truth: the version is `src/rbforge/__init__.py`; tool pins are `rokit.toml`; the release
+file list is `PATHS` in `scripts/build_release.py`; machine state lives in `RBFORGE_HOME`
+(`%LOCALAPPDATA%\RobloxForge`), never in the checkout.
 
 ## The loop
 
 ```
-python tests/run_tests.py                          # full gate, about a minute; ends with a FAILED list
-RBFORGE_TEST_ONLY="skills" python tests/run_tests.py   # quick mode: tests whose name contains the text
-RBFORGE_TEST_TIMES=1 python tests/run_tests.py     # also print the slowest tests
-python src/rbforge_cli.py doctor --no-probe --json # health, no Studio needed; `failures` lists what is broken
-python scripts/build_release.py HEAD --out dist    # the release build, twice, identical bytes
+python tests/run_tests.py                               # the gate, 1.5-5 min by load; ends with a FAILED list
+RBFORGE_TEST_ONLY="skills" python tests/run_tests.py    # only tests whose name contains the text
+python src/rbforge_cli.py doctor --no-probe --json      # health, no Studio needed
+python scripts/build_release.py HEAD --out dist         # the release build, twice, identical bytes
 ```
 
-- A bug gets a failing test first, in `tests/checks_<area>.py`; the fix goes in the shared function.
-- Put new tests in a `tests/checks_<area>.py` file (they run in `run_tests.py`'s namespace, so `check`,
-  `tempdir` and the fakes are in scope). Tests never write to the real `RBFORGE_HOME` or agent homes.
+- A bug gets a failing test first, in `tests/checks_<area>.py`. Tests never write to the real
+  `RBFORGE_HOME` or agent homes.
 - Anything that talks to Studio is proven live on a disposable place, or reported as offline-only.
-  One Studio instance: never start a second one, never close one you did not start, never Play while
-  another session works in it.
-- A new command emits JSON, raises `ForgeError` with a hint that shows the working call, and gets a row in
-  `README.md` and the router skill.
-- Windows: working-tree files are CRLF (Git stores LF); `rbforge` and `templates/kits/**` stay LF. Shell
-  heredocs mangle backslashes here: write patch scripts to a file.
+  One Studio instance: never start a second, never close one you did not start.
+- A new command emits JSON, raises `ForgeError` with a hint that shows the working call, and gets a
+  row in `README.md` and the router skill.
+- Windows: Git stores LF; `rbforge` and `templates/kits/**` stay LF. Write patch scripts to a file.
 
-## Release
+## Release (the one path)
 
-1. `__version__`, a `CHANGELOG.md` section and `STATE.md` agree (a test checks the first two and STATE).
-2. Full suite green locally, then push `main`; CI and CodeQL green on that exact commit; no open
-   Dependabot, code-scanning or secret-scanning alert.
+1. Bump `src/rbforge/__init__.py`; add `## X.Y.Z - YYYY-MM-DD` to `CHANGELOG.md`; set `STATE.md`
+   and `QUALITY.md` to it (a test checks they agree).
+2. `python tests/run_tests.py` green, push `main`, then CI and CodeQL green on that exact commit with
+   no open Dependabot, code-scanning or secret-scanning alert.
 3. `git tag vX.Y.Z` on that commit and push the tag. `release.yml` re-runs the suite, builds with
-   `scripts/build_release.py`, smoke-tests the unpacked zip, publishes zip + `.sha256` + `.receipt.json`,
-   then downloads the published asset and compares it.
-4. `.\Update.ps1 -SkipPull` (refreshes the skills in every agent), then `rbforge doctor`.
+   `scripts/build_release.py`, smoke-tests the unpacked zip, publishes zip + `.sha256` +
+   `.receipt.json`, then downloads the asset and compares it. Never move a published tag.
+4. On this PC: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Update.ps1 -SkipPull`
+   (refreshes the skills in every agent), then `rbforge doctor`: every agent's `skills` must read
+   `current`.
 5. Record the commit and the asset sha256 in `STATE.md`.
 
 ## Boundaries
 
-- The forge never launches Studio, publishes a place, uploads assets or spends Robux; it never edits an
-  agent's config except through `rbforge agent connect|disconnect` and `rbforge skills install|remove`.
+- The forge edits an agent's config only through `rbforge agent connect|disconnect` and
+  `rbforge skills install|remove`.
 - Installed products, game projects and `knowledge/vendor` sources are inputs. Third-party reference
   clones are never vendored (`docs/INTEGRATIONS.md`).
-- Public text (README, changelog, release notes) says what the product does: no personal names, machine
-  paths or session stories.
-
-## Agent contract (all forges)
-
-- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
-- ``rbforge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
-- MCP: native MCP server (`mcp_server/server.py`, included in the release zip): tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
-- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
+- Public text names only SenjuWoo: no personal names, machine paths or session stories (tested).

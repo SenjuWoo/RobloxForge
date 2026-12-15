@@ -28,7 +28,7 @@ built into Roblox Studio, owns the live engine, and RobloxForge never duplicates
 - **Live tests that prove something.** `rbforge servertest` runs a test as a temporary server Script in Play through the official MCP, with `--repeat N --restart` streaks, the failed run's console kept, and a per-project run ledger.
 - **Pushes that never eat someone's edit.** `rbforge push` checksums every write, refuses during Play, refuses to overwrite a script edited in Studio since the last push, and backs up whatever it replaces.
 - **Receipts with levels.** Only a scenario whose observations RobloxForge recorded reaches `verified_playtest`; a claim stays a claim.
-- **25 agent skills** for Hermes, Claude Code, Codex, Grok and Kimi, and a 19-tool MCP server that is wired in **disabled** so it costs no context outside Roblox work.
+- **25 agent skills, listed as one.** Hermes, Claude Code, Codex, Grok and Kimi each get the router skill, which carries the 24 specialists as files it loads on demand (about 400 bytes of skill listing per turn instead of 10 KB), and a 19-tool MCP server that is wired in **disabled** so it costs no context outside Roblox work.
 
 ![Terminal: rbforge doctor --no-probe reports RobloxForge v0.22.1, Roblox Studio installed and running with the MCP setting on, the official MCP launcher found, a fresh creator-docs cache of 2288 docs, and rojo, stylua, selene, luau-lsp, rokit and lune found](docs/presentation/screenshot-doctor.png)
 
@@ -48,7 +48,9 @@ The scriptable lifecycle does the same work with no prompts and real exit codes:
 .\Install.ps1 -ConnectMcp -Docs  # also wire the official Studio MCP and fetch docs
 .\Install.ps1 -Toolchain         # also install the pinned Luau toolchain (rokit, rojo, stylua, selene, ...)
 .\Install.ps1 -Agent claude      # one agent instead of all
-.\Update.ps1                     # git pull, then refresh the agent-side copies
+.\Install.ps1 -FullSkillSet      # also install the 24 specialists as separate skills
+.\Install.ps1 -DryRun            # show what would run, change nothing
+.\Update.ps1                     # git pull, then refresh the agent-side copies (-FullSkillSet too)
 .\Uninstall.ps1                  # remove the wiring RobloxForge put in your agents
 .\Uninstall.ps1 -WhatIfOnly      # show what would be removed, change nothing
 .\Uninstall.ps1 -RemoveState     # also delete the machine state listed below
@@ -159,12 +161,12 @@ it. Whenever push replaces a source it did not write itself, the Studio copy is 
 
 The 19 `rb_*` MCP tools are useful during Roblox work but waste context in every other
 session. `rbforge agent connect` therefore wires the forge's MCP server **disabled** into
-each agent, and `rbforge skills install` installs the skill catalog: 25 skills, always on
-but free until a Roblox prompt triggers them.
+each agent, and `rbforge skills install` installs one router skill per agent: its description
+is the only part an unrelated chat pays for, and it loads a specialist only when the task needs it.
 
 ```text
-rbforge agent connect all       # or: hermes | claude | codex | grok
-rbforge skills install all
+rbforge agent connect all       # or: hermes | claude | codex | grok | kimi
+rbforge skills install all      # --full-set also installs the 24 specialists as separate skills
 rbforge agent status
 ```
 
@@ -174,7 +176,7 @@ rbforge agent status
 | Claude Code | user-scope + per-project disable array | `/mcp` toggle in-session (no global off-switch exists; brand-new dirs start enabled) |
 | Codex | `[mcp_servers.robloxforge] enabled = false` | flip the flag in `~/.codex/config.toml` |
 | Grok | same TOML shape | `grok mcp enable robloxforge` |
-| Kimi | skills only | add the official Studio MCP yourself; `rbforge doctor` prints the command |
+| Kimi Code | `mcpServers.robloxforge` with `"enabled": false` in `~/.kimi-code/mcp.json` (`KIMI_CODE_HOME` honoured) | set `"enabled": true` in that entry, restart |
 
 Disable again when done to reclaim the tool schemas. The official Roblox Studio MCP
 (`roblox-studio` / `mcp.bat`) is separate and stays enabled; it is only useful when Studio
@@ -182,12 +184,16 @@ is open anyway.
 
 ## The skill catalog (the actual product)
 
-- **roblox-game-development**: router skill: vertical slices per genre, server/client ownership, security rules, playtest contract, sharp edges.
+- **roblox-game-development**: router skill: vertical slices per genre, server/client ownership, security rules, playtest contract, sharp edges. Installed, it carries every specialist below as `specialists/<name>/SPECIALIST.md`.
 - **roblox-docs**: current-knowledge system: search and read the official `Roblox/creator-docs` corpus locally, freshness reported honestly.
 - **23 topic skills** (`roblox-luau`, `roblox-networking`, `roblox-data-stores`, ...) adopt the MIT EL4CTEO pack verbatim; `references/assistant-skills.md` routes to them.
 
-`rbforge skills status` reports every skill per root (`current`, `partial`, `modified`, `stale`,
-`foreign`) and only calls an agent `current` when every one of its profiles agrees.
+Upgrading from an install of all 25: the separate copies RobloxForge's own manifest proves untouched
+are removed; an edited copy stays where it is and the install reports it. `rbforge skills status`
+compares every installed copy with this checkout by content hash (`current`, `stale`, `modified`,
+`partial`, `foreign`), only calls an agent `current` when every one of its profiles agrees, and prints
+a short summary by default (`--full` for every skill in every root). `rbforge doctor` shows the same
+per agent with the fix.
 Resolution priority baked into both first-party skills: observed runtime > current official
 docs > verified community practice > model memory.
 
@@ -207,7 +213,7 @@ docs > verified community practice > model memory.
 | `src/rbforge/mapkit.py` | optional adapter for an external map prover: discovers it, checks its deps, returns its own report (never touches Studio) |
 | `templates/starter/` | the working starter kit `rbforge new` writes: loader, remotes, rate limiter, safe load/save, HUD, specs |
 | `mcp_server/server.py` | 19-tool MCP server (doctor, capabilities, docs, check, audit, plugins, assets, planning, reviews, receipts, probes, traps, evidence) |
-| `skills/` | 25 agent skills (2 first-party + 23 adopted MIT topic skills), installed into Hermes/Claude/Codex/Grok/Kimi |
+| `skills/` | 25 agent skills (2 first-party + 23 adopted MIT topic skills); installed into Hermes/Claude/Codex/Grok/Kimi as one router skill that carries the rest |
 | `tests/run_tests.py`, `tests/checks_*.py` | the test suite, no Roblox required (in the repository, not in the release zip) |
 | `scripts/build_release.py` | the release zip, built twice from Git and compared, with a `.sha256` and a receipt |
 
@@ -224,7 +230,7 @@ python src\rbforge_cli.py agent connect all
 
 ## Status
 
-0.25.2. Only what was observed is listed as verified.
+Only what was observed is listed as verified; the version is in the [changelog](CHANGELOG.md).
 
 | Area | Status |
 |---|---|
@@ -245,7 +251,8 @@ python src\rbforge_cli.py agent connect all
 | `rbforge push` conflict guard and backup-before-overwrite | verified against a live Studio place (0.17.2): conflict, `--force` backup, ledger re-push |
 | Plugin detection with a free alternative for every entry | verified (filename-based) |
 | Doctor, capabilities matrix | verified |
-| Skill install into every Hermes profile, Claude/Codex/Grok/Kimi | verified; manifest-backed, per-profile status, non-destructive reinstall |
+| Skill install into every Hermes profile, Claude/Codex/Grok/Kimi | verified; manifest-backed, per-profile status by content hash, non-destructive reinstall; router install and the move from 25 separate skills run on this machine's agent homes (0.26.0) |
+| Kimi Code MCP wiring | verified on fixtures and on a copy of a real `mcp.json` (connect, status, disconnect restores the bytes); not yet used in a live Kimi session |
 | Verification receipts: observed console, inspected screenshot, server test | verified live (`verified_playtest` reached and refused correctly) |
 | Real E2E weak-model benchmark (baseline vs RobloxForge obby) | **not yet run** |
 

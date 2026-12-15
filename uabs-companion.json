@@ -20,7 +20,7 @@
   "capabilities": {
    "cli": "rbforge",
    "mcp": "robloxforge",
-   "skills": "owned by RobloxForge; query `rbforge skills status`",
+   "skills": "owned by RobloxForge: one router skill per agent carrying 24 specialists on demand (`--full-set` lists all 25); query `rbforge skills status`",
    "gui": false
   },
   "requires": [],
