@@ -44,6 +44,25 @@ def _():
     assert code == 0 and json.loads(out), out
 
 
+@check("installer: Install.ps1 -DryRun runs under Windows PowerShell 5.1 as documented and changes nothing")
+def _():
+    import shutil as _shutil
+    import subprocess
+    shell = _shutil.which("powershell.exe") if os.name == "nt" else None
+    if not shell:
+        return "skip: Windows PowerShell 5.1 is not on this machine"
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # A child powershell.exe started from pwsh 7 inherits PSModulePath and loses core cmdlets.
+    env = dict(os.environ, PSModulePath="")
+    for extra, want in (([], "skills install all"), (["-FullSkillSet", "-Agent", "claude"], "--full-set")):
+        done = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                               os.path.join(root, "Install.ps1"), "-DryRun"] + extra,
+                              capture_output=True, text=True, env=env, timeout=120, cwd=root)
+        assert done.returncode == 0, (extra, done.returncode, done.stdout[-600:], done.stderr[-600:])
+        assert "Dry run: nothing was changed." in done.stdout and want in done.stdout, done.stdout[-600:]
+        assert "would run: python src\\rbforge_cli.py doctor --no-probe" in done.stdout, done.stdout[-600:]
+
+
 @check("cli: a bug inside a command is reported as RBF-INTERNAL-001 JSON, not a traceback")
 def _():
     from rbforge import planning

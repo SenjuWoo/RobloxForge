@@ -21,11 +21,27 @@ SHELL_LIMIT_SECONDS = 540
 
 
 def _emit(obj):
-    print(json.dumps(obj, indent=2, default=str))
+    """JSON on stdout: indented for a person at a terminal, compact when a program reads it."""
+    try:
+        tty = sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        tty = False
+    if tty:
+        print(json.dumps(obj, indent=2, default=str))
+    else:
+        print(json.dumps(obj, separators=(",", ":"), default=str))
 
 
-def _fail(exc):
-    _emit(exc.to_dict())
+def _fail(exc, cmd=None):
+    payload = exc.to_dict()
+    if exc.code.startswith("RBF-ARG"):
+        # A usage error carries what to change (`fix`) and the one command to run next (`next`):
+        # the working call when the hint is one, else the help of the command that was used.
+        hint = exc.hint or ""
+        payload["fix"] = hint or "see the command's help"
+        payload["next"] = hint if hint.startswith("rbforge ") else (
+            "rbforge %s --help" % cmd if cmd else "rbforge --help")
+    _emit(payload)
     return exc.exit_code
 
 
@@ -60,10 +76,32 @@ class _Parser(argparse.ArgumentParser):
     """
 
     def error(self, message):
-        usage = " ".join(self.format_usage().split()[1:])
-        _emit(ForgeError("RBF-ARG-001", message,
-                         hint="usage: %s  (all options: %s --help)" % (usage, self.prog)).to_dict())
+        owner = self
+        if self.prog == "rbforge" and _NAMED.get("cmd") in _COMMANDS:
+            # argparse reports a subcommand's unknown option from the top-level parser; the usage and
+            # the next step still belong to the subcommand that was named.
+            owner = _COMMANDS[_NAMED["cmd"]]
+        usage = " ".join(owner.format_usage().split()[1:])
+        hint = "usage: %s  (all options: %s --help)" % (usage, owner.prog)
+        payload = ForgeError("RBF-ARG-001", message, hint=hint).to_dict()
+        # `fix` says what to change, `next` is the one command to run now: the help of the command
+        # that was being parsed, or of the closest real command when the command itself was wrong.
+        payload["fix"] = hint
+        payload["next"] = "%s --help" % owner._next_target(message)
+        _emit(payload)
         raise SystemExit(ExitCode.VALIDATION)
+
+    def _next_target(self, message):
+        if self.prog != "rbforge":
+            return self.prog  # a subcommand's own parser: `rbforge doctor`
+        import difflib
+        m = re.search(r"invalid choice: '([^']*)'", message)
+        guess = difflib.get_close_matches(m.group(1), sorted(_COMMANDS), n=1, cutoff=0.6) if m else []
+        return "rbforge %s" % guess[0] if guess else "rbforge"  # nothing close: the command list
+
+
+_COMMANDS = {}  # filled by build_parser: subcommand name -> its parser
+_NAMED = {}     # set by main: the subcommand the command line names, for a usage error's next step
 
 
 def build_parser():
@@ -159,6 +197,8 @@ def build_parser():
     p_probe.add_argument("--set", action="append", default=[], metavar="KEY=LUAU",
                          help='override a parameter with a Luau expression, e.g. --set pattern=\"Door\"')
     p_probe.add_argument("--json", action="store_true", help="emit JSON instead of raw code")
+    p_probe.add_argument("--full", action="store_true",
+                         help="list: every probe with its parameters and full purpose (default: brief)")
     p_probe.add_argument("--run", action="store_true", help="run it in Studio now (official MCP) and print the result")
     p_probe.add_argument("--dm", choices=["Edit", "Client", "Server"], help="datamodel for --run (default: the probe's)")
     p_probe.add_argument("--studio", help="Studio id for --run (auto when one Studio is open)")
@@ -269,7 +309,13 @@ def build_parser():
     p_skills = sub.add_parser("skills", help="install/update RobloxForge skills into agents")
     p_skills.add_argument("action", choices=["status", "install", "update", "remove"])
     p_skills.add_argument("name", nargs="?", help="hermes|claude|codex|grok|kimi or all")
+    p_skills.add_argument("--full-set", action="store_true",
+                          help="install/update: also install the 24 specialists as separate skills "
+                               "(default: one router skill that carries them as on-demand files)")
+    p_skills.add_argument("--full", action="store_true",
+                          help="status: every skill in every root (default: a bounded summary)")
 
+    _COMMANDS.update(sub.choices)
     return parser
 
 
@@ -277,6 +323,7 @@ def main(argv=None):
     _utf8_output()
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    _NAMED["cmd"] = next((a for a in raw if not a.startswith("-")), None)
     if "--json" in raw:  # agents pass --json to every forge; drop it where the command's output is JSON already
         name = next((a for a in raw if not a.startswith("-")), None)
         sub = next((a.choices.get(name) for a in parser._actions if isinstance(a, argparse._SubParsersAction)), None)
@@ -291,11 +338,11 @@ def main(argv=None):
     try:
         return _dispatch(args)
     except ForgeError as exc:
-        return _fail(exc)
+        return _fail(exc, args.cmd)
     except OSError as exc:
         # Backstop for a file the caller named: every failure is JSON with a code, never a traceback.
         return _fail(ForgeError("RBF-ARG-001", "%s: %s" % (type(exc).__name__, exc),
-                                hint="check the path you passed"))
+                                hint="check the path you passed"), args.cmd)
     except KeyboardInterrupt:
         return 130
     except Exception as exc:  # noqa: BLE001 - a bug in the forge, reported in the same shape
@@ -437,13 +484,13 @@ def _dispatch(args):
             if names and names[0] not in skills._ROOTS:
                 raise ForgeError("RBF-ARG-001", "unknown agent %r" % names[0],
                                  hint="one of: %s, or all" % ", ".join(sorted(skills._ROOTS)))
-            st = skills.status()
+            st = skills.status(full=args.full)
             _emit(st if names is None else {k: v for k, v in st.items()
                                             if k in names})
-        else:
-            fn = {"install": skills.install, "update": skills.install,
-                  "remove": skills.remove}[args.action]
-            _emit(fn(names))
+        elif args.action == "remove":
+            _emit(skills.remove(names))
+        else:  # `update` is the same code path as install
+            _emit(skills.install(names, full=args.full_set))
         return ExitCode.OK
 
     if args.cmd == "scaffold":
@@ -495,8 +542,9 @@ def _dispatch(args):
     if args.cmd == "probe":
         from rbforge import probes
         if not args.name:
-            _emit({"probes": probes.catalog(),
-                   "usage": "rbforge probe <name> [--set key=luau]  ->  paste into execute_luau"})
+            _emit({"probes": probes.catalog() if args.full else probes.brief(),
+                   "usage": "rbforge probe <name> [--set key=luau]  ->  paste into execute_luau",
+                   "more": "rbforge probe <name> --json shows its parameters; --full lists them all"})
             return ExitCode.OK
         if args.run:
             from rbforge import live

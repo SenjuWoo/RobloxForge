@@ -16,6 +16,13 @@ Design rules, each one earned by a defect this file used to have:
   and a failure anywhere restores what was already activated.
 * Uninstall removes only files whose bytes still match the manifest. A modified file, an extra file,
   or a directory without a valid manifest is preserved and reported.
+* `current` is decided by content, never by the version stamp: an install whose recorded hashes equal
+  what this checkout would write is current, whatever release stamped it (DECISIONS #16).
+* By default an agent gets ONE skill, the router. The 24 specialists travel inside it as
+  `specialists/<name>/SPECIALIST.md` files it loads on demand; they are not named SKILL.md, because
+  Hermes and Codex scan skill roots recursively and would list them again. `--full-set` also installs
+  them as separate skills. Every listed skill costs its description in every turn of every chat
+  (DECISIONS #15).
 """
 import hashlib
 import json
@@ -54,9 +61,15 @@ OUR_SKILLS = (
     "roblox-ui",
     "roblox-world-building",
 )
+ROUTER = "roblox-game-development"
+SPECIALISTS = tuple(name for name in OUR_SKILLS if name != ROUTER)
+SPECIALIST_DIR = "specialists"
+SPECIALIST_FILE = "SPECIALIST.md"
 STAMP = ".rbforge-version"
 MANIFEST = ".rbforge-manifest.json"
 ESSENTIAL = "SKILL.md"
+POINTER = "KNOWLEDGE-PATH.txt"  # generated per checkout, so never part of the content comparison
+LICENCE = "ROBLOX-SKILLS-LICENSE.txt"  # MIT text of the adopted specialists, beside them in skills/
 
 # Discovered skill roots on this machine class. Env override wins.
 _ROOTS = {
@@ -270,28 +283,99 @@ def _extra_files(skill_dir, manifest):
     return sorted(extras)
 
 
-def _matches_source(skill_dir, src_dir):
-    """True when every file and directory matches the shipped copy: provably ours, safe to replace."""
-    ours = [rel for rel in _manifest_files(skill_dir) if rel != "KNOWLEDGE-PATH.txt"]
-    theirs = [rel for rel in _manifest_files(src_dir) if rel != "KNOWLEDGE-PATH.txt"]
-    if sorted(ours) != sorted(theirs):
+def _expected_tree(name, src_root=None):
+    """What an install of `name` from this checkout holds: ({rel: source file}, [rel dirs]), or None.
+
+    For every skill but the router that is its source folder. The router also carries each specialist
+    as `specialists/<name>/`, with the specialist's SKILL.md renamed SPECIALIST.md and every other byte
+    identical. The generated knowledge pointer, stamp and manifest are not part of it.
+    """
+    src_root = src_root or paths.skills_source_dir()
+    base = os.path.join(src_root, name)
+    if not os.path.isdir(base):
+        return None
+    files = {rel: os.path.join(base, rel.replace("/", os.sep)) for rel in _manifest_files(base)
+             if rel != POINTER}
+    dirs = list(_manifest_dirs(base))
+    if name == ROUTER:
+        bundled = [spec for spec in SPECIALISTS if os.path.isdir(os.path.join(src_root, spec))]
+        if bundled:
+            dirs.append(SPECIALIST_DIR)
+        for spec in bundled:
+            sdir = os.path.join(src_root, spec)
+            prefix = "%s/%s/" % (SPECIALIST_DIR, spec)
+            dirs.append(prefix[:-1])
+            dirs.extend(prefix + d for d in _manifest_dirs(sdir))
+            for rel in _manifest_files(sdir):
+                target = SPECIALIST_FILE if rel == ESSENTIAL else rel
+                files[prefix + target] = os.path.join(sdir, rel.replace("/", os.sep))
+        licence = os.path.join(src_root, LICENCE)
+        if bundled and os.path.isfile(licence):
+            # The adopted specialists are MIT: their licence travels with every installed copy.
+            files["%s/%s" % (SPECIALIST_DIR, LICENCE)] = licence
+    return files, sorted(dirs)
+
+
+def expected_hashes(name, src_root=None):
+    """{rel: sha256} of what this checkout installs for `name` (pointer excluded), or None."""
+    tree = _expected_tree(name, src_root)
+    if tree is None:
+        return None
+    return {rel: _sha(path) for rel, path in tree[0].items()}
+
+
+def _stage_copy(name, stage, src_root):
+    """Write what `_expected_tree` describes into `stage` (which must not exist yet)."""
+    shutil.copytree(os.path.join(src_root, name), stage)
+    if name != ROUTER:
+        return
+    for spec in SPECIALISTS:
+        sdir = os.path.join(src_root, spec)
+        if not os.path.isdir(sdir):
+            continue
+        dst = os.path.join(stage, SPECIALIST_DIR, spec)
+        shutil.copytree(sdir, dst)
+        if os.path.isfile(os.path.join(dst, ESSENTIAL)):
+            os.replace(os.path.join(dst, ESSENTIAL), os.path.join(dst, SPECIALIST_FILE))
+    licence = os.path.join(src_root, LICENCE)
+    if os.path.isdir(os.path.join(stage, SPECIALIST_DIR)) and os.path.isfile(licence):
+        shutil.copyfile(licence, os.path.join(stage, SPECIALIST_DIR, LICENCE))
+
+
+def _matches_source(skill_dir, name, src_root=None):
+    """True when every file and directory matches what this checkout installs: provably ours."""
+    tree = _expected_tree(name, src_root)
+    if tree is None:
+        return False
+    files, dirs = tree
+    ours = [rel for rel in _manifest_files(skill_dir) if rel != POINTER]
+    if sorted(ours) != sorted(files):
         return False
     # An empty folder or a junction the user added is not in the source tree, so the copy is not
     # provably ours and must be backed up rather than replaced in place.
-    if _manifest_dirs(skill_dir) != _manifest_dirs(src_dir):
+    if _manifest_dirs(skill_dir) != dirs:
         return False
     for rel in ours:
         try:
-            if _sha(os.path.join(skill_dir, rel.replace("/", os.sep))) != \
-                    _sha(os.path.join(src_dir, rel.replace("/", os.sep))):
+            if _sha(os.path.join(skill_dir, rel.replace("/", os.sep))) != _sha(files[rel]):
                 return False
         except OSError:
             return False
     return True
 
 
-def state_of(skill_dir):
-    """One directory's state: absent | foreign | partial | stale | modified | current."""
+_NO_EXPECTATION = object()
+
+
+def state_of(skill_dir, expected=_NO_EXPECTATION):
+    """One directory's state: absent | foreign | partial | legacy | modified | stale | current.
+
+    `expected` is `expected_hashes(<name>)`; it is computed here when the caller did not pass it.
+    `current` means the recorded hashes equal what this checkout installs, whatever release wrote the
+    stamp: a patch release that changed no skill no longer calls every install stale. `stale` means the
+    content really differs. Without a source to compare (a name this checkout does not ship) the stamp
+    is the only evidence left and decides.
+    """
     from . import __version__
 
     if not os.path.isdir(skill_dir):
@@ -319,6 +403,15 @@ def state_of(skill_dir):
                 return "modified (%s)" % rel
     if _extra_files(skill_dir, manifest):
         return "modified (extra files kept)"
+    if expected is _NO_EXPECTATION:
+        expected = expected_hashes(os.path.basename(os.path.normpath(skill_dir)))
+    if expected is not None:
+        installed = {rel: want for rel, want in manifest["files"].items() if rel != POINTER}
+        if installed == expected:
+            return "current"
+        if version != __version__:
+            return "stale (%s -> %s)" % (version, __version__)
+        return "stale (content differs from this checkout)"
     if version != __version__:
         return "stale (%s -> %s)" % (version, __version__)
     return "current"
@@ -336,34 +429,99 @@ def _combine(values):
     return "current"
 
 
-def status():
+PROBLEMS_SHOWN = 6  # the default status lists at most this many root/skill pairs per agent
+
+
+def _states():
+    """{agent: roots}, {dir: state} for every skill name in every root, read side by side."""
     from concurrent.futures import ThreadPoolExecutor
 
-    # Hundreds of small reads (25 skills in every root of every agent): disk-bound, so the roots
-    # are read side by side. One worker per directory keeps each result independent.
     all_roots = {agent: roots_for(agent) for agent in _ROOTS}
-    dirs = sorted({os.path.join(r, name) for roots in all_roots.values() for r in roots for name in OUR_SKILLS})
+    expected = {name: expected_hashes(name) for name in OUR_SKILLS}  # hashed once, not per root
+    jobs = sorted({(os.path.join(r, name), name) for roots in all_roots.values() for r in roots
+                   for name in OUR_SKILLS})
+    # Hundreds of small reads: disk-bound, so the directories are read side by side.
     with ThreadPoolExecutor(max_workers=8) as pool:
-        states_by_dir = dict(zip(dirs, pool.map(state_of, dirs)))
+        states = list(pool.map(lambda job: state_of(job[0], expected[job[1]]), jobs))
+    return all_roots, {job[0]: state for job, state in zip(jobs, states)}
 
+
+def _is_problem(name, state):
+    """Whether a root/skill pair needs attention. The router must be current in every root. A
+    specialist is optional at the top level (the router carries it), so its absence is normal and a
+    foreign folder with its name is somebody else's; any copy of ours that is not current is reported."""
+    if name == ROUTER:
+        return state != "current"
+    return not (state == "current" or state == "absent" or state.startswith("foreign"))
+
+
+def status(full=False):
+    """Skill health per agent.
+
+    Default (bounded, a few KB): per agent the roots, the install mode, the worst state, counts per
+    state, and only the root/skill pairs that need attention (at most PROBLEMS_SHOWN). `full=True`
+    adds the per-skill map and, for agents with more than one root, every root's state per skill.
+    """
+    all_roots, states_by_dir = _states()
     out = {}
     for agent in _ROOTS:
         roots = all_roots[agent]
-        entry = {"root": roots[0] if roots else None, "roots": roots}
+        entry = {"root": roots[0] if roots else None, "roots": len(roots)}
         if not roots:
-            entry["note"] = "skill directory not found"
-            entry["skills"] = {name: "absent" for name in OUR_SKILLS}
+            entry.update(state="absent", current=False, note="skill directory not found",
+                         fix="install the agent, or set %s to its skill folder" % _ROOTS[agent][0])
+            if full:
+                entry["skills"] = {name: "absent" for name in OUR_SKILLS}
             out[agent] = entry
             continue
-        states = {}
-        for name in OUR_SKILLS:
-            per_root = {r: states_by_dir[os.path.join(r, name)] for r in roots}
-            states[name] = _combine(list(per_root.values()))
-            if len(roots) > 1:
-                entry.setdefault("by_root", {})[name] = per_root
-        entry["skills"] = states
-        entry["current"] = all(v == "current" for v in states.values())
+        counts, problems, separate = {}, [], 0
+        for root in roots:
+            for name in OUR_SKILLS:
+                state = states_by_dir[os.path.join(root, name)]
+                if name != ROUTER and state == "absent":
+                    continue  # the normal router install: nothing to count
+                key = state.split(" ")[0]
+                counts[key] = counts.get(key, 0) + 1
+                if name != ROUTER and not state.startswith("foreign"):
+                    separate += 1
+                if _is_problem(name, state):
+                    problems.append({"root": root, "skill": name, "state": state})
+        router_states = [states_by_dir[os.path.join(r, ROUTER)] for r in roots]
+        worst = _combine([p["state"] for p in problems] + router_states)
+        entry["mode"] = ("full-set" if separate >= len(SPECIALISTS) * len(roots)
+                         else "router" if separate == 0 else "router + %d separate copies" % separate)
+        entry["state"] = worst
+        entry["current"] = not problems
+        entry["counts"] = counts
+        if problems:
+            entry["problems_total"] = len(problems)
+            entry["problems"] = problems[:PROBLEMS_SHOWN]
+            entry["fix"] = "rbforge skills update %s" % agent
+        if full:
+            entry["roots"] = roots
+            per_skill = {}
+            for name in OUR_SKILLS:
+                per_root = {r: states_by_dir[os.path.join(r, name)] for r in roots}
+                per_skill[name] = _combine(list(per_root.values()))
+                if len(roots) > 1:
+                    entry.setdefault("by_root", {})[name] = per_root
+            entry["skills"] = per_skill
         out[agent] = entry
+    return out
+
+
+def drift():
+    """For doctor: per agent, the worst state and how many root/skill pairs need attention (by
+    content hash). Small on purpose; `rbforge skills status` has the detail."""
+    out = {}
+    for agent, entry in status().items():
+        brief = {"state": entry["state"], "current": entry["current"]}
+        if entry.get("problems_total"):
+            brief["problems"] = entry["problems_total"]
+            brief["fix"] = entry["fix"]
+        elif entry.get("note"):
+            brief["note"] = entry["note"]
+        out[agent] = brief
     return out
 
 
@@ -445,30 +603,30 @@ def _unique(path):
     return candidate
 
 
-def _plan(agent):
+def _plan(agent, names=OUR_SKILLS):
     """Preflight every root before touching anything.
 
     Returns (roots, plan) where plan maps root -> {skill: decision}. Decision is one of
     `current` (skip), `install`, `replace`, `backup-and-replace` or `blocked:<reason>`.
     """
-    from . import __version__
-
     src_root = paths.skills_source_dir()
     roots = roots_for(agent)
+    expected = {name: expected_hashes(name, src_root) for name in names}
     plan = {}
     for root in roots:
         per_skill = {}
-        for name in OUR_SKILLS:
-            if not os.path.isdir(os.path.join(src_root, name)):
+        for name in names:
+            if expected[name] is None:
                 per_skill[name] = "blocked: source skill %s is missing from this install" % name
                 continue
             dst = os.path.join(root, name)
-            state = state_of(dst)
+            state = state_of(dst, expected[name])
             if state == "absent":
                 per_skill[name] = "install"
             elif state.startswith("foreign"):
                 per_skill[name] = "blocked: %s exists and is not RobloxForge's (%s)" % (name, root)
-            elif state == "current" and _installed_version(dst) == __version__:
+            elif state == "current" and _records_dirs(dst):
+                # Same content as this checkout, whatever release stamped it: nothing to copy.
                 per_skill[name] = "current"
             elif state.startswith(("modified", "partial")):
                 # Something on disk differs from what we recorded - an edited file, an added folder,
@@ -484,8 +642,7 @@ def _plan(agent):
                 # No usable record of the tree (unstamped, legacy, or a manifest from before 0.13.11,
                 # which has no `dirs` and so cannot prove a folder or a link the user added is ours):
                 # replace in place only when files AND directories equal the shipped copy.
-                src_dir = os.path.join(src_root, name)
-                per_skill[name] = ("replace" if _matches_source(dst, src_dir)
+                per_skill[name] = ("replace" if _matches_source(dst, name, src_root)
                                    else "backup-and-replace")
         plan[root] = per_skill
     return roots, plan
@@ -508,8 +665,60 @@ def _migration_note(migration, agent):
     return ("; " + "; ".join(parts)) if parts else ""
 
 
-def install(agents=None):
-    """Copy our skills into every skill root each agent has, as one transaction per root."""
+def _no_unrecorded_dirs(skill_dir):
+    """True when no folder or link on disk is unaccounted for by the manifest.
+
+    A current manifest lists its directories, and `state_of` already compared them. A manifest from
+    before 0.13.11 lists only files, so every folder on disk must be the parent of a recorded file
+    and none may be a link; otherwise the copy is not provably untouched.
+    """
+    manifest = _read_manifest(skill_dir, _installed_version(skill_dir))
+    if manifest is None:
+        return False
+    if manifest.get("dirs") is not None:
+        return True
+    parents = set()
+    for rel in manifest["files"]:
+        parts = rel.split("/")[:-1]
+        parents.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    for rel in _manifest_dirs(skill_dir):
+        if rel not in parents or _is_link(os.path.join(skill_dir, *rel.split("/"))):
+            return False
+    return True
+
+
+def _retire_specialists(root):
+    """Router install: take back the separate specialist copies this forge's own ledger proves it
+    wrote and nobody edited. Anything else stays where it is and is reported.
+
+    Proof is the stamp plus a valid manifest whose every file still matches and no extra entry
+    (`current` or `stale`). An edited, partial or manifest-less copy is the user's to keep; a folder
+    without our stamp is not ours at all and is not even mentioned.
+    """
+    removed, kept = [], []
+    for name in SPECIALISTS:
+        d = os.path.join(root, name)
+        if not os.path.isdir(d):
+            continue
+        state = state_of(d, None)  # only the ledger matters here, not the source
+        if state.startswith("foreign"):
+            continue
+        ledger_clean = state == "current" or (state.startswith("stale (") and state != "stale (unstamped)")
+        if ledger_clean and _no_unrecorded_dirs(d):
+            outcome, detail = _remove_one(d, name)
+            (removed if outcome == "removed" else kept).append(detail if outcome != "removed" else name)
+        else:
+            kept.append("%s (%s)" % (name, state))
+    return removed, kept
+
+
+def install(agents=None, full=False):
+    """Copy our skills into every skill root each agent has, as one transaction per root.
+
+    Default: the router alone, carrying the specialists as on-demand files, and the separate
+    specialist copies an earlier install left are taken back when they are provably untouched.
+    `full=True`: the router plus all 24 specialists as separate skills.
+    """
     from . import __version__
 
     targets = agents or list(_ROOTS)
@@ -517,10 +726,11 @@ def install(agents=None):
         if agent not in _ROOTS:
             raise ForgeError("RBF-ARG-001", "unknown agent %r" % agent,
                              hint="one of: %s" % ", ".join(_ROOTS))
+    names = OUR_SKILLS if full else (ROUTER,)
     results = {}
     migration = migrate_backups(targets)
     for agent in targets:
-        roots, plan = _plan(agent)
+        roots, plan = _plan(agent, names)
         if not roots:
             results[agent] = "skipped: no skill directory found" + _migration_note(migration, agent)
             continue
@@ -535,8 +745,8 @@ def install(agents=None):
         src_root = paths.skills_source_dir()
         notes = []
         for root in roots:
-            pending = [name for name in OUR_SKILLS if plan[root][name] != "current"]
-            skipped = [name for name in OUR_SKILLS if plan[root][name] == "current"]
+            pending = [name for name in names if plan[root][name] != "current"]
+            skipped = [name for name in names if plan[root][name] == "current"]
 
             # Phase 1: stage and validate every replacement before activating any of them.
             staged = {}
@@ -548,7 +758,7 @@ def install(agents=None):
                     # Recorded before the copy: copytree can create the directory and then fail,
                     # which would leave debris that no cleanup list knows about.
                     attempted.append(stage)
-                    shutil.copytree(os.path.join(src_root, name), stage)
+                    _stage_copy(name, stage, src_root)
                     _write_knowledge_pointer(stage, src_root)
                     _write_manifest(stage, __version__)
                     manifest = _read_manifest(stage, __version__)
@@ -575,11 +785,11 @@ def install(agents=None):
                         base = os.path.join(backup_root(), "%s.%s-%s" % (
                             name, time.strftime("%Y%m%d-%H%M%S"), os.urandom(2).hex()))
                         backup = _unique(base)
-                        os.replace(dst, backup)
+                        paths.replace(dst, backup)  # brief retry on a passing Windows lock
                     # The operation is in flight from this point: the original is already in the
                     # backup, so a failure below must put it back, not just report.
                     done.append((dst, backup, plan[root][name]))
-                    os.replace(stage, dst)
+                    paths.replace(stage, dst)
             except OSError as exc:
                 restored, failed = [], []
                 for dst, backup, decision in reversed(done):
@@ -587,7 +797,7 @@ def install(agents=None):
                         if os.path.isdir(dst):
                             shutil.rmtree(dst, ignore_errors=True)
                         if backup and os.path.isdir(backup):
-                            os.replace(backup, dst)
+                            paths.replace(backup, dst)
                         elif not backup:
                             pass  # nothing owned before: the empty destination is the restoration
                         restored.append(os.path.basename(dst))
@@ -608,6 +818,7 @@ def install(agents=None):
                     shutil.rmtree(backup, ignore_errors=True)
                 elif backup:
                     kept.append(os.path.basename(backup))
+            retired, edited = ([], []) if full else _retire_specialists(root)
             parts = []
             if done:
                 parts.append("installed %d" % len(done))
@@ -615,9 +826,73 @@ def install(agents=None):
                 parts.append("kept user copies: %s" % ", ".join(kept))
             if skipped:
                 parts.append("already current %d" % len(skipped))
+            if retired:
+                parts.append("removed %d separate specialist copies (the router carries them)"
+                             % len(retired))
+            if edited:
+                parts.append("kept edited specialist copies: %s" % ", ".join(edited))
             notes.append("%s: %s" % (root, "; ".join(parts) or "nothing to do"))
         results[agent] = " | ".join(notes) + _migration_note(migration, agent)
     return results
+
+
+def _remove_one(d, name):
+    """Uninstall one skill directory: ("removed" | "kept" | "refused", detail)."""
+    stamp = _installed_version(d)
+    if stamp is None:
+        return "refused", "%s (no RobloxForge stamp)" % name
+    manifest = _read_manifest(d, stamp)
+    if manifest is None:
+        return "refused", "%s (legacy or invalid manifest - reinstall first)" % name
+
+    # Preflight the whole skill before deleting one byte of it.
+    targets_ok, modified = [], []
+    for rel, want in manifest["files"].items():
+        path = safe_rel(rel, d)
+        if path is None:
+            return "refused", "%s (manifest names a path outside the skill)" % name
+        if os.path.isfile(path):
+            targets_ok.append(path) if _sha(path) == want else modified.append(rel)
+    for path in targets_ok:
+        try:
+            os.remove(path)
+        except OSError:
+            modified.append(os.path.basename(path))
+    for rel in (STAMP, MANIFEST):
+        try:
+            os.remove(os.path.join(d, rel))
+        except OSError:
+            pass
+    # The knowledge pointer is generated, but the user may have edited it: it goes through the same
+    # manifest-hash rule as every other managed file.
+    pointer = os.path.join(d, POINTER)
+    if os.path.isfile(pointer):
+        want = (manifest.get("files") or {}).get(POINTER)
+        if want is None or _sha(pointer) == want:
+            try:
+                os.remove(pointer)
+            except OSError:
+                pass
+        else:
+            modified.append(POINTER)
+    # Remove only directories the manifest recorded, deepest first, and only when empty.
+    owned_dirs = manifest.get("dirs") or []
+    for rel in sorted(owned_dirs, key=len, reverse=True):
+        path = safe_rel(rel, d)
+        if path:
+            try:
+                os.rmdir(path)
+            except OSError:
+                pass
+    leftovers = _extra_files(d, manifest) if os.path.isdir(d) else []
+    stray = _manifest_files(d) if os.path.isdir(d) else []
+    if leftovers or stray:
+        return "kept", "%s (kept %s)" % (name, ", ".join((leftovers + stray)[:3]))
+    try:
+        os.rmdir(d)  # never rmtree: an unknown entry must stop the delete
+    except OSError:
+        return "kept", "%s (directory not empty)" % name
+    return "removed", name
 
 
 def remove(agents=None):
@@ -640,69 +915,8 @@ def remove(agents=None):
                 d = os.path.join(root, name)
                 if not os.path.isdir(d):
                     continue
-                stamp = _installed_version(d)
-                if stamp is None:
-                    refused.append("%s (no RobloxForge stamp)" % name)
-                    continue
-                manifest = _read_manifest(d, stamp)
-                if manifest is None:
-                    refused.append("%s (legacy or invalid manifest - reinstall first)" % name)
-                    continue
-
-                # Preflight the whole skill before deleting one byte of it.
-                targets_ok, modified = [], []
-                for rel, want in manifest["files"].items():
-                    path = safe_rel(rel, d)
-                    if path is None:
-                        refused.append("%s (manifest names a path outside the skill)" % name)
-                        targets_ok = None
-                        break
-                    if os.path.isfile(path):
-                        targets_ok.append(path) if _sha(path) == want else modified.append(rel)
-                if targets_ok is None:
-                    continue
-                for path in targets_ok:
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        modified.append(os.path.basename(path))
-                for rel in (STAMP, MANIFEST):
-                    try:
-                        os.remove(os.path.join(d, rel))
-                    except OSError:
-                        pass
-                # The knowledge pointer is generated, but the user may have edited it: it goes through
-                # the same manifest-hash rule as every other managed file.
-                pointer = os.path.join(d, "KNOWLEDGE-PATH.txt")
-                if os.path.isfile(pointer):
-                    want = (manifest.get("files") or {}).get("KNOWLEDGE-PATH.txt")
-                    if want is None or _sha(pointer) == want:
-                        try:
-                            os.remove(pointer)
-                        except OSError:
-                            pass
-                    else:
-                        modified.append("KNOWLEDGE-PATH.txt")
-                # Remove only directories the manifest recorded, deepest first, and only when empty.
-                owned_dirs = manifest.get("dirs") or []
-                for rel in sorted(owned_dirs, key=len, reverse=True):
-                    path = safe_rel(rel, d)
-                    if path:
-                        try:
-                            os.rmdir(path)
-                        except OSError:
-                            pass
-                leftovers = _extra_files(d, manifest) if os.path.isdir(d) else []
-                stray = _manifest_files(d) if os.path.isdir(d) else []
-                if leftovers or stray:
-                    kept.append("%s (kept %s)" % (name, ", ".join((leftovers + stray)[:3])))
-                else:
-                    try:
-                        os.rmdir(d)  # never rmtree: an unknown entry must stop the delete
-                    except OSError:
-                        kept.append("%s (directory not empty)" % name)
-                    else:
-                        removed.append(name)
+                outcome, detail = _remove_one(d, name)
+                {"removed": removed, "kept": kept, "refused": refused}[outcome].append(detail)
         parts = []
         if removed:
             parts.append("removed %d" % len(removed))

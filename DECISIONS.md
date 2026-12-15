@@ -19,3 +19,15 @@ update the entry.
 | 12 | No multi-client tests, one Studio window, the owner plays at gates; automation never closes a gate (0.24.0) | Multi-client automation cost more than it proved on the project that prompted the rule |
 | 13 | Agent status is read from the agents' config files; their CLIs are asked only when no config can be read | `claude mcp list` health-checks every server (5-32 s measured), `hermes mcp list` took 8 s; the file is what `connect` wrote |
 | 14 | 1.0.0 waits for the weak-model end-to-end benchmark (`tests/agent-benchmarks`) | The claim "a weak model ships a slice with the forge" is unproven until that run exists |
+| 15 | By default each agent gets ONE skill, the router `roblox-game-development`, which carries the 24 specialists as `specialists/<name>/SPECIALIST.md` files it loads on demand (not `SKILL.md`: Hermes and Codex scan skill roots recursively). `--full-set` also installs them as separate skills. A router install takes back separate specialist copies only when the forge's own manifest proves them untouched; edited copies stay where they are and are reported. Specialist bytes stay identical to the source | Every listed skill costs its name and description in every turn of every chat of every agent, Roblox or not: 25 skills were 9,964 bytes per agent root (15 roots on the owner's PC), the router alone about 400. Source layout is unchanged, so the release and the tests that read `skills/<name>/` stay as they were |
+| 16 | An installed skill is `current` when its recorded file hashes equal what this checkout would install, whatever release stamped it; `stale` means the content really differs. `doctor` reports this per agent with its fix, never as a forge failure | A patch release that changed no skill called 290 byte-identical copies stale and asked to rewrite them all |
+
+## Kept on purpose
+
+- The `mismatched` key in `push` output is never filled (Studio reports `rolled_back` instead); removing it
+  changes the output format.
+- `verification.classify_console` and `live._CONSOLE_ERROR` judge a stack-less error line differently; no
+  captured real console sample shows which is right yet.
+- No `CREATE_BREAKAWAY_FROM_JOB` for detached jobs: not provable offline, and the flag fails inside a job
+  that forbids breakaway.
+- MCP arguments are type-checked strictly (`"limit": "5"` is refused with the working call in the hint).

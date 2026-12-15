@@ -21,7 +21,13 @@ param(
   # Install the pinned Luau toolchain (rokit + rojo/stylua/selene/...) so
   # `rbforge check` runs for real instead of reporting `incomplete`. This is
   # a network fetch of ~50 MB and can be re-run any time.
-  [switch]$Toolchain
+  [switch]$Toolchain,
+  # Also install the 24 specialist skills as separate skills. Default: one
+  # router skill per agent that carries them as on-demand files, because every
+  # listed skill costs its description in every turn of every chat.
+  [switch]$FullSkillSet,
+  # Print what would run and check Python, change nothing.
+  [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 
@@ -53,6 +59,11 @@ $failed = 0
 function Invoke-Rbforge {
   param([string]$Label, [string[]]$CliArgs)
   Write-Host "-> $Label"
+  if ($DryRun) {
+    Write-Host ("   would run: python src\rbforge_cli.py " + ($CliArgs -join ' '))
+    Write-Host ''
+    return
+  }
   & $py.Source $cli @CliArgs
   # $LASTEXITCODE, not $? : a non-zero exit from a native/py process does not
   # trip $? reliably on PS 5.1, and this script must report a real failure.
@@ -63,13 +74,17 @@ function Invoke-Rbforge {
   Write-Host ''
 }
 
-Invoke-Rbforge -Label "skills install $Agent" -CliArgs @('skills', 'install', $Agent)
+$skillArgs = @('skills', 'install', $Agent)
+if ($FullSkillSet) { $skillArgs += '--full-set' }
+Invoke-Rbforge -Label "skills install $Agent" -CliArgs $skillArgs
 if ($ConnectMcp) { Invoke-Rbforge -Label "agent connect $Agent" -CliArgs @('agent', 'connect', $Agent) }
 if ($Docs)       { Invoke-Rbforge -Label 'docs update'          -CliArgs @('docs', 'update') }
 if ($Toolchain) {
   Write-Host '-> install Luau toolchain'
   $toolchainScript = Join-Path $root 'tools\install-toolchain.ps1'
-  if (Test-Path -LiteralPath $toolchainScript -PathType Leaf) {
+  if ($DryRun) {
+    Write-Host "   would run: $toolchainScript"
+  } elseif (Test-Path -LiteralPath $toolchainScript -PathType Leaf) {
     & $toolchainScript
     if ($LASTEXITCODE -ne 0) { $failed++; Write-Warning "toolchain exited $LASTEXITCODE" }
   } else {
@@ -86,6 +101,11 @@ Invoke-Rbforge -Label 'doctor --no-probe' -CliArgs @('doctor', '--no-probe')
 if ($failed) {
   Write-Warning "$failed step(s) reported problems (see above)."
   exit 1
+}
+
+if ($DryRun) {
+  Write-Host 'Dry run: nothing was changed.'
+  exit 0
 }
 
 Write-Host 'Done. Next (run from this folder, or add it to PATH to use rbforge anywhere):'
