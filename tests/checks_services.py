@@ -317,6 +317,97 @@ def _():
         assert not [n for n in os.listdir(parent) if ".old-" in n], os.listdir(parent)
 
 
+@check("docs-refresh: a restore that meets a passing Windows lock still puts the old cache back")
+def _():
+    import types as _types
+    from rbforge import docs
+    from rbforge.errors import ForgeError
+    with _isolated_home():
+        cache = _svc_fake_docs({"a.md": "# old\n"})
+
+        def fake_git(args, cwd=None, timeout=600):
+            if args[0] == "clone":
+                os.makedirs(os.path.join(args[-1], "content", "en-us"), exist_ok=True)
+            return _types.SimpleNamespace(returncode=0, stdout="cafe\n", stderr="")
+
+        real_git, real_replace = docs._run_git, os.replace
+        restores = []
+
+        def locked(src, dst):
+            if os.path.basename(src).startswith(".creator-docs-stage-"):
+                raise PermissionError(13, "the new cache stays locked")
+            if ".old-" in os.path.basename(src) and len(restores) < 3:
+                restores.append(src)  # what Defender does for a moment right after a rename
+                raise PermissionError(13, "held for a moment")
+            return real_replace(src, dst)
+
+        docs._run_git, os.replace = fake_git, locked
+        try:
+            try:
+                docs._clone_git(cache)
+                raise AssertionError("a failed swap was reported as success")
+            except ForgeError as exc:
+                assert exc.code == "RBF-DOCS-004" and "existing cache was kept" in exc.hint, exc.hint
+        finally:
+            docs._run_git, os.replace = real_git, real_replace
+        assert len(restores) == 3, restores
+        assert os.path.isfile(os.path.join(cache, "content", "en-us", "a.md")), "the old cache was lost"
+
+
+@check("paths: replace retries a transient lock, gives up after its bound, and never retries other errors")
+def _():
+    from rbforge import paths
+    real = os.replace
+    with tempdir() as d:
+        src, dst = os.path.join(d, "a"), os.path.join(d, "b")
+        open(src, "w").write("x")
+        tries = []
+
+        def flaky(a, b):
+            tries.append(a)
+            if len(tries) < 3:
+                raise PermissionError(13, "locked")
+            return real(a, b)
+        os.replace = flaky
+        try:
+            paths.replace(src, dst, pause=0.01)
+        finally:
+            os.replace = real
+        assert len(tries) == 3 and os.path.isfile(dst), tries
+
+        tries.clear()
+
+        def always(a, b):
+            tries.append(a)
+            raise PermissionError(13, "locked for good")
+        os.replace = always
+        try:
+            try:
+                paths.replace(dst, src, attempts=4, pause=0.01)
+                raise AssertionError("a permanent lock was reported as success")
+            except PermissionError:
+                pass
+        finally:
+            os.replace = real
+        assert len(tries) == 4, tries
+
+        tries.clear()
+
+        def missing(a, b):
+            tries.append(a)
+            raise FileNotFoundError(2, "gone")
+        os.replace = missing
+        try:
+            try:
+                paths.replace(dst, src, pause=0.01)
+                raise AssertionError("a missing source was swallowed")
+            except FileNotFoundError:
+                pass
+        finally:
+            os.replace = real
+        assert len(tries) == 1, "only a lock is worth waiting for: %r" % tries
+
+
 @check("docs-read: no cache is RBF-DOCS-001, max_chars must be positive, a missed `around` is reported")
 def _():
     from rbforge import docs

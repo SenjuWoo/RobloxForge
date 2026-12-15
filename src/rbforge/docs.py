@@ -62,7 +62,7 @@ def write_state(**kw):
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as fh:
             json.dump(state, fh, indent=2)
-        os.replace(temp, path)
+        paths.replace(temp, path)
         temp = None
     finally:
         if temp and os.path.exists(temp):
@@ -167,11 +167,17 @@ def _rmtree(path):
             func(target)
         except OSError:
             pass
-    if os.path.isdir(path):
+    # A few passes: a folder that was renamed a moment ago can still be held open by the indexer or
+    # Defender, and one pass then leaves a half-deleted tree behind.
+    for _attempt in range(10):
+        if not os.path.isdir(path):
+            return
         if sys.version_info >= (3, 12):
             shutil.rmtree(path, onexc=retry)
         else:  # 3.11: onexc does not exist yet
             shutil.rmtree(path, onerror=retry)
+        if os.path.isdir(path):
+            time.sleep(0.1)
 
 
 def _clone_git(cache):
@@ -199,21 +205,24 @@ def _clone_git(cache):
                              stderr=done.stderr.strip()[-800:])
         commit = _git_commit(stage)
         old = None
+        # Every rename here retries briefly (paths.replace): Defender or the indexer holds a handle on
+        # a folder for a moment right after it moves, and a single try at the restore step used to
+        # leave the user with no docs cache at all.
         if os.path.isdir(cache):
             old = "%s.old-%d" % (cache, os.getpid())
             try:
-                os.replace(cache, old)
+                paths.replace(cache, old)
             except OSError as exc:
                 raise ForgeError("RBF-DOCS-004", "cannot replace the creator-docs cache: %s" % exc,
                                  hint="close anything holding files in %s and retry" % cache)
         try:
-            os.replace(stage, cache)
+            paths.replace(stage, cache)
         except OSError as exc:
             # The old cache is already aside: put it back, or the user is left with no docs at all.
             kept = "the existing cache was kept"
             if old:
                 try:
-                    os.replace(old, cache)
+                    paths.replace(old, cache)
                 except OSError:
                     kept = "the previous cache is at %s; rename it back to %s" % (old, cache)
             raise ForgeError("RBF-DOCS-004", "cannot move the new creator-docs cache into place: %s" % exc,
