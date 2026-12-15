@@ -16,7 +16,7 @@ and the runbook for changing this repository.
   command accepts `--json`.
 - Errors: one JSON object `{"ok": false, "error": {"code", "message", "hint"}}` on stdout, stderr
   empty. A usage error (`RBF-ARG-*`, exit 2) also carries `fix` and `next`, the exact command to run
-  next (for example `rbforge doctor --help`).
+  next.
 - Exit codes: 0 ok, 1 generic, 2 bad input or a proven defect, 3 not found, 4 a dependency is
   missing so nothing was proven (`check` incomplete; `doctor` only when the forge's own files are
   missing), 5 refused. `runs --job --wait` returns 124 while the job still runs.
@@ -25,15 +25,18 @@ and the runbook for changing this repository.
 - No prompt on any path. The forge never launches Studio, publishes a place, uploads assets or
   spends Robux.
 - MCP: `mcp_server/server.py` is an optional stdio server, wired disabled by `rbforge agent
-  connect`; its tools are `rb_*` (`rb_doctor`, `rb_capabilities`, `rb_docs_search`, `rb_check`, ...;
-  `tools/list` has them all). The CLI is the interface (DECISIONS #2).
+  connect`; its tools are `rb_*` (`rb_doctor`, `rb_check`, ...; `tools/list` has them all). The CLI
+  is the interface (DECISIONS #2).
 - Skills: `rbforge skills install all` puts one router skill in each agent, carrying the 24
   specialists as on-demand files; `--full-set` also installs them as separate skills. `skills status`
   and `doctor` compare installed copies with this checkout by content hash.
-- Conformance: `tests/checks_core.py` and `tests/checks_skills.py` (JSON errors, usage envelope,
-  byte ceilings, installer dry run under Windows PowerShell 5.1) run in the suite and in CI.
+- Conformance: `tests/checks_core.py`, `tests/checks_skills.py` (JSON errors, byte ceilings,
+  installer dry run under Windows PowerShell 5.1), in the suite and in CI.
 
 ## Read first
+
+`STATE.md`, `PLAN.md`, `QUALITY.md`, `tests/`, `.github/` and `docs/archive/` are repository-only:
+in the git checkout, not in the release zip (the zip carries the changelog instead).
 
 1. `lesson-inbox/`, when present: findings other sessions left. Reproduce, fix, note it in the
    changelog, then close each with `lesson.py done <file>`.
@@ -52,7 +55,7 @@ and the runbook for changing this repository.
 | `templates/` | probes, kits, the starter project `rbforge new` copies, genre plans |
 | `skills/` | the catalog: `roblox-game-development` routes, 24 specialists beside it |
 | `scripts/` | `build_release.py`, `smoke_artifact.py`, `install_ci_tools.py` + `ci-tools.lock.json` |
-| `tests/run_tests.py`, `tests/checks_*.py` | the suite: no pytest, no Roblox |
+| `tests/run_tests.py`, `tests/checks_*.py` | the suite (repository-only): no pytest, no Roblox |
 
 Sources of truth: the version is `src/rbforge/__init__.py`; tool pins are `rokit.toml`; the release
 file list is `PATHS` in `scripts/build_release.py`; machine state lives in `RBFORGE_HOME`
@@ -61,10 +64,10 @@ file list is `PATHS` in `scripts/build_release.py`; machine state lives in `RBFO
 ## The loop
 
 ```
-python tests/run_tests.py                               # the gate, 1.5-5 min by load; ends with a FAILED list
-RBFORGE_TEST_ONLY="skills" python tests/run_tests.py    # only tests whose name contains the text
-python src/rbforge_cli.py doctor --no-probe --json      # health, no Studio needed
-python scripts/build_release.py HEAD --out dist         # the release build, twice, identical bytes
+python tests/run_tests.py                             # the gate; ends with a FAILED list
+RBFORGE_TEST_ONLY="skills" python tests/run_tests.py  # only tests whose name contains the text
+python src/rbforge_cli.py doctor --no-probe --json    # health, no Studio needed
+python scripts/build_release.py HEAD --out dist       # the release build, twice, identical bytes
 ```
 
 - A bug gets a failing test first, in `tests/checks_<area>.py`. Tests never write to the real
@@ -81,12 +84,11 @@ python scripts/build_release.py HEAD --out dist         # the release build, twi
    and `QUALITY.md` to it (a test checks they agree).
 2. `python tests/run_tests.py` green, push `main`, then CI and CodeQL green on that exact commit with
    no open Dependabot, code-scanning or secret-scanning alert.
-3. `git tag vX.Y.Z` on that commit and push the tag. `release.yml` re-runs the suite, builds with
-   `scripts/build_release.py`, smoke-tests the unpacked zip, publishes zip + `.sha256` +
-   `.receipt.json`, then downloads the asset and compares it. Never move a published tag.
+3. `git tag vX.Y.Z` on that commit and push the tag. `release.yml` re-runs the suite, builds,
+   smoke-tests the unpacked zip, publishes zip + `.sha256` + `.receipt.json` and re-downloads it to
+   compare. Never move a published tag.
 4. On this PC: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Update.ps1 -SkipPull`
-   (refreshes the skills in every agent), then `rbforge doctor`: every agent's `skills` must read
-   `current`.
+   (refreshes every agent's skills), then `rbforge doctor`: every `skills` entry reads `current`.
 5. Record the commit and the asset sha256 in `STATE.md`.
 
 ## Boundaries

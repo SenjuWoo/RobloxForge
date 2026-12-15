@@ -25,7 +25,14 @@ One skill per agent instead of 25, skill status by content, bounded listings and
   `rbforge doctor --help`), and an unknown option of a subcommand is reported with that
   subcommand's usage.
 - The release zip also ships `AGENTS.md`, `CLAUDE.md`, `DECISIONS.md` and `docs/INTEGRATIONS.md`, the
-  files the agent contract names.
+  files the agent contract names. The maintainer records and the suite (`STATE.md`, `PLAN.md`,
+  `QUALITY.md`, `tests/`) stay in the repository, and the shipped `AGENTS.md` now says so; a test
+  builds the archive and fails on any file a doc names that is neither in it nor declared
+  repository-only by that same doc.
+- `doctor --json` no longer repeats the live MCP tool list, the docs freshness or the tool paths in
+  its `capabilities` block (`rbforge capabilities` keeps them): 8,037 bytes with a live Studio on
+  this PC, now 5,826. A test builds a worst-case machine (60 live tools, deep paths, every tool
+  found) and holds `doctor --json` and `capabilities` 1 KB under the 8 KB ceiling.
 
 ### Added
 - `rbforge agent connect|disconnect|status kimi`: Kimi Code's `mcp.json` (`KIMI_CODE_HOME`, older

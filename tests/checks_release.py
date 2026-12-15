@@ -2,8 +2,10 @@
 # tests/run_tests.py's namespace: `check`, `os`, `re`, `json`, `sys` are in scope.
 
 _RELEASE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Named by the docs on purpose but kept in the repository: maintainer records, tests and CI.
-_REPO_ONLY = ("tests/", ".github/", "STATE.md", "PLAN.md", "QUALITY.md", "docs/archive/")
+_AGENT_DOCS = {"README.md": "", "AI-INTEGRATION.md": "", "AGENTS.md": "",
+               "skills/roblox-game-development/SKILL.md": "skills/roblox-game-development/"}
+# A doc may name a file the zip does not carry only where it says so in the same sentence or row.
+_REPO_ONLY_PHRASE = "not in the release zip"
 
 
 def _tracked():
@@ -14,20 +16,47 @@ def _tracked():
     return [p for p in done.stdout.decode("utf-8", "replace").split("\0") if p]
 
 
+def _blocks(text):
+    """Paragraphs, with every table row and list item its own block (wrapped lines rejoined)."""
+    blocks, cur = [], []
+    for line in text.splitlines():
+        if not line.strip() or re.match(r"^\s*(\||[-*] |\d+\. |```)", line):
+            if cur:
+                blocks.append(" ".join(cur))
+            cur = [line] if line.strip() else []
+        else:
+            cur.append(line)
+    if cur:
+        blocks.append(" ".join(cur))
+    return blocks
+
+
+def _repo_only_declared(text):
+    """What a doc itself declares repository-only: the backticked paths in a block that says so."""
+    declared = set()
+    for block in _blocks(text):
+        if _REPO_ONLY_PHRASE in block:
+            declared.update(re.findall(r"`([A-Za-z0-9_.][A-Za-z0-9_./*-]*)`", block))
+    return declared
+
+
 def _named_files():
-    """Repository files the agent-facing docs name, as repo-relative paths."""
-    docs = {"README.md": "", "AI-INTEGRATION.md": "", "AGENTS.md": "",
-            "skills/roblox-game-development/SKILL.md": "skills/roblox-game-development/"}
+    """{repo-relative file: {docs that name it}} for every repository file the agent docs name."""
     token = re.compile(r"(?:\]\(|`)([A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|py|ps1|bat|cmd|json|toml|txt|svg|png))")
-    names = set()
-    for doc, base in docs.items():
+    names = {}
+    for doc, base in _AGENT_DOCS.items():
         text = open(os.path.join(_RELEASE_ROOT, doc), encoding="utf-8").read()
         for ref in token.findall(text):
             for cand in (ref, base + ref):
                 if os.path.isfile(os.path.join(_RELEASE_ROOT, *cand.split("/"))):
-                    names.add(cand)
+                    names.setdefault(cand, set()).add(doc)
                     break
     return names
+
+
+def _covered(name, entries):
+    """Is `name` one of `entries`, or under one that is a directory (`tests/`)?"""
+    return any(name == e or (e.endswith("/") and name.startswith(e)) for e in entries)
 
 
 @check("contract: CLAUDE.md is the one line @AGENTS.md, AGENTS.md is under 6 KB and makes no stale claim")
@@ -102,13 +131,41 @@ def _():
     assert not hits, "personal machine details in tracked files: %s" % hits
 
 
-@check("release: every file the agent docs name ships in the archive (or is listed as repository-only)")
+@check("release: the shipped docs say which named files are repository-only, and that claim is true")
+def _():
+    sys.path.insert(0, os.path.join(_RELEASE_ROOT, "scripts"))
+    import build_release
+    # The block splitter: a wrapped paragraph and a table row each declare; a neighbouring row does not.
+    text = ("Intro.\n\n`A.md` and `b/` are repository-only:\nin git, not in the release zip.\n\n"
+            "| `c.py` | the suite (in the repository, not in the release zip) |\n| `d.py` | shipped |\n")
+    assert _repo_only_declared(text) == {"A.md", "b/", "c.py"}, _repo_only_declared(text)
+    agents = open(os.path.join(_RELEASE_ROOT, "AGENTS.md"), encoding="utf-8").read()
+    declared = _repo_only_declared(agents)
+    for must in ("STATE.md", "PLAN.md", "QUALITY.md", "tests/"):
+        assert must in declared, "AGENTS.md ships in the zip but does not say %s is repository-only" % must
+    for doc in _AGENT_DOCS:
+        for entry in _repo_only_declared(open(os.path.join(_RELEASE_ROOT, doc), encoding="utf-8").read()):
+            if "*" in entry:
+                continue
+            assert os.path.exists(os.path.join(_RELEASE_ROOT, *entry.rstrip("/").split("/"))), (doc, entry)
+            shipped = [p for p in build_release.PATHS
+                       if entry.rstrip("/") == p or entry.startswith(p + "/") or p.startswith(entry)]
+            assert not shipped, "%s calls %s repository-only, but PATHS ships %s" % (doc, entry, shipped)
+
+
+@check("release: every file the agent docs name ships in the archive, unless that doc says it does not")
 def _():
     sys.path.insert(0, os.path.join(_RELEASE_ROOT, "scripts"))
     import build_release
     named = _named_files()
     assert "mcp_server/server.py" in named and "scripts/build_release.py" in named, sorted(named)
-    uncovered = sorted(n for n in named if not n.startswith(_REPO_ONLY) and n not in _REPO_ONLY
+    declared = {doc: _repo_only_declared(open(os.path.join(_RELEASE_ROOT, doc), encoding="utf-8").read())
+                for doc in _AGENT_DOCS}
+
+    def excused(name):
+        # Every doc that names it must say it is repository-only: one doc's note does not excuse another.
+        return all(_covered(name, declared[doc]) for doc in named.get(name, ()))
+    uncovered = sorted(n for n in named if not excused(n)
                        and not any(n == p or n.startswith(p + "/") for p in build_release.PATHS))
     assert not uncovered, "named by the docs but not in build_release.PATHS: %s" % uncovered
     tracked = _tracked()
@@ -152,7 +209,6 @@ def _():
     zipped = zipfile.ZipFile(_io.BytesIO(blob))
     inside = {n.split("/", 1)[1] for n in zipped.namelist() if "/" in n}
     for must in ("AGENTS.md", "CLAUDE.md", "mcp_server/server.py", "Install.ps1", "AI-INTEGRATION.md"):
-        named.add(must)
-    missing = sorted(n for n in named if n in head and not n.startswith(_REPO_ONLY)
-                     and n not in _REPO_ONLY and n not in inside)
+        named.setdefault(must, set())
+    missing = sorted(n for n in named if n in head and not (named[n] and excused(n)) and n not in inside)
     assert not missing, "named by the docs, committed, but not in the built archive: %s" % missing
