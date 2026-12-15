@@ -140,7 +140,7 @@ def _atomic_write(path, text):
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        paths.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -395,14 +395,6 @@ def _codex():
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
 
 
-def _generic_unsupported(name):
-    def status(_cfg=None):
-        return {"configured": False, "note":
-                "%s support not implemented; add the official MCP yourself:\n"
-                '  command: cmd.exe  args: ["/c", "%%LOCALAPPDATA%%\\Roblox\\mcp.bat"]' % name}
-    return {"status": status, "connect": None, "disconnect": None}
-
-
 def _grok():
     cfg_path = os.path.join(os.path.expanduser("~"), ".grok", "config.toml")
 
@@ -443,7 +435,94 @@ def _grok():
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
 
 
-_kimi = lambda: _generic_unsupported("kimi")
+def _kimi_config():
+    """Kimi Code's user-level MCP file: RBFORGE_KIMI_MCP, then $KIMI_CODE_HOME/mcp.json, then
+    ~/.kimi-code/mcp.json; an older Kimi CLI home (~/.kimi) only when that is the one that exists."""
+    env = os.environ.get("RBFORGE_KIMI_MCP")
+    if env:
+        return paths.expand(env)
+    home = os.environ.get("KIMI_CODE_HOME")
+    if home:
+        return os.path.join(paths.expand(home), "mcp.json")
+    user = os.path.expanduser("~")
+    current, older = os.path.join(user, ".kimi-code"), os.path.join(user, ".kimi")
+    base = older if (not os.path.isdir(current) and os.path.isdir(older)) else current
+    return os.path.join(base, "mcp.json")
+
+
+def _read_json_config(cfg):
+    """The parsed file, {} when it does not exist; RBF-AGENT-004 when it exists and is not a JSON
+    object, because rewriting a file we cannot read would drop the user's other servers."""
+    if not os.path.isfile(cfg):
+        return {}
+    try:
+        with open(cfg, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise ForgeError("RBF-AGENT-004", "cannot read %s as JSON: %s" % (cfg, exc),
+                         hint="fix or move the file, then run: rbforge agent connect kimi")
+    if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
+        raise ForgeError("RBF-AGENT-004", "%s is not an MCP config object" % cfg,
+                         hint="expected {\"mcpServers\": {...}}; fix the file, then retry")
+    return data
+
+
+def _kimi():
+    """Kimi Code: the documented `mcpServers` map in mcp.json, written like Claude's but by file.
+
+    The entry is added with `"enabled": false` (Kimi's own switch), so the rb_* schemas do not ride
+    along in unrelated sessions (DECISIONS #2). Only our key is ever added or removed; every other
+    server and every other top-level key is written back unchanged.
+    """
+    def installed():
+        return os.path.isdir(os.path.dirname(_kimi_config()))
+
+    def status(cfg=None):
+        cfg = cfg or _kimi_config()
+        if not os.path.isdir(os.path.dirname(cfg)):
+            return None
+        try:
+            servers = _read_json_config(cfg).get("mcpServers") or {}
+        except ForgeError as exc:
+            return {"configured": False, "path": cfg, "note": exc.message}
+        entry = servers.get(FORGE_SERVER)
+        out = {"configured": isinstance(entry, dict), "path": cfg}
+        if isinstance(entry, dict):
+            out["enabled"] = bool(entry.get("enabled", True))
+            out["detail"] = "off by default; set \"enabled\": true in %s for Roblox sessions" % cfg
+        return out
+
+    def connect(cfg=None):
+        cfg = cfg or _kimi_config()
+        data = _read_json_config(cfg)
+        servers = data.setdefault("mcpServers", {})
+        if FORGE_SERVER in servers:
+            return "already configured"
+        argv = _forge_argv()
+        servers[FORGE_SERVER] = {"command": argv[0], "args": argv[1:], "enabled": False}
+        _backup(cfg)
+        os.makedirs(os.path.dirname(cfg), exist_ok=True)
+        _atomic_write(cfg, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        if FORGE_SERVER not in (_read_json_config(cfg).get("mcpServers") or {}):
+            raise ForgeError("RBF-AGENT-004", "wrote %s but our entry is not in it" % cfg,
+                             hint="restore the backup from %s and report this" % paths.backups_dir())
+        return ("added mcpServers.%s (enabled: false) to %s (backup saved); set \"enabled\": true "
+                "for Roblox sessions" % (FORGE_SERVER, cfg))
+
+    def disconnect(cfg=None):
+        cfg = cfg or _kimi_config()
+        if not os.path.isfile(cfg):
+            return "nothing to remove"
+        data = _read_json_config(cfg)
+        servers = data.get("mcpServers") or {}
+        if FORGE_SERVER not in servers:
+            return "nothing to remove"
+        _backup(cfg)
+        del servers[FORGE_SERVER]
+        _atomic_write(cfg, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        return "removed mcpServers.%s from %s (other servers untouched; backup saved)" % (FORGE_SERVER, cfg)
+
+    return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
 
 
 # ------------------------------------------------------------------ backup
