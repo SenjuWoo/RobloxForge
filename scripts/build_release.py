@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Runtime and product files only. Tests, CI config, STATE.md, PLAN.md and QUALITY.md stay in the
 # repository; a downloader wants a working tool. docs/presentation holds the README images, so the zip's
 # README renders. AGENTS.md is the agent contract, so it ships with the files it names (a test checks
-# that every file the docs name is here or is listed as repository-only).
+# that every file the docs name is here, or that the doc naming it says it is not in the release zip).
 PATHS = [
     "src", "mcp_server", "skills", "scripts", "templates", "knowledge", "assets", "docs/presentation",
     "docs/INTEGRATIONS.md", "tools", "rokit.toml", "uabs-companion.json",

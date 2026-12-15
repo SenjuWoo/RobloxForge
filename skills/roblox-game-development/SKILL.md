@@ -122,7 +122,7 @@ fix, re-run, THEN expand       -> vertical slice proven before adding systems
 
 Run `rbforge optimize --premise "<what the game is>"` (JSON, or `--text`) at three moments only:
 
-- when a project starts - `rbforge new` already writes the profile into `PLAN.md`;
+- when a project starts - `rbforge new` already writes the profile into `<project>/PLAN.md`;
 - when a new system lands that could dominate cost (streaming, NPC crowds, physics assemblies,
   procedural generation, persistence);
 - when something is measurably slow, before choosing a fix.

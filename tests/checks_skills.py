@@ -179,6 +179,51 @@ def _():
     assert all(set(p) == {"name", "datamodel", "purpose"} for p in json.loads(out)["probes"])
 
 
+@check("doctor --json with a live probe, long paths and every tool found keeps 1 KB under the 8 KB ceiling")
+def _():
+    # The no-probe run above cannot see the live variant: a responding Studio MCP adds its tool list,
+    # sessions and paths. Build the worst plausible machine here instead of trusting this PC's.
+    from rbforge import capabilities, doctor, studio as studio_mod, tooling
+    real_snapshot, real_status = studio_mod.snapshot, tooling.status
+    deep = "C:\\Users\\a-rather-long-account-name\\AppData\\Local\\Programs\\some-tool-manager\\bin\\"
+    tools = sorted(capabilities._LIVE_CONTROL_TOOLS | capabilities._PLAYTEST_TOOLS | capabilities._INPUT_TOOLS
+                   | capabilities._VISUAL_TOOLS | capabilities._SUBAGENT_TOOLS)
+    tools += ["tool_number_%02d_with_a_long_name" % i for i in range(60 - len(tools))]
+
+    def snapshot(probe=True, timeout=25.0):
+        snap = real_snapshot(probe=False)
+        snap.update(studio_installed=True, studio_path=deep + "RobloxStudioBeta.exe",
+                    studio_version="0.700.0.7000000", mcp_launcher_found=True,
+                    mcp_launcher_path=deep + "mcp.bat", active_places=["A place", "Another place"],
+                    multiple_studio_sessions=True)
+        snap["mcp_probe"] = {"launcher": deep + "mcp.bat", "spawned": True, "responding": True,
+                             "tool_count": len(tools), "tools": tools,
+                             "server_info": {"name": "RobloxStudio", "version": "1.0.0"},
+                             "studios": [{"id": "1", "name": "A place"}, {"id": "2", "name": "Another place"}],
+                             "error": None}
+        return snap
+
+    def status():
+        return {name: {"found": True, "purpose": meta["purpose"], "path": deep + name + ".exe",
+                       "version": "10.20.30"} for name, meta in tooling.TOOLS.items()}
+    studio_mod.snapshot, tooling.status = snapshot, status
+    try:
+        report = doctor.collect(probe=True)
+        matrix = capabilities.compute(host_vision=None)
+    finally:
+        studio_mod.snapshot, tooling.status = real_snapshot, real_status
+    size = len(json.dumps(report, separators=(",", ":"), default=str).encode("utf-8"))
+    assert "tools" not in report["mcp_probe"] and report["mcp_probe"]["tool_count"] == 60, report["mcp_probe"]
+    official = report["capabilities"]["official_studio_mcp"]
+    assert official["status"] == "verified" and "60 tools" in official["note"], official
+    assert report["capabilities"]["studio_live_control"]["status"] == "verified", report["capabilities"]
+    assert size < 8192 - 1024, "doctor --json with a live probe is %d bytes" % size
+    # `rbforge capabilities` keeps the full live tool list; it must fit as well.
+    assert "screen_capture" in matrix["official_studio_mcp"]["tools"], matrix["official_studio_mcp"]
+    size = len(json.dumps(matrix, separators=(",", ":"), default=str).encode("utf-8"))
+    assert size < 8192 - 1024, "capabilities --json with a live probe is %d bytes" % size
+
+
 @check("cli: a usage error under --json carries error, fix and the exact next command; stderr stays empty")
 def _():
     cases = (

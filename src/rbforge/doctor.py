@@ -36,12 +36,27 @@ def collect(probe=True, host_vision=None):
     caps = capabilities.compute(studio_snapshot=snap, probe=False,
                                 host_vision=host_vision, toolchain=toolchain)
     own = payload()
+    # `doctor --json` stays under 8 KB however many tools Studio's MCP offers and however deep the
+    # tool paths are: the live tool list (twice, ~750 bytes each with 44 tools), the docs freshness
+    # (also under `docs`) and the tool paths (also under `toolchain`) are left to `rbforge
+    # capabilities`, which prints the full matrix. Counts, versions and statuses stay.
+    probe_state = dict(snap.get("mcp_probe") or {})
+    probe_state.pop("tools", None)
+    caps_brief = {}
+    for name, entry in caps.items():
+        entry = dict(entry)
+        if name == "official_studio_mcp":
+            entry.pop("tools", None)
+        entry.pop("freshness", None)
+        if (toolchain.get(name) or {}).get("found"):
+            entry["note"] = toolchain[name].get("version") or "version unknown"
+        caps_brief[name] = entry
     return {
         "version": _version(),
         "payload": own,
         "studio": {k: v for k, v in snap.items() if k != "mcp_probe"},
-        "mcp_probe": snap.get("mcp_probe"),
-        "capabilities": caps,
+        "mcp_probe": probe_state,
+        "capabilities": caps_brief,
         "capabilities_by_status": capabilities.summarize(caps),
         "docs": docs_mod.freshness(),
         "toolchain": toolchain,

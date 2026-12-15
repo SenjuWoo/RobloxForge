@@ -24,7 +24,7 @@ Last known-good release: v0.25.2.
   new patch version.
 
 NEXT ACTION: release 0.26.0 by the path in `AGENTS.md` (push, CI and CodeQL green on the commit, tag,
-then `Update.ps1 -SkipPull` and `rbforge doctor` on this PC).
+then `Update.ps1 -SkipPull` and `rbforge doctor` on this PC). Tracked as PLAN O8.
 
 ## Build / run
 
@@ -54,7 +54,7 @@ See `PLAN.md`.
   decision, DECISIONS #12).
 - Mobile device testing (touch UI, memory, thermal): untested.
 - Kimi MCP wiring is proven on fixtures and on a temp copy of a real Kimi Code `mcp.json`; a live Kimi
-  session with the server enabled has not been run.
+  session with the server enabled has not been run (PLAN O7).
 
 ## Dead ends
 
