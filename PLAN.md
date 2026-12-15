@@ -1,0 +1,15 @@
+# PLAN - open work
+
+Pending and active rows only. Finished rows leave at release (CHANGELOG and git are the archive;
+earlier plans are in `docs/archive/`). Policy is in `DECISIONS.md`.
+
+`T=python tests/run_tests.py`
+
+| ID | Task | Status | Owner | Verify |
+|---|---|---|---|---|
+| O1 | Weak-model end-to-end benchmark: baseline vs RobloxForge on `tests/agent-benchmarks/01-04`. Gates 1.0.0 (DECISIONS #14) | waiting on owner | owner (needs Studio and a weak model) | the benchmark write-up with both runs, linked from STATE.md |
+| O2 | Published-place workflow (Open Cloud upload, live server): `rbforge push` has only run against an unpublished disposable place | waiting on owner | owner (needs a published place) | a live run recorded in STATE.md "proven" |
+| O3 | Mobile device pass (touch UI, memory, thermal) on a real phone | waiting on owner | owner (needs a device) | a device run recorded in STATE.md |
+| O4 | Idea: shard `tests/run_tests.py` across 3-4 processes by `checks_*.py` file to bring the ~90 s gate toward ~35 s. Process-level only: tests mutate `RBFORGE_HOME` and module globals | idea | maintainer | `T` wall time before/after, same pass count |
+| O5 | Idea: stop shipping `docs/presentation/*.png` (~600 KB of the 1.5 MB zip); the zip README would then need absolute image links | idea | owner decides | zip size before/after; the unpacked README still renders |
+| O6 | Idea: end `rbforge --help` with a one-line start path (`doctor --json -> plan "<task>" -> new/audit -> check`) for small models that never open AI-INTEGRATION.md | idea | maintainer | `rbforge --help` output; cli tests |

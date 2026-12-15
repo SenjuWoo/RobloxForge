@@ -54,7 +54,7 @@ jobs:
           name="RobloxForge-${GITHUB_REF_NAME}"
           unzip -q "$name.zip" -d verify
           cd "verify/$name"
-          # Real checks on what a downloader gets: import, CLI, an offline command, both skills,
+          # Real checks on what a downloader gets: import, CLI, an offline command, the skill catalog,
           # and the MCP initialize/tools-list handshake. A broken archive fails the release.
           python scripts/smoke_artifact.py
 
@@ -67,7 +67,7 @@ jobs:
           notes() {
             printf 'Automated release from tag `%s`.\n\n' "${GITHUB_REF_NAME}"
             printf '### Asset\n'
-            printf -- '- `%s.zip` - runtime files, CLI, MCP server, templates, installers and both skills, exactly as tagged\n' "$name"
+            printf -- '- `%s.zip` - runtime files, CLI, MCP server, templates, installers and the skill catalog, exactly as tagged\n' "$name"
             printf -- '- `%s.zip.sha256` - verify with `sha256sum -c`\n' "$name"
             printf -- '- `%s.receipt.json` - the commit, the archive digest and the sha256 of every file in it\n\n' "$name"
             printf 'Tests, CI config and STATE.md are not shipped.\n\n'

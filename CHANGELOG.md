@@ -1,8 +1,57 @@
 # Changelog
 
+## 0.26.0 - 2026-12-15
+
+One skill per agent instead of 25, skill status by content, bounded listings and Kimi MCP wiring.
+
+### Changed
+- `rbforge skills install|update` now puts ONE skill in each agent, `roblox-game-development`, which
+  carries the 24 specialists as `specialists/<name>/SPECIALIST.md` files (byte-identical to the source,
+  MIT licence beside them) and loads them on demand. 25 listed skills cost 9,964 bytes of name and
+  description in every turn of every chat in every agent root; the router costs about 400. `--full-set`
+  (`Install.ps1 -FullSkillSet`, `Update.ps1 -FullSkillSet`) also installs the specialists as separate
+  skills. On upgrade, separate specialist copies that RobloxForge's own manifest proves untouched are
+  removed; edited copies stay where they are and are reported.
+- `rbforge skills status` judges an install by content hash: a copy whose files equal what this
+  checkout installs is `current` whatever release stamped it (a patch release with no skill change no
+  longer reports 290 stale copies), and `stale` means the content really differs. A same-content
+  reinstall copies nothing.
+- Output shape: `skills status` prints a bounded summary per agent (`roots`, `mode`, `state`,
+  `current`, `counts`, at most 6 `problems`, `fix`); `--full` keeps the per-skill and per-root maps.
+  `probe` with no name lists name, datamodel and the first sentence of the purpose; `--full` lists the
+  parameters too. Both stay under 8 KB (tested, with `capabilities` and `doctor --json`).
+- JSON on stdout is compact when stdout is not a terminal, indented at a terminal.
+- A usage error now also carries `fix` and `next` (the exact command to run next, for example
+  `rbforge doctor --help`), and an unknown option of a subcommand is reported with that
+  subcommand's usage.
+- The release zip also ships `AGENTS.md`, `CLAUDE.md`, `DECISIONS.md` and `docs/INTEGRATIONS.md`, the
+  files the agent contract names.
+
+### Added
+- `rbforge agent connect|disconnect|status kimi`: Kimi Code's `mcp.json` (`KIMI_CODE_HOME`, older
+  `~/.kimi`, or `RBFORGE_KIMI_MCP`) gets `mcpServers.robloxforge` with `"enabled": false`, through a
+  backup and an atomic write; other servers are never touched, and disconnect restores the file.
+- `rbforge doctor` reports installed-skill drift per agent (by content hash) with its fix; drift is
+  this PC's state, never a forge failure.
+- `Install.ps1 -DryRun` prints what would run and changes nothing; CI runs it under Windows
+  PowerShell 5.1, and CI tests Python 3.14 too.
+
+### Fixed
+- `docs update` could leave the user with no creator-docs cache on Windows: when moving the new cache
+  into place failed, the restore of the old one was tried once, and a handle Defender or the indexer
+  held for a moment right after the rename made it fail. Every rename in the swap now retries briefly
+  through one shared helper (`paths.replace`, also used by job state files), and so does the cleanup.
+  This was also the gate's flaky test.
+
+### Docs
+- `AGENTS.md` is the one home of the agent contract (real `rb_*` MCP tool names, the real conformance
+  tests) and `CLAUDE.md` points at it. `STATE.md` records v0.25.2 as the last good release, the
+  finished 0.25.0 plan moved to `docs/archive/PLAN-0.25.0.md`, and `PLAN.md` holds open rows only.
+  `QUALITY.md` added. Decisions 15 (router install) and 16 (content-hash status).
+
 ## 0.25.2 - 2026-12-11
 
-AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. `plan` now takes a plain-language request as well as `<genre> <premise>`.
+AI-first contract: --json accepted on every command, capabilities and plan on every forge, the optional stdio MCP server `mcp_server/server.py` (`rb_*` tools), and an agent-contract test in the suite. `plan` now takes a plain-language request as well as `<genre> <premise>`.
 
 ## 0.25.1 - 2026-12-05
 
