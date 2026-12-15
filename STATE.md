@@ -10,21 +10,23 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.26.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Committed locally, not yet
-released: it goes out by the release path in `AGENTS.md`.
+0.26.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
 
-Last known-good release: v0.25.2.
+Last known-good release: v0.26.0 (2026-12-15).
 
-- Commit `bc304621b355f3100cfcfcde371dfeca037f5fbd`; CI (run 48940486179), CodeQL and Release
-  (run 48941568758) green on it; 0 open Dependabot and code-scanning alerts (checked 2026-12-15).
-- Asset `RobloxForge-v0.25.2.zip`, 1,514,583 bytes, sha256
-  `214a91587e850257331bdad6837d45484c51f928d897f6ec06e32c07a95ec3a5` (from the published `.sha256`).
-- The tag was moved once: Release first ran on v0.25.2 at a69e92a (run 48929550622), then the tag
-  was re-pointed to bc30462 and Release ran again. Never move a published tag again; a mistake gets a
-  new patch version.
+- Commit `5e68833649c46a65613b138e61d7f8c6fbea75c2`; CI (run 49640515283), CodeQL (run 49640513545)
+  and Release (run 49640873277) green on it; 0 open Dependabot, code-scanning and secret-scanning
+  alerts (checked 2026-12-15).
+- Asset `RobloxForge-v0.26.0.zip`, 1,535,555 bytes, sha256
+  `c0e3c1d3c68ee3d0d029153f30fffecb9cf748a2b7db31a72e07ba32036c634e` (from the published `.sha256`;
+  a local rebuild from the tag gives the same bytes).
+- On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge doctor
+  --no-probe --json` exit 0, `failures` empty, every agent's skills `current` by content hash. Skill
+  listing per agent root: 408 bytes (one router) instead of 9,964 (25 skills), on 15 roots.
+- v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
+  gets a new patch version.
 
-NEXT ACTION: release 0.26.0 by the path in `AGENTS.md` (push, CI and CodeQL green on the commit, tag,
-then `Update.ps1 -SkipPull` and `rbforge doctor` on this PC). Tracked as PLAN O8.
+NEXT ACTION: none scheduled for the maintainer; the open rows in `PLAN.md` wait on the owner.
 
 ## Build / run
 
