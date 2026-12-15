@@ -87,6 +87,35 @@ def expand(p):
     return os.path.expanduser(os.path.expandvars(p))
 
 
+def _transient(exc):
+    """A Windows sharing or access error that clears once another handle closes.
+
+    Defender and the search indexer open a file or folder for a moment right after it is renamed or
+    written, and os.replace fails with WinError 5 or 32 until they let go.
+    """
+    if isinstance(exc, PermissionError):
+        return True
+    return getattr(exc, "winerror", None) in (5, 32)
+
+
+def replace(src, dst, attempts=10, pause=0.1):
+    """os.replace with a short, bounded retry on a transient Windows lock (about one second at most).
+
+    The one implementation for every rename that must not fail on a passing handle: job state files,
+    and the docs cache swap, whose restore step used to fail once and leave the user with no cache.
+    Any other error, or a lock that outlasts the retries, is raised unchanged.
+    """
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            if attempt == attempts - 1 or not _transient(exc):
+                raise
+            import time
+            time.sleep(pause)
+
+
 def which(exe):
     """shutil.which, but also honours PATHEXT quirks and returns None quietly."""
     import shutil

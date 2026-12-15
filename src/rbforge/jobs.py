@@ -48,20 +48,14 @@ def _write_json(path, data, attempts=6, pause=0.1):
     """Atomic: a reader never sees half a file.
 
     The temp name is per process, so two writers never share one. On Windows os.replace onto a file
-    another handle has open raises PermissionError until that handle closes, so it is retried briefly.
+    another handle has open raises PermissionError until that handle closes, so it is retried briefly
+    (paths.replace, the one retry helper).
     """
     tmp = "%s.%d.tmp" % (path, os.getpid())
     try:
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2, default=str)
-        for attempt in range(attempts):
-            try:
-                os.replace(tmp, path)
-                return
-            except PermissionError:
-                if attempt == attempts - 1:
-                    raise
-                time.sleep(pause)
+        paths_mod.replace(tmp, path, attempts=attempts, pause=pause)
     finally:
         if os.path.exists(tmp):
             try:
