@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.26.0
-Commit: PENDING
+Commit: f6d1ae368c65
 Date: 2026-12-15
 Assessor: claude-opus-5-5, build pass for 0.26.0: scores from the gate, CLI runs and the installer run on this PC, not from memory of earlier releases
 Verdict: usable-with-gaps
@@ -13,11 +13,11 @@ Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON e
 
 | Dimension | Score | Evidence |
 |---|---|---|
-| Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py PENDING; the live Studio paths (push, servertest, capture) were not re-run this pass and the weak-model benchmark has never run |
+| Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py exit 0, 383 passed, 0 failed, 0 skipped on this tree; the live Studio paths (push, servertest, capture) were not re-run this pass and the weak-model benchmark has never run |
 | Output quality (look, feel, sound, craft against the bar) | 4 | run: skills status, probe, doctor --json and capabilities measured under 8 KB; usage errors return error, fix and next with stderr empty |
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: the docs cache swap test passed 20 of 20 after the retry fix (2 of 3 isolated runs failed before); installer fixtures cover edited, foreign, legacy and linked skill copies |
 | Code and data health (structure, no dead or copied leftovers) | 3 | file: one retry helper replaces two; the dead Kimi stub removed; tests/run_tests.py is still a 340 KB single runner by decision |
-| Install, docs and packaging (a stranger can use it) | 4 | run: Install.ps1 -DryRun under Windows PowerShell 5.1 and Update.ps1 -SkipPull on this PC's agent homes; the archive test builds the zip and finds every file the docs name |
+| Install, docs and packaging (a stranger can use it) | 4 | run: Install.ps1 -DryRun under Windows PowerShell 5.1; Update.ps1 -SkipPull on this PC's 15 agent skill roots left one current router each (skill listing 9,964 -> 408 bytes per root) and doctor reports every agent current; the archive test builds the zip and finds every file the docs name |
 | Evidence (what was really run or seen, not assumed) | 3 | cmd: gate, installer and byte counts run this pass; Kimi wiring proven on a copy of a real mcp.json only; no live Studio run this pass |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
