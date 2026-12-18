@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.26.1
-Commit: 5e68833649c4
+Commit: 0a8e85c677c5
 Date: 2026-12-17
 Assessor: claude-opus-5-5, toolchain-pin pass for 0.26.1 (Rojo 7.8.0, StyLua 2.7.0, luau-lsp 1.71.0): scores re-checked against the gate and real tool runs with the new binaries; dimensions this pass did not touch keep their 0.26.0 evidence
 Verdict: usable-with-gaps
