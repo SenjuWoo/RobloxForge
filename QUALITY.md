@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.26.1
+Version: 0.26.2
 Commit: 0a8e85c677c5
 Date: 2026-12-17
-Assessor: claude-opus-5-5, toolchain-pin pass for 0.26.1 (Rojo 7.8.0, StyLua 2.7.0, luau-lsp 1.71.0): scores re-checked against the gate and real tool runs with the new binaries; dimensions this pass did not touch keep their 0.26.0 evidence
+Assessor: claude-opus-5-5, knowledge-drift pass for 0.26.2 (source manifest, typing-luau.md and Rojo comments brought to the 0.26.1 pins; typing-luau.md rules re-run on luau-lsp 1.70.1 and 1.71.0, Rojo project-map rules on 7.7.1 and 7.8.0): scores re-checked against the gate; dimensions this pass did not touch keep their 0.26.1 evidence
 Verdict: usable-with-gaps
 Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON envelope, stable exit codes, bounded output, reproducible release), plus Roblox's own Studio MCP and rbx-* skills for the engine side
 

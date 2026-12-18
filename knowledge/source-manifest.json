@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-08-22",
+  "generated_utc": "2026-12-17",
   "purpose": "High-value upstream sources for RobloxForge. Mostly referenced/searchable, not vendored.",
   "official": [
     {
@@ -57,26 +57,26 @@
     {
       "name": "Rojo",
       "url": "https://github.com/rojo-rbx/rojo",
-      "version_snapshot": "7.7.0",
+      "version_snapshot": "7.8.0",
       "role": "Filesystem/Git <-> Studio workflow",
       "license": "MPL-2.0"
     },
     {
       "name": "StyLua",
       "url": "https://github.com/JohnnyMorganz/StyLua",
-      "version_snapshot": "2.6.0",
+      "version_snapshot": "2.7.0",
       "role": "Luau formatter"
     },
     {
       "name": "Selene",
       "url": "https://github.com/Kampfkarren/selene",
-      "version_snapshot": "0.31.0",
+      "version_snapshot": "0.33.0",
       "role": "Luau linter"
     },
     {
       "name": "luau-lsp",
       "url": "https://github.com/JohnnyMorganz/luau-lsp",
-      "version_snapshot": "1.70.1",
+      "version_snapshot": "1.71.0",
       "role": "Luau LSP / Roblox sourcemap analysis",
       "license": "MIT"
     },
@@ -89,7 +89,7 @@
     {
       "name": "Lune",
       "url": "https://github.com/lune-org/lune",
-      "version_snapshot": "0.10.5",
+      "version_snapshot": "0.11.2",
       "role": "Standalone Luau runtime / Roblox data tooling"
     },
     {
@@ -102,7 +102,7 @@
     {
       "name": "wally-package-types",
       "url": "https://github.com/JohnnyMorganz/wally-package-types",
-      "version_snapshot": "1.6.2",
+      "version_snapshot": "1.7.0",
       "role": "Type generation for Wally dependencies"
     }
   ],

@@ -621,8 +621,9 @@ def rung_structure(root):
     return rung
 
 
-# File types a `$path` may name, checked with `rojo build` 7.7.1: scripts, models, JSON/text/data files
-# (`.toml`, `.csv`, `.yml`, `.yaml` become modules or tables). `.md` and `.meta.json` are refused.
+# File types a `$path` may name, checked with `rojo build` 7.7.1 and 7.8.0: scripts, models,
+# JSON/text/data files (`.toml`, `.csv`, `.yml`, `.yaml` become modules or tables). `.md` and
+# `.meta.json` are refused.
 _ROJO_FILES = (".luau", ".lua", ".rbxm", ".rbxmx", ".json", ".jsonc", ".txt", ".toml", ".csv",
                ".yml", ".yaml")
 
@@ -643,9 +644,9 @@ def _validate_project(project_file, root):
     if not isinstance(data, dict):
         return None, ["root is %s, expected an object" % type(data).__name__]
 
-    # Checked against Rojo 7.7.1: `name` is optional (Rojo falls back to the folder name), while an
-    # empty tree is rejected and a tree holding only `$className` builds fine. Only diverge from
-    # Rojo where a real build showed the difference.
+    # Checked against Rojo 7.7.1 and 7.8.0: `name` is optional (Rojo falls back to the folder
+    # name), while an empty tree is rejected and a tree holding only `$className` builds fine. Only
+    # diverge from Rojo where a real build showed the difference.
     name = data.get("name")
     if name is not None and not isinstance(name, str):
         return None, ["'name' must be a string when present"]
@@ -675,7 +676,7 @@ def _validate_project(project_file, root):
             if not isinstance(target, str):
                 errors.append("%s: $path must be a string or {\"optional\": \"...\"}" % (".".join(path) or "tree"))
             else:
-                # The same folder mapped twice builds (Rojo 7.7.1), so it is not an error here either.
+                # The same folder mapped twice builds (Rojo 7.7.1 and 7.8.0), so it is not an error here either.
                 full = os.path.join(root, target)
                 if not os.path.exists(full):
                     if not optional:
