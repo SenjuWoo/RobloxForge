@@ -9,9 +9,14 @@ bytes do not match its recorded digest is refused before anything is unpacked, a
 own executable is written out of the archive (never `extractall`). A cached executable is reused only
 when it runs and reports the pinned version: a file merely being there proves nothing.
 
+A download that fails in transit (TLS handshake timeout, reset connection, truncated body, HTTP 5xx or
+429) is retried a bounded number of times with exponential backoff; a 4xx other than 408/429 is a wrong
+pin, not weather, and fails at once. A digest mismatch is never retried.
+
 Fails loudly: a CI job that silently loses its Luau parser is exactly how invalid code ships.
 """
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -20,6 +25,8 @@ import re
 import stat
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -27,6 +34,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(ROOT, ".ci-tools")
 LOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci-tools.lock.json")
 _VERSION = re.compile(r"([0-9]+\.[0-9]+[0-9a-zA-Z.\-]*)")
+ATTEMPTS = 4          # one try plus three retries
+BACKOFF = 5.0         # seconds before the first retry; doubles each time (5, 10, 20)
+TIMEOUT = 180         # seconds per attempt (socket connect/read)
+_RETRY_HTTP = {408, 429, 500, 502, 503, 504}
 
 
 def load_lock(path=LOCK):
@@ -57,6 +68,31 @@ def probe_version(binary_path):
 def is_current(target, expected, probe=probe_version):
     """True only when the cached executable exists, runs, and reports the pinned version."""
     return os.path.isfile(target) and probe(target) == expected
+
+
+def transient(exc):
+    """True when a failed download is worth another attempt (network weather, not a wrong URL)."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in _RETRY_HTTP
+    return isinstance(exc, (urllib.error.URLError, http.client.HTTPException, OSError))
+
+
+def download(url, attempts=ATTEMPTS, backoff=BACKOFF, timeout=TIMEOUT, opener=None, sleep=time.sleep):
+    """The body at `url`, retried with exponential backoff on transient failures; SystemExit otherwise."""
+    opener = opener or urllib.request.urlopen
+    for attempt in range(1, attempts + 1):
+        try:
+            with opener(url, timeout=timeout) as response:
+                return response.read()
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+            if not transient(exc):
+                raise SystemExit("download failed (not retried): %s: %s" % (url, exc))
+            if attempt == attempts:
+                raise SystemExit("download failed after %d attempts: %s: %s" % (attempts, url, exc))
+            delay = backoff * (2 ** (attempt - 1))
+            print("attempt %d/%d failed (%s); retrying in %.0fs" % (attempt, attempts, exc, delay),
+                  file=sys.stderr)
+            sleep(delay)
 
 
 def verified(blob, want_sha256, name):
@@ -97,11 +133,7 @@ def install(name, lock, force=False, fetch=None):
         return target
     url = "https://github.com/%s/releases/download/%s/%s" % (tool["repo"], tool["tag"], asset["name"])
     print("downloading", url)
-    if fetch is None:
-        with urllib.request.urlopen(url, timeout=180) as response:
-            blob = response.read()
-    else:
-        blob = fetch(url)
+    blob = (fetch or download)(url)
     unpack(verified(blob, asset["sha256"], asset["name"]), binary, target)
     print("installed %s (%s %s, sha256 verified)" % (target, name, tool["version"]))
     return target
