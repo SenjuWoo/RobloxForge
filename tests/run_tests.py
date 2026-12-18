@@ -2095,7 +2095,7 @@ def _():
     from rbforge import check
     with tempdir() as d:
         os.makedirs(os.path.join(d, "src"))
-        # name is optional in Rojo 7.7.1; an empty tree is not.
+        # name is optional in Rojo 7.7.1 and 7.8.0; an empty tree is not.
         json.dump({"tree": {"ServerScriptService": {"$path": "src"}}},
                   open(os.path.join(d, "default.project.json"), "w"))
         got = [c for c in check.rung_structure(d)["checks"] if c["id"] == "project-map"][0]

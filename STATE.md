@@ -10,9 +10,10 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.26.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Toolchain pins only: Rojo 7.8.0,
-StyLua 2.7.0, luau-lsp 1.71.0 (full gate with `RBFORGE_REQUIRE_LUAU_LSP=1` and `rbforge check` on a
-fresh scaffold run with the new binaries).
+0.26.2 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Shipped knowledge brought to the
+0.26.1 pins (Rojo 7.8.0, StyLua 2.7.0, luau-lsp 1.71.0): `knowledge/source-manifest.json`,
+`typing-luau.md` (rules re-run on 1.71.0, two over-broad rules narrowed) and the Rojo comments in
+`check.py`; a test now fails when either file falls behind `rokit.toml`.
 
 Last known-good release: v0.26.1 (2026-12-17).
 

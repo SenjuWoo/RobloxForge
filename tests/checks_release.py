@@ -105,6 +105,30 @@ def _():
     assert not os.path.exists(os.path.join(_RELEASE_ROOT, "ROADMAP.md")), "open ideas are PLAN rows"
 
 
+@check("pins: source-manifest.json and typing-luau.md name the rokit.toml versions")
+def _():
+    # A pin move must carry the shipped knowledge with it; both files were left on the old
+    # versions once (the manifest still named Rojo 7.7.0, StyLua 2.6.0, luau-lsp 1.70.1 at 0.26.1).
+    text = open(os.path.join(_RELEASE_ROOT, "rokit.toml"), encoding="utf-8").read()
+    pins = {m.group(1).split("/")[-1].lower(): m.group(2)
+            for m in re.finditer(r'(?m)^[\w-]+\s*=\s*"([^"@]+)@([^"]+)"', text)}
+    with open(os.path.join(_RELEASE_ROOT, "knowledge", "source-manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    stale = []
+    for tool in manifest["toolchain"]:
+        repo = tool["url"].rstrip("/").split("/")[-1].lower()
+        if repo in pins and tool.get("version_snapshot") != pins[repo]:
+            stale.append("%s %s (rokit.toml %s)" % (tool["name"], tool.get("version_snapshot"), pins[repo]))
+    assert not stale, "source-manifest.json is behind rokit.toml: %s" % ", ".join(stale)
+    doc = open(os.path.join(_RELEASE_ROOT, "skills", "roblox-game-development", "references",
+                            "typing-luau.md"), encoding="utf-8").read()
+    named = re.search(r"pinned\s+`luau-lsp`\s+\(([\d.]+)\)", doc)
+    assert named and named.group(1) == pins["luau-lsp"], \
+        "typing-luau.md names luau-lsp %s, rokit.toml pins %s" % (named and named.group(1), pins["luau-lsp"])
+    verified = re.findall(r"verified on ([\d.]+)", doc)
+    assert verified and all(v == pins["luau-lsp"] for v in verified), (verified, pins["luau-lsp"])
+
+
 @check("public text: no machine user name, home path or drive layout in any tracked file")
 def _():
     tracked = _tracked()

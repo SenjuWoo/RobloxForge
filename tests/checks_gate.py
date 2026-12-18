@@ -113,7 +113,7 @@ def _():
         assert "--sourcemap=%s" % os.path.join(root, "sourcemap.json") in lsp, lsp
 
 
-@check("check: project validation accepts what rojo 7.7.1 builds - optional $path, data files, a folder mapped twice")
+@check("check: project validation accepts what rojo 7.8.0 builds - optional $path, data files, a folder mapped twice")
 def _():
     from rbforge import check as check_mod
     with tempdir() as root:

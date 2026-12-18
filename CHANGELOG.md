@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.2 - 2026-12-17
+
+The shipped knowledge now names the 0.26.1 pins; no forge behaviour change.
+
+### Fixed
+- `knowledge/source-manifest.json` listed old toolchain versions (Rojo 7.7.0, StyLua 2.6.0, Selene
+  0.31.0, luau-lsp 1.70.1, Lune 0.10.5, wally-package-types 1.6.2). Each entry now names the
+  `rokit.toml` pin, and a new test fails when the manifest or `typing-luau.md` falls behind
+  `rokit.toml`.
+- `typing-luau.md` still named luau-lsp 1.70.1 as the pinned version. It now names 1.71.0. Every
+  example and every rule an analyzer can check was re-run on luau-lsp 1.70.1 and 1.71.0 with
+  each version's pinned definitions, and both versions gave the same result for each one.
+- Two general rules in `typing-luau.md` were stated too broadly and did not reproduce as written
+  on either version. A nullable parameter can be omitted when it is the last one; it needs an
+  argument only when a parameter follows it. The "Ambiguous syntax" example now ends the previous
+  line with a name (`local x = y`), because a number literal (`local x = 1`) does not trigger it.
+- The comments on the Rojo project-map rules in `check.py` and the matching test titles now say
+  the rules were checked with Rojo 7.7.1 and 7.8.0. Both binaries were re-run on every rule.
+
 ## 0.26.1 - 2026-12-17
 
 Toolchain pins moved to the current upstream releases; no forge behaviour change.

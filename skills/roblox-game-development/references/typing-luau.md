@@ -1,8 +1,8 @@
 # Typed Luau: getting to zero `luau-lsp` errors without lying to the checker
 
-Written after taking a 72-file game from **4,815 blocking diagnostics to 0** with the pinned
-`luau-lsp` (1.70.1) and Roblox `globalTypes.d.luau`. Everything below was reproduced on that
-toolchain. Two sections matter most: what Luau actually does with table types, and what a "zero"
+Written after taking a 72-file game from **4,815 blocking diagnostics to 0** with `luau-lsp` 1.70.1
+and Roblox `globalTypes.d.luau`. The examples below were re-run on the pinned `luau-lsp` (1.71.0)
+and its definitions, with the same results as on 1.70.1. Two sections matter most: what Luau actually does with table types, and what a "zero"
 claim is allowed to mean.
 
 ## Part 1 - table types: sealed, unsealed, and optional reads
@@ -111,7 +111,7 @@ study; each had one root cause.
 
 ## Part 3 - the root causes, and which are general
 
-**General language rules** (hold in any Luau project - verified on 1.70.1):
+**General language rules** (hold in any Luau project - verified on 1.71.0):
 
 - **No default parameter values.** `function f(a: string, b: number? = nil)` is a syntax error
   (`Expected ')' ... got '='`), and one bad signature can cascade into hundreds of bogus diagnostics.
@@ -122,9 +122,10 @@ study; each had one root cause.
   if gun and not gun:IsA("Model") then gun = nil end   -- stays Instance? forever
   ```
   Keep the raw instance and a narrowed view in separate locals.
-- **A nullable type is not an optional argument.** `material: Enum.Material?` still needs an argument.
+- **A nullable type is not an optional argument.** `material: Enum.Material?` still needs an argument
+  when a parameter follows it; only trailing nullable parameters may be left out.
 - **`tostring(Enum.Material.Grass)`** is `"Enum.Material.Grass"`; payloads should send `.Name`.
-- **A line that starts with `(`** continues the previous expression: `local x = 1` then
+- **A line that starts with `(`** continues the previous expression: `local x = y` then
   `(tbl).field()` is "Ambiguous syntax: this looks like an argument list".
 
 **Case study, not a rule** (true in this project - check before assuming it elsewhere):
