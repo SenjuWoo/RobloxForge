@@ -15,16 +15,16 @@ Studio boots, and make every success claim checkable.
 `typing-luau.md` (rules re-run on 1.71.0, two over-broad rules narrowed) and the Rojo comments in
 `check.py`; a test now fails when either file falls behind `rokit.toml`.
 
-Last known-good release: v0.26.1 (2026-12-17).
+Last known-good release: v0.26.2 (2026-12-17).
 
-- Commit `072b2b302cd0eb81c2d6614e760780ab8c5eda3a`; CI (run 50215345038, including `luau-semantics`
-  with luau-lsp 1.71.0), CodeQL (run 50215344828) and Release (run 50215781523) green on it; 0 open
+- Commit `27040b53bc867559bed1dc6090219291d9114919`; CI (run 50218925625, including `luau-semantics`
+  with luau-lsp 1.71.0), CodeQL (run 50218925478) and Release (run 50219861659) green on it; 0 open
   Dependabot, code-scanning and secret-scanning alerts (checked 2026-12-17).
-- Asset `RobloxForge-v0.26.1.zip`, 1,535,938 bytes, sha256
-  `db4d255bcf566ff86308f8ca0ec742470b69cb3c7113d063fe18f9adea838948` (from the published `.sha256`;
+- Asset `RobloxForge-v0.26.2.zip`, 1,536,417 bytes, sha256
+  `1e9c3a85361439d7d600c6af585cc52bddb1bd8d433272e579ac69ff3ae4d012` (from the published `.sha256`;
   a local rebuild from the tag gives the same bytes).
 - On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge --version`
-  0.26.1 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
+  0.26.2 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
   `current` by content hash.
 - v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
   gets a new patch version.
