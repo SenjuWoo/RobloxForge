@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.26.4
-Commit: 32acce98c629
+Commit: d380e274574f
 Date: 2026-12-18
 Assessor: claude-opus-5-5, CI-downloader pass for 0.26.4: only `scripts/install_ci_tools.py` (bounded retry with backoff) and its test changed, checked by the full gate, a real pinned download and CI; dimensions this pass did not touch keep their 0.26.2 evidence
 Verdict: usable-with-gaps

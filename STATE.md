@@ -14,17 +14,16 @@ Studio boots, and make every success claim checkable.
 (`scripts/install_ci_tools.py`) retries a transient failure with bounded exponential backoff, so one
 TLS timeout no longer fails a CI or release run. No forge behaviour change.
 
-Last known-good release: v0.26.3 (2026-12-18).
+Last known-good release: v0.26.4 (2026-12-18).
 
-- Commit `32acce98c6296961bcb7b52f3f418c6ab8b83225`; CI (run 50405622095), CodeQL (run 50405621225)
-  and Release (run 50406904370, attempt 2: attempt 1 failed on a TLS handshake timeout while
-  downloading the pinned Luau toolchain, before anything was published) green on it; 0 open
-  Dependabot, code-scanning and secret-scanning alerts (checked 2026-12-18).
-- Asset `RobloxForge-v0.26.3.zip`, 1,536,642 bytes, sha256
-  `ced518303ac04cb4fae8d1b369f3efec96a695096378c3b18b1c6d0ee7813519` (the re-downloaded asset equals
-  the published `.sha256`).
+- Commit `d380e274574f81bc38c6e6305cf48f392d741dab`; local gate 387 passed, 0 failed; CI (run
+  50412330460), CodeQL (run 50412330687) and Release (run 50412851782, first attempt) green on it;
+  0 open Dependabot, code-scanning and secret-scanning alerts (checked 2026-12-18).
+- Asset `RobloxForge-v0.26.4.zip`, 1,537,580 bytes, sha256
+  `1912d26b5f63923bca8a6b569626e81b307097fe5378b1da6a4d090954bd19d4` (the re-downloaded asset equals
+  the published `.sha256` and a local `build_release.py v0.26.4` rebuild).
 - On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge --version`
-  0.26.3 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
+  0.26.4 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
   `current` by content hash.
 - v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
   gets a new patch version.
