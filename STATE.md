@@ -10,9 +10,9 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.26.3 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). AGENTS.md carries the learning
-loop: `lesson-inbox/` entries are taken on their merits, and findings about another owner's tool go
-to that owner with `lesson.py drop`. No forge behaviour change.
+0.26.4 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). The CI toolchain downloader
+(`scripts/install_ci_tools.py`) retries a transient failure with bounded exponential backoff, so one
+TLS timeout no longer fails a CI or release run. No forge behaviour change.
 
 Last known-good release: v0.26.3 (2026-12-18).
 

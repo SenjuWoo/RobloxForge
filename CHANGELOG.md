@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.26.4 - 2026-12-18
+
+CI hardening: the pinned-toolchain download retries; no forge behaviour change.
+
+### Fixed
+- `scripts/install_ci_tools.py` made one download attempt per tool, so a single TLS handshake
+  timeout failed a whole CI or release run (the first v0.26.3 release attempt failed this way and
+  passed unchanged on a re-run). A failed download is now retried up to 4 attempts with exponential
+  backoff (5, 10, 20 s) when the failure is transient: a timeout, a reset or refused connection, a
+  truncated body, HTTP 408, 429 or 5xx. Any other HTTP 4xx (a wrong pin) fails at once, and a sha256
+  mismatch is still refused without a retry. A new test drives the retry, the bound and the
+  no-retry cases with a fake connection.
+
 ## 0.26.3 - 2026-12-18
 
 Agent contract: the learning loop; no forge behaviour change.

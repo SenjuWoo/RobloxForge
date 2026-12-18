@@ -1290,6 +1290,76 @@ def _():
             mod.DEST = old_dest
 
 
+@check("installer: a transient download failure is retried with backoff, a wrong URL is not")
+def _():
+    # Release run 50406904370 (v0.26.3) failed once on a TLS handshake timeout while fetching the
+    # pinned toolchain and passed unchanged on a re-run: one network blip must not fail a release.
+    import http.client
+    import urllib.error
+    mod, _root = _ci_installer()
+
+    class _Body:
+        def __init__(self, data):
+            self.data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return self.data
+
+    def opener_for(script):
+        calls = []
+
+        def opener(url, timeout):
+            calls.append((url, timeout))
+            step = script[len(calls) - 1]
+            if isinstance(step, BaseException):
+                raise step
+            return _Body(step)
+        return opener, calls
+
+    handshake = urllib.error.URLError(TimeoutError("_ssl.c:1011: The handshake operation timed out"))
+    http503 = urllib.error.HTTPError("u", 503, "Service Unavailable", {}, None)
+    # Three distinct transient failures, then success: four calls, backoff doubling from the base.
+    opener, calls = opener_for([handshake, http503, http.client.IncompleteRead(b"x"), b"payload"])
+    slept = []
+    assert mod.download("u", attempts=4, backoff=5, timeout=7, opener=opener, sleep=slept.append) == b"payload"
+    assert len(calls) == 4 and all(t == 7 for _u, t in calls), calls
+    assert slept == [5, 10, 20], slept
+    # Bounded: every attempt fails -> a loud SystemExit after exactly `attempts` calls, no sleep after the last.
+    opener, calls = opener_for([handshake] * 3)
+    slept = []
+    try:
+        mod.download("u", attempts=3, backoff=1, opener=opener, sleep=slept.append)
+        raise AssertionError("an always-failing download returned")
+    except SystemExit as exc:
+        assert "after 3 attempts" in str(exc), exc
+    assert len(calls) == 3 and slept == [1, 2], (calls, slept)
+    # A 404 is a wrong pin, not weather: one call, no sleep.
+    opener, calls = opener_for([urllib.error.HTTPError("u", 404, "Not Found", {}, None), b"never"])
+    slept = []
+    try:
+        mod.download("u", opener=opener, sleep=slept.append)
+        raise AssertionError("a 404 was retried into success")
+    except SystemExit as exc:
+        assert "not retried" in str(exc), exc
+    assert len(calls) == 1 and slept == [], (calls, slept)
+    # A programming error is not swallowed as a network failure.
+    opener, calls = opener_for([ValueError("bug")])
+    try:
+        mod.download("u", opener=opener, sleep=slept.append)
+        raise AssertionError("a ValueError was swallowed")
+    except ValueError:
+        pass
+    # The CI defaults stay bounded (worst case well under a CI step timeout) and install() uses them.
+    assert 2 <= mod.ATTEMPTS <= 6 and mod.BACKOFF * (2 ** (mod.ATTEMPTS - 1)) <= 120, (mod.ATTEMPTS, mod.BACKOFF)
+    assert "(fetch or download)(url)" in open(mod.__file__, encoding="utf-8").read()
+
+
 @check("pins: the CI lock, rokit.toml and the scaffold's rokit.toml name the same versions")
 def _():
     mod, root = _ci_installer()
