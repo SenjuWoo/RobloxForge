@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.26.1 - 2026-12-17
+
+Toolchain pins moved to the current upstream releases; no forge behaviour change.
+
+### Changed
+- Rojo 7.7.1 -> 7.8.0, StyLua 2.6.0 -> 2.7.0 and luau-lsp 1.70.1 -> 1.71.0 in `rokit.toml`, the
+  scaffold manifest, `scripts/ci-tools.lock.json` (release-asset SHA-256 digests read from GitHub on
+  2026-12-17) and the tooling references. `rbforge types fetch` now caches the 1.71.0
+  `globalTypes.d.luau` (new pinned SHA-256).
+- luau-lsp 1.71.0 analyses with the new Luau type solver by default. The full gate with the semantic
+  examples required (`RBFORGE_REQUIRE_LUAU_LSP=1`) and `rbforge check` on a fresh `rbforge new`
+  scaffold give the same results as on 1.70.1.
+- Rojo 7.8.0 changes `rojo upload` (new endpoints and API key scopes); the forge only runs
+  `rojo build` and `rojo sourcemap`, and the project-map rules in `check.py` (optional `name` in
+  `default.project.json`, data files, a folder mapped twice, `.md` refused, empty tree refused) were
+  re-run against the 7.8.0 binary with the same outcome.
+- `upstreams.json` records the three versions as tested.
+
 ## 0.26.0 - 2026-12-15
 
 One skill per agent instead of 25, skill status by content, bounded listings and Kimi MCP wiring.

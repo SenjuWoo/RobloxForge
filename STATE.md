@@ -10,7 +10,11 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.26.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark).
+0.26.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Toolchain pins only: Rojo 7.8.0,
+StyLua 2.7.0, luau-lsp 1.71.0 (full gate with `RBFORGE_REQUIRE_LUAU_LSP=1` and `rbforge check` on a
+fresh scaffold run with the new binaries).
+
+Release v0.26.1: being published; until it is recorded here the last known-good release is v0.26.0.
 
 Last known-good release: v0.26.0 (2026-12-15).
 
@@ -26,7 +30,8 @@ Last known-good release: v0.26.0 (2026-12-15).
 - v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
   gets a new patch version.
 
-NEXT ACTION: none scheduled for the maintainer; the open rows in `PLAN.md` wait on the owner.
+NEXT ACTION: PLAN O8 (the toolchain installer cannot move an existing global rokit pin) and O9 (one
+`typing-luau.md` example no longer reproduces); the other open rows in `PLAN.md` wait on the owner.
 
 ## Build / run
 

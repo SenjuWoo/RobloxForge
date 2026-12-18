@@ -4,16 +4,16 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.26.0
+Version: 0.26.1
 Commit: 5e68833649c4
-Date: 2026-12-15
-Assessor: claude-opus-5-5, build pass for 0.26.0: scores from the gate, CLI runs and the installer run on this PC, not from memory of earlier releases
+Date: 2026-12-17
+Assessor: claude-opus-5-5, toolchain-pin pass for 0.26.1 (Rojo 7.8.0, StyLua 2.7.0, luau-lsp 1.71.0): scores re-checked against the gate and real tool runs with the new binaries; dimensions this pass did not touch keep their 0.26.0 evidence
 Verdict: usable-with-gaps
 Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON envelope, stable exit codes, bounded output, reproducible release), plus Roblox's own Studio MCP and rbx-* skills for the engine side
 
 | Dimension | Score | Evidence |
 |---|---|---|
-| Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py exit 0, 385 passed, 0 failed, 0 skipped on this tree; the live Studio paths (push, servertest, capture) were not re-run this pass and the weak-model benchmark has never run |
+| Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py with RBFORGE_REQUIRE_LUAU_LSP=1 and the pinned luau-lsp 1.71.0 / StyLua 2.7.0 first on PATH: 385 passed, 0 failed, 0 skipped; rbforge new + rbforge check on the scaffold: 10 pass, 0 skip with Rojo 7.8.0; the live Studio paths (push, servertest, capture) were not re-run this pass and the weak-model benchmark has never run |
 | Output quality (look, feel, sound, craft against the bar) | 4 | run: skills status, probe, doctor --json and capabilities measured under 8 KB (doctor --json with a live probe 5,826 bytes, a worst-case fixture held 1 KB under); usage errors return error, fix and next with stderr empty |
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: the docs cache swap test passed 20 of 20 after the retry fix (2 of 3 isolated runs failed before); installer fixtures cover edited, foreign, legacy and linked skill copies |
 | Code and data health (structure, no dead or copied leftovers) | 3 | file: one retry helper replaces two; the dead Kimi stub removed; tests/run_tests.py is still a 340 KB single runner by decision |
@@ -30,7 +30,10 @@ than the lowest score allows.
 - Live Studio paths were not exercised in this pass; their last live proof is from 0.17-0.23.
 - A weak model may load the router and skip the specialist file it names; the router table and its "read specialists/<name>/SPECIALIST.md" line are the only guard.
 
+- One `typing-luau.md` example (the optional-read trap) does not reproduce on luau-lsp 1.70.1 or 1.71.0 (PLAN O9).
+
 ## Not checked
+- Rojo 7.8.0 `serve` with the Studio plugin (only `build` and `sourcemap` ran).
 - Live Studio: push, servertest, capture, probes --run (no game client or Studio launch in this pass).
 - A live Kimi Code session with the robloxforge server enabled (PLAN O7).
 

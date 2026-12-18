@@ -17,14 +17,14 @@ improve AI reliability.
 - **Lune** — standalone Luau runtime and Roblox data tooling.
 - **run-in-roblox** — run scripts/places in Studio from CLI for automation.
 
-## Current researched versions (verified 2026-12-01 against GitHub releases)
+## Current researched versions (verified 2026-12-17 against GitHub releases)
 
 Treat these as a snapshot; verify before pinning a new project.
-- Rojo 7.7.1
+- Rojo 7.8.0
 - Rokit 1.2.0
-- StyLua 2.6.0
+- StyLua 2.7.0
 - Selene 0.33.0
-- luau-lsp 1.70.1
+- luau-lsp 1.71.0
 - Wally 0.3.2
 - Lune 0.11.2
 - wally-package-types 1.7.0
