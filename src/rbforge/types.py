@@ -17,9 +17,9 @@ from .errors import ForgeError
 
 # Pinned to a luau-lsp release. Definitions and analyzer are published together, so the pairing is
 # the upstream one rather than something invented here.
-REF = "1.70.1"
+REF = "1.71.0"
 URL = "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/%s/scripts/globalTypes.d.luau" % REF
-SHA256 = "2857efa8245485f8c25c19c018ee1ef9b46afab4efd2ea70fc3257cd3faf7080"
+SHA256 = "e722cb7e0c4f50402f29c1d60d45fa9be107a5166627b0d3fa503c307df4069f"
 
 # Project-local files win over the cache: a place may pin its own API surface.
 PROJECT_CANDIDATES = (
