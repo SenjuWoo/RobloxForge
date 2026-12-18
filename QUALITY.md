@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.26.3
-Commit: 3c70cb9fa912
+Commit: 32acce98c629
 Date: 2026-12-18
 Assessor: claude-opus-5-5, learning-loop pass for 0.26.3: only `AGENTS.md` text and the changelog changed, checked by the contract and release subsets of the gate and by CI; dimensions this pass did not touch keep their 0.26.2 evidence
 Verdict: usable-with-gaps
