@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.3 - 2026-12-18
+
+Agent contract: the learning loop; no forge behaviour change.
+
+### Changed
+- `AGENTS.md`: a `lesson-inbox/` entry is taken on its merits (applied or rejected, not only
+  reproduced as a defect) and closed with `lesson.py done <file> --into <where>`; anything learned
+  about another owner's tool, forge or skill that the next agent should not rediscover goes to that
+  owner with `lesson.py drop <owner>`. A few lines were tightened to keep the file under its 6 KB
+  ceiling.
+
 ## 0.26.2 - 2026-12-17
 
 The shipped knowledge now names the 0.26.1 pins; no forge behaviour change.

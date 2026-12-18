@@ -1,8 +1,7 @@
 # AGENTS.md - RobloxForge
 
-The one home of the agent contract (`CLAUDE.md` only points here). Building a Roblox game with the
-forge is `AI-INTEGRATION.md` and the `roblox-game-development` skill; this file is the CLI contract
-and the runbook for changing this repository.
+The one home of the agent contract (`CLAUDE.md` points here). Building a game: `AI-INTEGRATION.md`
+and the `roblox-game-development` skill; this file is the CLI contract and the repository runbook.
 
 ## Contract
 
@@ -12,11 +11,10 @@ and the runbook for changing this repository.
 - Start here: `rbforge doctor --no-probe --json` (health: `failures` lists only what is broken in
   the forge itself) -> `rbforge plan "<request>"` (a vertical-slice plan) -> `rbforge check <dir> --json`
   (the offline gate, before any Studio run).
-- Output: JSON on stdout (compact unless stdout is a terminal); progress goes to stderr. Every
-  command accepts `--json`.
+- Output: JSON on stdout (compact unless a terminal), progress on stderr; every command accepts
+  `--json`.
 - Errors: one JSON object `{"ok": false, "error": {"code", "message", "hint"}}` on stdout, stderr
-  empty. A usage error (`RBF-ARG-*`, exit 2) also carries `fix` and `next`, the exact command to run
-  next.
+  empty. A usage error (`RBF-ARG-*`, exit 2) also carries `fix` and `next`, the command to run next.
 - Exit codes: 0 ok, 1 generic, 2 bad input or a proven defect, 3 not found, 4 a dependency is
   missing so nothing was proven (`check` incomplete; `doctor` only when the forge's own files are
   missing), 5 refused. `runs --job --wait` returns 124 while the job still runs.
@@ -38,8 +36,8 @@ and the runbook for changing this repository.
 `STATE.md`, `PLAN.md`, `QUALITY.md`, `tests/`, `.github/` and `docs/archive/` are repository-only:
 in the git checkout, not in the release zip (the zip carries the changelog instead).
 
-1. `lesson-inbox/`, when present: findings other sessions left. Reproduce, fix, note it in the
-   changelog, then close each with `lesson.py done <file>`.
+1. `lesson-inbox/`, when present: take each on its merits, apply what holds or reject it,
+   and close it with `lesson.py done <file> --into <where>`.
 2. `STATE.md`: version, next action, what is proven and what is not.
 3. `PLAN.md`: open work only, one row per task with its verify command.
 4. `DECISIONS.md` before changing a policy (exit codes, what ships, what the forge never does).
@@ -54,7 +52,7 @@ in the git checkout, not in the release zip (the zip carries the changelog inste
 | `mcp_server/server.py` | the optional MCP server, thin wrappers over the same modules |
 | `templates/` | probes, kits, the starter project `rbforge new` copies, genre plans |
 | `skills/` | the catalog: `roblox-game-development` routes, 24 specialists beside it |
-| `scripts/` | `build_release.py`, `smoke_artifact.py`, `install_ci_tools.py` + `ci-tools.lock.json` |
+| `scripts/` | `build_release.py`, `smoke_artifact.py`, the CI tool installer and its lock |
 | `tests/run_tests.py`, `tests/checks_*.py` | the suite (repository-only): no pytest, no Roblox |
 
 Sources of truth: the version is `src/rbforge/__init__.py`; tool pins are `rokit.toml`; the release
@@ -84,9 +82,8 @@ python scripts/build_release.py HEAD --out dist       # the release build, twice
    and `QUALITY.md` to it (a test checks they agree).
 2. `python tests/run_tests.py` green, push `main`, then CI and CodeQL green on that exact commit with
    no open Dependabot, code-scanning or secret-scanning alert.
-3. `git tag vX.Y.Z` on that commit and push the tag. `release.yml` re-runs the suite, builds,
-   smoke-tests the unpacked zip, publishes zip + `.sha256` + `.receipt.json` and re-downloads it to
-   compare. Never move a published tag.
+3. `git tag vX.Y.Z` on that commit, push the tag. `release.yml` tests, builds, smoke-tests the zip,
+   publishes zip + `.sha256` + `.receipt.json` and re-checks the download. Never move a published tag.
 4. On this PC: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Update.ps1 -SkipPull`
    (refreshes every agent's skills), then `rbforge doctor`: every `skills` entry reads `current`.
 5. Record the commit and the asset sha256 in `STATE.md`.
@@ -97,4 +94,6 @@ python scripts/build_release.py HEAD --out dist       # the release build, twice
   `rbforge skills install|remove`.
 - Installed products, game projects and `knowledge/vendor` sources are inputs. Third-party reference
   clones are never vendored (`docs/INTEGRATIONS.md`).
+- What you learn about another owner's tool, forge or skill that the next agent should not
+  rediscover goes to that owner: `lesson.py drop <owner>`.
 - Public text names only SenjuWoo: no personal names, machine paths or session stories (tested).
