@@ -14,19 +14,17 @@ Studio boots, and make every success claim checkable.
 StyLua 2.7.0, luau-lsp 1.71.0 (full gate with `RBFORGE_REQUIRE_LUAU_LSP=1` and `rbforge check` on a
 fresh scaffold run with the new binaries).
 
-Release v0.26.1: being published; until it is recorded here the last known-good release is v0.26.0.
+Last known-good release: v0.26.1 (2026-12-17).
 
-Last known-good release: v0.26.0 (2026-12-15).
-
-- Commit `5e68833649c46a65613b138e61d7f8c6fbea75c2`; CI (run 49640515283), CodeQL (run 49640513545)
-  and Release (run 49640873277) green on it; 0 open Dependabot, code-scanning and secret-scanning
-  alerts (checked 2026-12-15).
-- Asset `RobloxForge-v0.26.0.zip`, 1,535,555 bytes, sha256
-  `c0e3c1d3c68ee3d0d029153f30fffecb9cf748a2b7db31a72e07ba32036c634e` (from the published `.sha256`;
+- Commit `072b2b302cd0eb81c2d6614e760780ab8c5eda3a`; CI (run 50215345038, including `luau-semantics`
+  with luau-lsp 1.71.0), CodeQL (run 50215344828) and Release (run 50215781523) green on it; 0 open
+  Dependabot, code-scanning and secret-scanning alerts (checked 2026-12-17).
+- Asset `RobloxForge-v0.26.1.zip`, 1,535,938 bytes, sha256
+  `db4d255bcf566ff86308f8ca0ec742470b69cb3c7113d063fe18f9adea838948` (from the published `.sha256`;
   a local rebuild from the tag gives the same bytes).
-- On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge doctor
-  --no-probe --json` exit 0, `failures` empty, every agent's skills `current` by content hash. Skill
-  listing per agent root: 408 bytes (one router) instead of 9,964 (25 skills), on 15 roots.
+- On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge --version`
+  0.26.1 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
+  `current` by content hash.
 - v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
   gets a new patch version.
 
