@@ -9,24 +9,19 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.27.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Committed, not released: release it by
-AGENTS.md "Release", then replace the block below.
+0.27.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Released.
 
-Last known-good release: v0.26.4 (2026-12-18).
+Last release: v0.27.0 (2026-12-22).
 
-- Commit `d380e274574f81bc38c6e6305cf48f392d741dab`; local gate 387 passed, 0 failed; CI (run
-  50412330460), CodeQL (run 50412330687) and Release (run 50412851782, first attempt) green on it;
-  0 open Dependabot, code-scanning and secret-scanning alerts (checked 2026-12-18).
-- Asset `RobloxForge-v0.26.4.zip`, 1,537,580 bytes, sha256
-  `1912d26b5f63923bca8a6b569626e81b307097fe5378b1da6a4d090954bd19d4` (the re-downloaded asset equals
-  the published `.sha256` and a local `build_release.py v0.26.4` rebuild).
-- On this PC: `Update.ps1 -SkipPull` under Windows PowerShell 5.1 exit 0, then `rbforge --version`
-  0.26.4 and `rbforge doctor --no-probe --json` with `failures` empty and every agent's skills
-  `current` by content hash.
-- v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
-  gets a new patch version.
+- Commit `9e96535b8eedb48d8ff5b350db5fffd9adca7661`; CI, CodeQL and Release green on it; 0 open Dependabot,
+  code-scanning and secret-scanning alerts (checked 2026-12-22).
+- Asset `RobloxForge-v0.27.0.zip`, 1,261,860 bytes, sha256
+  `8275f2abff9a5cf20b76a27136fb79a2c0d2f80577c9ce0840574e0fd526e7f8` (the re-downloaded asset equals the
+  published `.sha256`).
+- On this PC: `Update.ps1 -SkipPull` then `rbforge doctor`: every agent's skills `current`.
+- v0.25.2's tag was moved once. Never move a published tag again; a mistake gets a new patch version.
 
-NEXT ACTION: release 0.27.0. The open rows in `PLAN.md` wait on the owner.
+NEXT ACTION: the open rows in `PLAN.md` wait on the owner.
 
 ## Build / run
 
