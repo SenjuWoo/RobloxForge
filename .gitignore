@@ -6,7 +6,7 @@ __pycache__/
 tmp/
 tmp_e2e/
 
-# Local intake folder for third-party packs; the curated subset lives in knowledge/vendor.
+# Local intake folder for third-party packs; what is adopted lives in skills/.
 zToreviewandintergrateordocument/
 
 # CI tool downloads

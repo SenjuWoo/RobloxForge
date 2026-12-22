@@ -5,7 +5,7 @@ This is a **recommendation snapshot**, not an auto-install list. Pinned form:
 
 | Tool | Snapshot | Why |
 |---|---:|---|
-| Rojo | 7.8.0 | source-controlled Roblox projects |
+| Rojo | 7.8.1 | source-controlled Roblox projects |
 | Rokit | 1.2.0 | maintained toolchain manager |
 | StyLua | 2.7.0 | formatter |
 | Selene | 0.33.0 | linter |

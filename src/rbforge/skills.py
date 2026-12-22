@@ -536,14 +536,11 @@ def _write_manifest(dst, version):
 
 
 def _write_knowledge_pointer(dst, src_root):
-    vendor = os.path.join(os.path.dirname(os.path.abspath(src_root)), "knowledge", "vendor")
-    with open(os.path.join(dst, "KNOWLEDGE-PATH.txt"), "w", encoding="utf-8") as fh:
-        if os.path.isdir(vendor):
-            fh.write("knowledge/vendor is at:\n%s\n" % vendor)
-        else:
-            fh.write("knowledge/vendor was not shipped with this install.\n"
-                     "Fall back to the first-party references in this skill, or the official\n"
-                     "Roblox Creator Hub documentation.\n")
+    """Where the forge itself is, for an agent whose shell does not find `rbforge` on PATH."""
+    root = os.path.dirname(os.path.abspath(src_root))
+    with open(os.path.join(dst, POINTER), "w", encoding="utf-8") as fh:
+        fh.write("RobloxForge is at:\n%s\n\nIf `rbforge` is not on PATH, run its CLI as:\npython \"%s\" --help\n"
+                 % (root, os.path.join(root, "src", "rbforge_cli.py")))
 
 
 def backup_root():

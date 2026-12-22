@@ -23,4 +23,4 @@ Prove it:
 - rejoin restores level and quest state (if persistence is in the slice)
 - console clean
 
-Only after this works: more quests, a quest chain, equipment slots, skills, zones, bosses, parties, trading (trading needs session-locked saves first).
+Then keep going, to everything the request names: more quests, a quest chain, equipment slots, skills, zones, bosses, parties, trading (trading needs session-locked saves first).

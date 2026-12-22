@@ -1,10 +1,10 @@
 # Assets & Creator Store safety
 
-## Default to primitives
+## Pick the source by what the player sees
 
-Five Parts beat a giant free model for prototypes: faster, auditable,
-no script payload. Build with Parts/MeshParts first; import assets when
-the design actually needs them.
+Plain parts are the fastest way to prove a loop. For the finished game, use what the look needs:
+generated or Blender meshes (contracts below), procedural kits, or a sanitized Creator Store model. The
+engine limit is per mesh, not per scene: `rbforge assets check` measures an export against it.
 
 ## Before using any inserted asset
 
@@ -20,8 +20,10 @@ the design actually needs them.
 
 ## If the host model cannot see
 
-Insert -> capture viewport -> you cannot honestly say "looks good" without
-inspecting pixels. Say "captured, unverified visually."
+You cannot say "looks good" without inspecting pixels, but most of what goes wrong with an insert is
+measurable: size against the avatar (`scale-check`), floating or intersecting pieces (`world-audit`),
+clearance (`box-scan`), collision (`wall-sweep`, `group-check`), a sound with no id (`scene-audit`).
+Report those numbers and leave taste as unjudged ("Prove what you see" in `testing-debugging.md`).
 
 ## Audio/images
 

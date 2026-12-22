@@ -10,4 +10,4 @@ First playable proof:
 7. duplicate purchase blocked,
 8. plot cleanup/reset tested.
 
-Only after this works: chains of buttons, multiple plots, save/load, prestige.
+Then keep going, to everything the request names: chains of buttons, multiple plots, save/load, prestige.

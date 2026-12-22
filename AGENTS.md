@@ -33,7 +33,7 @@ and the `roblox-game-development` skill; this file is the CLI contract and the r
 
 ## Read first
 
-`STATE.md`, `PLAN.md`, `QUALITY.md`, `tests/`, `.github/` and `docs/archive/` are repository-only:
+`STATE.md`, `PLAN.md`, `QUALITY.md`, `tests/` and `.github/` are repository-only:
 in the git checkout, not in the release zip (the zip carries the changelog instead).
 
 1. `lesson-inbox/`, when present: take each on its merits, apply what holds or reject it,
@@ -62,7 +62,7 @@ file list is `PATHS` in `scripts/build_release.py`; machine state lives in `RBFO
 ## The loop
 
 ```
-python tests/run_tests.py                             # the gate; ends with a FAILED list
+python tests/run_tests.py                             # the gate, 4 processes; ends with a FAILED list
 RBFORGE_TEST_ONLY="skills" python tests/run_tests.py  # only tests whose name contains the text
 python src/rbforge_cli.py doctor --no-probe --json    # health, no Studio needed
 python scripts/build_release.py HEAD --out dist       # the release build, twice, identical bytes
@@ -92,8 +92,8 @@ python scripts/build_release.py HEAD --out dist       # the release build, twice
 
 - The forge edits an agent's config only through `rbforge agent connect|disconnect` and
   `rbforge skills install|remove`.
-- Installed products, game projects and `knowledge/vendor` sources are inputs. Third-party reference
-  clones are never vendored (`docs/INTEGRATIONS.md`).
+- Installed products and game projects are inputs. Third-party clones are never vendored
+  (`docs/INTEGRATIONS.md`).
 - What you learn about another owner's tool, forge or skill that the next agent should not
   rediscover goes to that owner: `lesson.py drop <owner>`.
 - Public text names only SenjuWoo: no personal names, machine paths or session stories (tested).

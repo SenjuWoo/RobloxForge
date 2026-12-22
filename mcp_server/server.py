@@ -124,7 +124,7 @@ def _project_analyze(a):
     "genre": {"type": "string", "description": "generic|obby|simulator|tycoon|shooter|round|"
                                                 "towerdefense|rpg|horror|survival"},
     "premise": {"type": "string"}}, "required": ["genre", "premise"]},
-      "Turn a premise into the smallest playable vertical slice plan with "
+      "Turn a premise into the first playable loop to prove (the premise stays the scope) with "
       "authority boundaries and verification steps. Use BEFORE building.")
 def _slice_plan(a):
     from rbforge import planning

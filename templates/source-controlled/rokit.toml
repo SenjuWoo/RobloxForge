@@ -2,14 +2,14 @@
 #
 # `rokit install` reads this file and puts exactly these versions on PATH, so a
 # machine, a CI runner and an agent worktree all format and typecheck
-# identically. Versions verified against upstream GitHub releases 2026-12-17;
+# identically. Versions verified against upstream GitHub releases 2026-12-22;
 # `rokit update` when you deliberately want to move.
 #
 # Every tool here is optional for a Studio-native prototype. `rbforge check`
 # reports each absent one as a skip and refuses to call the run a pass.
 
 [tools]
-rojo = "rojo-rbx/rojo@7.8.0"
+rojo = "rojo-rbx/rojo@7.8.1"
 wally = "UpliftGames/wally@0.3.2"
 wally-package-types = "JohnnyMorganz/wally-package-types@1.7.0"
 luau-lsp = "JohnnyMorganz/luau-lsp@1.71.0"

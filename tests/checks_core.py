@@ -257,3 +257,42 @@ def _():
         assert short["content"] == full["content"] == "# Actions\n"
         assert short["path"] == full["path"] == "content/en-us/input/actions.md", short["path"]
         assert short["url"] == full["url"] and short["url"], short
+
+
+@check("capabilities: a listed tool with no Studio connected needs a runtime; a connected Studio verifies it")
+def _():
+    # The Studio MCP launcher answers the handshake and lists every tool with Studio closed.
+    from rbforge import capabilities
+    tools = sorted(capabilities._LIVE_CONTROL_TOOLS | capabilities._PLAYTEST_TOOLS | capabilities._INPUT_TOOLS
+                   | capabilities._VISUAL_TOOLS | capabilities._SUBAGENT_TOOLS)
+
+    def matrix(studios, vision=None):
+        return capabilities.compute(studio_snapshot={"mcp_launcher_found": True, "mcp_probe": {
+            "responding": True, "tool_count": len(tools), "tools": tools, "studios": studios}},
+            host_vision=vision, toolchain={})
+    live = ("studio_live_control", "autonomous_playtest", "input_simulation", "visual_verification")
+    closed = matrix([])
+    assert {closed[n]["status"] for n in live} == {"runtime_required"}, {n: closed[n] for n in live}
+    assert closed["official_studio_mcp"]["fix"]
+    opened = matrix([{"id": "s1", "name": "Place"}])
+    assert {opened[n]["status"] for n in live} == {"verified"}, {n: opened[n] for n in live}
+    # A model without vision gets the probes that measure, and every probe it is sent to exists.
+    from rbforge import probes
+    blind = matrix([{"id": "s1", "name": "Place"}], vision=False)["visual_verification"]
+    assert blind["status"] == "manual_step" and "ui-audit" in blind["note"], blind
+    assert set(capabilities._MEASURED) <= {p["name"] for p in probes.catalog()}
+
+
+@check("cli: `plan` reads the genre a sentence names and keeps the whole request as the scope")
+def _():
+    from rbforge import planning
+    for request, genre in (("tower defense with waves", "towerdefense"), ("a story driven rpg", "rpg"),
+                           ("a zombie wave survival game", "survival"), ("FPS with crafting", "shooter"),
+                           ("knights of the round table", "generic"), ("a round-based murder mystery", "round"),
+                           ("cozy base decorating", "generic")):
+        assert planning.genre_of(request) == genre, (request, planning.genre_of(request))
+    request = "a tycoon where you build a ramen shop with pets and daily rewards"
+    code, out, err = _cli(["plan", request])
+    plan = json.loads(out)
+    assert code == 0 and plan["genre"] == "tycoon" and plan["scope"] == request, plan
+    assert "whole request" in plan["rule"], plan["rule"]

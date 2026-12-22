@@ -23,4 +23,4 @@ Prove it:
 - 50 enemies alive: measure the server step time and record it
 - console clean
 
-Only after this works: more tower types, upgrades, enemy types with resistances, multiple paths, co-op placement, difficulty scaling. Enemies stay data on the server; clients draw them.
+Then keep going, to everything the request names: more tower types, upgrades, enemy types with resistances, multiple paths, co-op placement, difficulty scaling. Enemies stay data on the server; clients draw them.

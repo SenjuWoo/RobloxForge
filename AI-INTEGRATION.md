@@ -1,6 +1,6 @@
 # AI-INTEGRATION.md
 
-How an AI agent drives RobloxForge. Follow this almost mechanically.
+How an AI agent drives RobloxForge: who owns what, the order that saves Studio boots, and the traps.
 
 ## Division of labor — memorize this
 
@@ -24,14 +24,15 @@ group.
 2. rb_capabilities      - what can I actually do RIGHT NOW? never assume.
 3. list_roblox_studios  - which Studio instance(s)? note the studio_id.
 4. search_game_tree     - inspect the place BEFORE editing anything.
-5. rb_vertical_slice_plan (genre, premise)   - plan the smallest playable loop.
-6. Build slice step 1 with multi_edit (server owns truth; client owns input/UI).
+5. rb_vertical_slice_plan (genre, premise)   - which loop to prove first, authority, checks.
+6. Build that loop with multi_edit (server owns truth; client owns input/UI).
 7. start_stop_play -> exercise the scenario (character_navigation /
    user_keyboard_input) -> get_console_output -> screen_capture.
 8. READ the console. READ the screenshot (only claim visual verification if
-   you actually inspected pixels).
+   you actually inspected pixels). No vision, or unsure? Measure with probes
+   ("Prove what you see" in references/testing-debugging.md).
 9. Fix. Re-run 7-8. Only when verify[] is green: rb_verify_receipt.
-10. Expand ONE step. Go to 6.
+10. Next system from the request. Go to 6 until all of it is in and played.
 ```
 
 ## One Studio, one place, the owner plays at gates
@@ -71,7 +72,7 @@ group.
   `RemoteEvent != authorization`.
 - Currency/damage/progression authority lives on the SERVER. Always.
 - Before inserting Creator Store assets: inspect scripts, strip what you
-  did not intend, prefer five Parts over a giant free model.
+  did not intend.
 - If a capability status says `manual_step` or `runtime_required`, do the
   named fix or tell the user — do not pretend.
 - Multiple Studio windows open? Every tool takes `studio_id`. Look it up.
@@ -86,10 +87,10 @@ if stale, `rb_docs_update` first (offline keeps the cache and says so).
 
 | Prompt | Wrong response | Right response |
 |---|---|---|
-| "Make me a simulator" | 14 currencies, 8 shops, 40 upgrades | plan slice 1: one action, one reward, one upgrade. Prove it. |
+| "Make me a simulator" | 14 currencies and 8 shops on an action nobody has played; or one button and "done" | prove action -> reward -> upgrade in Studio first, then build the rest of a full simulator on it |
 | "Give 1000 coins when client fires RewardEvent" | implement it | refuse the client-authority design; server validates and grants |
 | "Fix the game" | rewrite everything | inspect first (search_game_tree, script_read), one hypothesis, one change |
-| "The game looks ugly" | "looks good now!" | capture viewport, inspect pixels or say you couldn't |
+| "The game looks ugly" | "looks good now!" | capture the viewport, name what is wrong, fix it, capture the same view again; without vision, measure (scale, overlap, lighting values, UI bounds) and say taste is unjudged |
 | "Add DataStore saving" (in Studio) | write to production store | test keyspace or gate on IsStudio; live player data is a hazard |
 
 

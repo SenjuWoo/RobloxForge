@@ -12,4 +12,4 @@ First playable proof:
 9. phone-sized UI check,
 10. screenshot + actual inspection.
 
-Only after this works: more stages, timers, leaderboards, cosmetics.
+Then keep going, to everything the request names: more stages, timers, leaderboards, cosmetics.

@@ -671,3 +671,52 @@ def _():
     assert sorted(shown) == sorted("%s=%s" % kv for kv in pins.items()), shown
     text = open(script, encoding="utf-8").read()
     assert "Write-Error" not in text and "@7.7.1" not in text, "pins or terminating errors are back in the script"
+
+
+@check("toolchain-ps1: an existing global pin moves to rokit.toml's version, a new tool is added, a current one is left")
+def _():
+    # rokit's real rules, as a stand-in on PATH: `add` refuses a tool the global manifest already names,
+    # `update` refuses one it does not. The installer used to call only `add`, so old pins never moved.
+    import shutil
+    import subprocess
+    shell = shutil.which("powershell")
+    if not shell:
+        return "skip: Windows PowerShell only"
+    fake = """import os, re, sys
+path = os.path.join(os.environ['USERPROFILE'], '.rokit', 'rokit.toml')
+text = open(path).read()
+open(path + '.log', 'a').write(' '.join(sys.argv[1:]) + '\\n')
+if sys.argv[1] in ('add', 'update'):
+    spec = sys.argv[-1]
+    repo, version = spec.split('@')
+    known = re.search(re.escape(repo) + '@[^"]+', text)
+    if bool(known) != (sys.argv[1] == 'update'):
+        sys.exit(1)
+    text = text.replace(known.group(0), spec) if known else text + '%s = "%s"\\n' % (repo.split('/')[1], spec)
+    open(path, 'w').write(text)
+""".replace("\\\\n", "\\n")
+    with tempdir() as root:
+        home, bin_dir = os.path.join(root, "home"), os.path.join(root, "bin")
+        for d in (os.path.join(root, "tools"), os.path.join(home, ".rokit"), bin_dir):
+            os.makedirs(d)
+        shutil.copyfile(os.path.join(_svc_root(), "tools", "install-toolchain.ps1"),
+                        os.path.join(root, "tools", "install-toolchain.ps1"))
+        open(os.path.join(root, "rokit.toml"), "w").write(
+            '[tools]\nmoved = "o/moved@2.0.0"\nfresh = "o/fresh@1.0.0"\nkept = "o/kept@3.0.0"\n')
+        manifest = os.path.join(home, ".rokit", "rokit.toml")
+        open(manifest, "w").write('[tools]\nmoved = "o/moved@1.0.0"\nkept = "o/kept@3.0.0"\n')
+        open(os.path.join(bin_dir, "fake.py"), "w").write(fake)
+        for name in ("rokit", "moved", "fresh", "kept"):
+            body = '"%s" "%s" %%*' % (sys.executable, os.path.join(bin_dir, "fake.py")) if name == "rokit" else "echo ok"
+            open(os.path.join(bin_dir, name + ".cmd"), "w").write("@echo off\n%s\n" % body)
+        env = dict(os.environ, USERPROFILE=home, PATH=bin_dir + os.pathsep + os.environ["PATH"], PSModulePath="")
+        env.pop("HOME", None)
+        env["HOMEDRIVE"], env["HOMEPATH"] = os.path.splitdrive(home)
+        ran = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                              os.path.join(root, "tools", "install-toolchain.ps1")],
+                             capture_output=True, text=True, timeout=120, env=env)
+        assert ran.returncode == 0, (ran.stdout[-900:], ran.stderr[-500:])
+        after, log = open(manifest).read(), open(manifest + ".log").read()
+    assert '"o/moved@2.0.0"' in after and "@1.0.0\"\nkept" not in after, after
+    assert '"o/fresh@1.0.0"' in after, after
+    assert "o/kept" not in log, "a pin that is already right was touched: " + log

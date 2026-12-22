@@ -1,33 +1,34 @@
-# Roblox development loop — weak-model-safe vertical slices
+# Roblox development loop: prove a loop, then build the rest on it
 
-The fastest path to a good Roblox game is **not** implementing the whole design.
-It is proving one complete loop and expanding from evidence.
+The fastest path to a finished Roblox game is proving one complete loop in Studio, then building the
+rest of the request on it system by system. The slices below are the **first checkpoint** per genre,
+not the size of the game: when the request asks for more, stopping there is unfinished work.
 
 ## Universal loop
 
 1. **Inspect** the current place. Never assume blank Baseplate.
 2. **State the player loop** in one sentence.
-3. **Choose the smallest playable slice** that proves it.
+3. **Choose the first playable slice** that proves it.
 4. **Assign authority**: server truth, client input/presentation, shared contracts.
 5. **Build only that slice.**
 6. **Playtest the actual scenario.**
 7. **Read Output / runtime state.**
 8. **Capture the viewport and inspect it if vision exists.**
 9. **Fix the first real failure.**
-10. Repeat until the slice is proven; only then expand.
+10. Repeat until the slice is proven, then take the next system from the request.
 
 ## Obby slice
 
 Spawn -> 2-3 obstacles -> checkpoint -> die -> respawn at checkpoint -> finish.
 
-Do not build 50 stages before checkpoint/respawn is proven.
+Prove checkpoint/respawn before building the other 50 stages.
 
 ## Simulator slice
 
 Perform action -> server validates -> server grants reward -> UI reflects truth ->
 buy one upgrade -> upgrade changes action/reward -> repeat.
 
-Do not add pets/rebirths/shops before this loop works.
+Pets, rebirths and shops go on top once this loop works.
 
 ## Tycoon slice
 

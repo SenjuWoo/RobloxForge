@@ -22,7 +22,7 @@ Studio plugin (sends the DataModel tree so requires and instance paths type-chec
 ```toml
 # rokit.toml (commit it; run `rokit install`)
 [tools]
-rojo = "rojo-rbx/rojo@7.8.0"
+rojo = "rojo-rbx/rojo@7.8.1"
 wally = "UpliftGames/wally@0.3.2"
 lune = "lune-org/lune@0.11.2"
 stylua = "JohnnyMorganz/StyLua@2.7.0"

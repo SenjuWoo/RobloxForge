@@ -89,9 +89,10 @@ occupancy = clamp(0.5 + (h - yCentre) / (RES * min(sqrt(1 + slope^2), 6)), 0, 1)
 `slope` the height gradient. Write it with `Terrain:WriteVoxels` per region. The surface then sits at
 the height you asked for, so props and abutments can be seated with a downward ray and stay seated.
 
-## Lighting presets (pick one, then stop)
+## Lighting starting points
 
-Set these through `execute_luau` in Edit mode; they are plain property writes.
+Set these through `execute_luau` in Edit mode; they are plain property writes. They show which
+properties work together; the values belong to the game's own mood and time of day, judged from captures.
 
 ```lua
 --!strict
@@ -149,7 +150,7 @@ Variants worth having on hand (same block, three numbers changed):
 | Night neon | 0.2 | 0.8 | 0.18 | +0.25 |
 
 Rules:
-- **One preset per place.** Stacking warm `ColorCorrection` on a warm atmosphere
+- **One coherent setup per place** (or per zone, switched on the client). Stacking warm `ColorCorrection` on a warm atmosphere
   gives the orange plastic look that reads as AI slop.
 - **`FogEnd` beyond the map's diagonal is wasted**; below it, distant geometry pops.
 - **Delete existing effects before adding yours** — a place that already has four

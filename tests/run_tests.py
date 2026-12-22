@@ -22,6 +22,43 @@ from rbforge import errors as err_mod  # noqa: E402
 
 PASS, FAIL, SKIPPED = [], [], []
 
+
+def _sharded(jobs):
+    """Run this file as `jobs` processes, each taking every jobs-th test, and merge their reports.
+
+    Processes, not threads: tests swap module globals and environment variables. Each child sees the same
+    test order, so a failure reproduces with RBFORGE_TEST_ONLY=<name> in one process.
+    """
+    import subprocess
+    kids = []
+    for i in range(jobs):
+        log = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+        env = dict(os.environ, RBFORGE_TEST_SHARD="%d/%d" % (i, jobs), PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        kids.append((subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=env, stdout=log,
+                                      stderr=subprocess.STDOUT), log))
+    totals, tail, broken = [0, 0, 0], [], 0
+    for i, (proc, log) in enumerate(kids):
+        code = proc.wait()
+        log.seek(0)
+        body, mark, summary = log.read().rpartition("== shard summary ")
+        sys.stdout.write(body if mark else summary)
+        if not mark:  # the child died before its summary: that is a failure, never a smaller total
+            broken += 1
+            tail.append("  FAILED: shard %d/%d ended with exit %s and no summary" % (i, jobs, code))
+            continue
+        head, _, rest = summary.partition("\n")
+        totals = [a + int(b) for a, b in zip(totals, head.split())]
+        tail += [line for line in rest.splitlines() if line.strip()]
+    print("\n%d passed, %d failed, %d skipped" % (totals[0], totals[1] + broken, totals[2]))
+    print("\n".join(tail))
+    return 1 if totals[1] or broken or not totals[0] else 0
+
+
+if __name__ == "__main__" and not os.environ.get("RBFORGE_TEST_SHARD") and not os.environ.get("RBFORGE_TEST_ONLY"):
+    _jobs = int(os.environ.get("RBFORGE_TEST_JOBS") or min(4, os.cpu_count() or 1))
+    if _jobs > 1:
+        sys.exit(_sharded(_jobs))
+
 # Every temp folder a test (or the code under test) makes is removed when the run ends. Helpers that
 # hand a folder to a child process cannot clean it up themselves, and a run used to leave dozens behind.
 _MADE_DIRS = []
@@ -119,6 +156,8 @@ def _isolated_home():
 
 
 _ONLY = os.environ.get("RBFORGE_TEST_ONLY")  # substring filter for a quick local loop; CI never sets it
+_SHARD = [int(n) for n in (os.environ.pop("RBFORGE_TEST_SHARD", "") or "0/1").split("/")]  # set by _sharded
+_SEEN = [0]
 
 
 
@@ -127,6 +166,10 @@ def check(name):
     def deco(fn):
         if _ONLY and _ONLY not in name:
             return fn
+        if fn.__name__ == "_":  # a registered test; a check nested inside one must not shift the split
+            _SEEN[0] += 1
+            if _SEEN[0] % _SHARD[1] != _SHARD[0]:
+                return fn
         started = time.perf_counter()
         try:
             # A test that cannot run its subject returns "skip: <why>". That is never counted as a
@@ -201,16 +244,6 @@ def _():
         st = docs_mod.read_state()
         # allow_network=False skips refresh entirely - cache intact, no error written
         assert docs_mod.cache_present() and before is False
-
-
-@check("docs: member query hits owning class (ProcessReceipt)")
-def _():
-    from rbforge import docs
-    if not docs.cache_present():
-        return
-    r = docs.search("ProcessReceipt", limit=3)
-    paths_ = [x["path"] for x in r["results"]]
-    assert any("MarketplaceService" in p for p in paths_), paths_
 
 
 @check("docs: read rejects path escape")
@@ -1066,21 +1099,6 @@ def _():
     assert info["free_path_is_default"] is True
     assert "free" in info["note"].lower()
 
-@check("free-stack: search_asset filters match the live schema spelling")
-
-
-def _():
-    """`priceFilter` is lowercase and only valid with scope=creator_store.
-    A doc with `priceFilter="Free"` is not a style nit - the call is rejected."""
-    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "skills", "roblox-game-development", "references")
-    text = open(os.path.join(root, "free-stack.md"), encoding="utf-8").read()
-    assert 'priceFilter="Free"' not in text
-    assert 'scope="CreatorStore"' not in text
-    assert 'priceFilter="free"' in text
-    assert 'scope="creator_store"' in text
-
-
 # ---------------------------------------------------------------- new project
 
 @check("new: one command yields a gated project with a filled-in plan")
@@ -1202,14 +1220,6 @@ def _():
         files = {f["file"] for f in res["findings"]}
         assert files == {"src/a.server.luau"}, files
         assert res["files_skipped"] == 1
-
-@check("skills: router links the debugging playbook and the probes")
-def _():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ref = os.path.join(root, "skills", "roblox-game-development")
-    skill = open(os.path.join(ref, "SKILL.md"), encoding="utf-8").read()
-    assert "references/debugging-playbook.md" in skill and "rb_studio_probe" in skill
-    assert os.path.isfile(os.path.join(ref, "references", "debugging-playbook.md"))
 
 @check("mcp: probe and traps tools are registered")
 def _():
@@ -2556,17 +2566,7 @@ def _():
     assert "removed = created.Parent == nil" in code, "temporary replacement removal is not verified"
 
 
-@check("release: version, changelog and STATE agree")
-def _():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    import rbforge
-    state = open(os.path.join(root, "STATE.md"), encoding="utf-8").read()
-    changelog = open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8").read()
-    assert ("0.13.5 (pre-1.0" in state) or ("%s (pre-1.0" % rbforge.__version__ in state), state[:400]
-    assert changelog.split("\n## ")[1].startswith(rbforge.__version__ + " "), changelog[:200]
-
-
-@check("skills: an installed skill carries a pointer to vendored knowledge")
+@check("skills: an installed skill names the checkout and a CLI command that runs without PATH")
 def _():
     from rbforge import skills
     with tempdir() as d:
@@ -2579,7 +2579,10 @@ def _():
         pointer = os.path.join(d, "roblox-game-development", "KNOWLEDGE-PATH.txt")
         assert os.path.isfile(pointer), out
         text = open(pointer, encoding="utf-8").read()
-        assert "knowledge/vendor is at:" in text or "was not shipped" in text, text
+        import subprocess
+        cli = re.search(r'python "([^"]+)" --help', text).group(1)
+        ran = subprocess.run([sys.executable, cli, "--version"], capture_output=True, text=True, timeout=60)
+        assert ran.returncode == 0 and ran.stdout.startswith("rbforge "), (text, ran.stderr)
 
 
 @check("verification: screenshot inspection is labelled as an attestation")
@@ -5596,63 +5599,6 @@ def _():
     assert not bad, "Luau samples that do not parse: %s" % ", ".join(bad)
 
 
-@check("docs: persistence - the ProfileStore sample uses the real API and names the failed-read rule")
-def _():
-    text = _ref("persistence.md")
-    assert "ListenToRelease(" not in text.replace("There is no `ListenToRelease`", ""), \
-        "ListenToRelease is ProfileService; ProfileStore has no such method"
-    assert "OnSessionEnd:Connect(" in text and "OnSessionEnd =" not in text
-    assert "a failed read is not a new player" in text.lower()
-    assert "T038" in text
-    assert "30-minute" not in text, "ProfileStore steals a session after 40 s, not 30 minutes"
-
-
-@check("docs: sharp-edges - every trap carries an evidence tag and the false ones are gone")
-def _():
-    text = _ref("sharp-edges.md")
-    body = text.split("## Agent traps")[0]
-    items = re.findall(r"(?ms)^- (.*?)(?=^- |^## |\Z)", body.split("## Players and characters", 1)[1])
-    assert len(items) >= 40, len(items)
-    untagged = [i[:70] for i in items if not re.search(r"\((docs|live[^)]*|field)\)", i)]
-    assert not untagged, "traps without an evidence tag: %r" % untagged
-    assert "No `+=`" not in text and "pre-parser" not in text, "compound assignment runs in execute_luau"
-    assert "not `player.Character` at connect time" not in text
-    for stale in ("225-panel", "PineTier", "midpoint-only"):
-        assert stale not in text, "project case note %r belongs in sightlines-and-openings.md" % stale
-    assert "midpoint-only" in _ref("sightlines-and-openings.md")
-    assert "No `+=`" not in _ref("studio-mcp.md")
-
-
-@check("docs: stale or project-specific advice is gone from the references")
-def _():
-    live = _ref("live-iteration.md")
-    assert "There is no save tool" not in live and "save_place" in live
-    assert "http.server" not in live and "HttpEnabled" not in live, "rbforge push replaced the HTTP pull"
-    assert "rbforge push" in live
-    arch = _ref("architecture.md")
-    assert "Authored or generated" in arch and "GetPlayers()" in arch and "ServerReady" in arch
-    assert "pcall(service.SetupPlayer" not in arch, "the loader must not swallow player-setup errors"
-    anim = _ref("animation.md")
-    assert anim.index("Choose the route first") < anim.index("A procedural gait")
-    assert "put a `PointLight` on the camera" not in anim
-    assert "AnimationConstraint" in anim.split("## The additive layer")[0], "joint helper must come first"
-    assets = _ref("assets.md")
-    assert "above ~6 seconds" not in assets
-    assert "Skinned mesh with bones" in assets
-    design = _ref("game-design.md")
-    assert "time dilation" not in design and "exactly one source and one sink" not in design
-    net = _ref("security-networking.md")
-    assert "Do not hand-roll the schema layer" not in net and "only when measured" in net
-    assert "InvokeClient" in net and "FilterStringAsync" in net
-    ui = _ref("ui-mobile.md")
-    assert "ScreenInsets" in ui and "Activated" in ui and "gameProcessed" in ui
-    assert ui.index("Build it the plain way first") < ui.index("Fusion 0.3")
-    world = _ref("worldbuilding-lighting.md")
-    assert "Build it once, in Edit, and save it" in world
-    perf = _ref("performance.md")
-    assert "SetStateEnabled" in perf and "AnimationController" in perf and "foreground" in perf
-
-
 @check("docs: current-engine - every class it names exists in the creator-docs cache")
 def _():
     from rbforge import paths
@@ -5670,12 +5616,10 @@ def _():
     assert not missing, "classes named in current-engine.md that the engine reference does not have: %s" % missing
 
 
-@check("skill: router points at the specialist skills, both new references and the right tool count")
+@check("skill: the router names every shipped specialist, nothing that is not shipped, and stays small")
 def _():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     skill = open(os.path.join(root, "skills", "roblox-game-development", "SKILL.md"), encoding="utf-8").read()
-    assert "all 41 live tools" in skill and "38 live tools" not in skill and "34 live tools" not in skill
-    assert "rbforge audit" in skill and "rbforge new" in skill
     for name in re.findall(r"`(roblox-[a-z-]+)`", skill):
         assert os.path.isfile(os.path.join(root, "skills", name, "SKILL.md")), \
             "router names a skill that is not shipped: %s" % name
@@ -5818,30 +5762,6 @@ def _():
             live.Session = orig
 
 
-@check("docs: field lessons from the second production project are in the references")
-def _():
-    need = {
-        "studio-mcp.md": ["Bring Studio to the front", "LOD seams", "Several StudioMCP clients share Studio",
-                          "keyDown", "The person at the PC", "GPU-heavy"],
-        "sharp-edges.md": ["Raycasts obey collision groups", "params.CollisionGroup",
-                           "after it has a parent", "RootPriority", "Beam", "RespectCanCollide",
-                           "PreloadAsync", "PositionType", "cannot be compared"],
-        "assets.md": ["Measure the orientation once", "(-x, z, y)", "Vertex colours"],
-        "worldbuilding-lighting.md": ["occupancy", "Audit the built world", "Mud", "Decay"],
-        "testing-debugging.md": ["DebugHandsOff", "humanoid:Move", "real Play restart", "Stage scenes"],
-        "animation.md": ["CreateHumanoidModelFromDescriptionAsync", "BallSocketConstraint", "contact sheet"],
-        "ui-mobile.md": ["LastInputTypeChanged", "Every hint you show for touch"],
-    }
-    for name, phrases in need.items():
-        text = _ref(name)
-        for p in phrases:
-            assert p in text, "%s lacks %r" % (name, p)
-    # The contradicted first-party tip is gone: no unconditional 180-degree yaw for imported meshes.
-    assert "Place each segment with\n  a 180" not in _ref("assets.md")
-    # Samples in the lighting reference no longer use the deprecated parent argument.
-    assert not re.search(r'Instance\.new\("\w+",\s*\w', _ref("worldbuilding-lighting.md"))
-
-
 # ---------------------------------------------------------------- 0.21.0 one-instance QA, current APIs
 
 @check("agents: connect writes a stable interpreter, not an app's private venv")
@@ -5905,39 +5825,6 @@ def _():
     assert "T046" not in _trap_ids("src/server/a.luau", "actionDone:Fire(result)\n")
     from rbforge import traps
     assert traps.catalog()["T046"] == "docs"
-
-
-@check("docs: one-instance QA, active ragdoll, shared world state and current APIs are in the references")
-def _():
-    need = {
-        "testing-debugging.md": ["Proving it in one Studio instance", "QaSlot", "Puppets", "The Pilot",
-                                 "InputBinding:Fire", "Player:Move", "Clock.advance", "proof ladder",
-                                 "let a bot play them"],
-        "studio-mcp.md": ["plugin rights", "ExecuteMultiplayerTestAsync", "scripted camera ignores",
-                          "One Studio, one operator"],
-        "sharp-edges.md": ["what it ignores must fade", "LocalTransparencyModifier",
-                           "simulated by that player's client", "Firing an input action does not walk",
-                           "A reference named like a function", "Vector3.yAxis:Cross"],
-        "animation.md": ["Active ragdoll", "IsKinematic", "MaxTorque", "Throw the whole body",
-                         "MaxFrictionTorque", "PlatformStand", "IKControl"],
-        "current-engine.md": ["InputBindingType.Scriptable", "LogCustomEvent", "LevelOfDetail",
-                              "PlaybackRegion", "CreateEditableMeshAsync", "MaxPlayers", "SetTeleportData",
-                              "NPCs (even on an R15 rig)"],
-        "persistence.md": ["World facts every server must agree on", "applied", "best effort",
-                           "lose the acknowledgement", "45 days"],
-        "development-loop.md": ["Delegating build work", "integrator's files", "one Studio and one operator"],
-    }
-    for name, phrases in need.items():
-        text = _ref(name)
-        for p in phrases:
-            assert p in text, "%s lacks %r" % (name, p)
-    # The 0.20.0 advice to fight through MCP keystrokes is gone.
-    assert "send one keyboard macro" not in _ref("testing-debugging.md")
-    # A forge that teaches InputAction:Fire as the route would teach a deprecated call.
-    for name in ("testing-debugging.md", "sharp-edges.md"):
-        for line in _ref(name).splitlines():
-            if "InputAction:Fire" in line:
-                assert "deprecated" in line.lower() or "deprecated" in _ref(name), (name, line)
 
 
 # ---------------------------------------------------------------- 0.22.0 streaks, forensics, run ledger
@@ -6229,13 +6116,9 @@ def _():
     assert buf.getvalue().strip() == "rbforge %s" % __version__, buf.getvalue()
 
 
-@check("docs: studio mcp surface matches the 2026-11-24 handshake and no stale tool name survives")
+@check("docs: no renamed Studio MCP tool is still taught")
 def _():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    mcp = _ref("studio-mcp.md")
-    assert "**41 tools**" in mcp, "studio-mcp.md does not state the live count"
-    for name in ("get_roblox_skill", "list_roblox_skills", "video_capture", "list_plugin_actions", "open_plugin"):
-        assert "`%s`" % name in mcp, "studio-mcp.md lacks %s" % name
     stale = re.compile(r"`list_skills`|`skill`|skill \"rbx-|\b14 (built-in|maintained)")
     hits = []
     for base, _dirs, files in os.walk(os.path.join(root, "skills")):
@@ -6244,27 +6127,9 @@ def _():
                 p = os.path.join(base, f)
                 for i, line in enumerate(open(p, encoding="utf-8"), 1):
                     # A line that names the old tool as the old name (a changelog of the surface) is fine.
-                    if stale.search(line) and not re.search(r"(?i)renamed|old name", line):
+                    if stale.search(line) and not re.search(r"(?i)renamed|old name|older builds|^builds call", line):
                         hits.append("%s:%d: %s" % (os.path.relpath(p, root), i, line.strip()[:90]))
     assert not hits, "renamed Studio MCP tools still taught:\n" + "\n".join(hits)
-    skills = _ref("assistant-skills.md")
-    listed = set(re.findall(r"`(rbx-[a-z0-9-]+)`", skills))
-    assert len(listed) >= 17, "assistant-skills.md lists %d rbx-* skills, Studio shows 17" % len(listed)
-
-
-@check("docs: streak lessons - repeat runs, console before Stop, refusal reasons, oracles, input owners")
-def _():
-    need = {
-        "testing-debugging.md": ["--repeat", "--restart", "rbforge runs", "before anything stops Play",
-                                 "refusal reason", "the design's outcome", "world a player would have",
-                                 "unreachable", "Give tuning a budget"],
-        "debugging-playbook.md": ["silently refused", "console_log"],
-        "sharp-edges.md": ["Two handlers on one input action"],
-    }
-    for name, phrases in need.items():
-        text = _ref(name)
-        for p in phrases:
-            assert p in text, "%s lacks %r" % (name, p)
 
 
 def _worktree_fixture(root):
@@ -6581,31 +6446,6 @@ def _():
                                + _struct.pack("<II", len(blob), 0x4E4F534A) + blob + bin_chunk)
         ok = assets.inspect_export(path, require_uv=True)
         assert ok["status"] == assets.STATUS_WITHIN and not ok["meshes_without_uv"] and "warning" not in ok, ok
-
-
-@check("docs: long-run field notes are in the references and the scaffold ships a receipt template")
-def _():
-    need = {
-        "testing-debugging.md": ["--detach", "rbforge runs --job", "RBF-STUDIO-004", "source_sha256",
-                                 "--sessions 2", "neutral state", "Retry the intent", "No receipt per task",
-                                 "save-check", "Release discipline"],
-        "performance.md": ["66 ms", "WindowFocused", "SLIM"],
-        "ui-mobile.md": ["get_roblox_skill", "Offline layout spec", "DisplayOrder", "Binding1"],
-        "assets.md": ["export_texcoords", "--require-uv", "Weld before you decimate", "byte-identical",
-                      "5 and 20 studs"],
-        "sharp-edges.md": ["stuck detector", "scripted lift", "not `sed`"],
-        "development-loop.md": ["One integrator makes those edits", "git worktree remove"],
-    }
-    for name, phrases in need.items():
-        text = _ref(name)
-        for p in phrases:
-            assert p in text, "%s lacks %r" % (name, p)
-    from rbforge import scaffold
-    with tempdir() as d:
-        target = os.path.join(d, "g")
-        files = scaffold.scaffold(target, "obby")["files"]
-        # 0.24.0 reverses the receipt template: thin QA, the ledger and the commit are the record.
-        assert not any(f.startswith("docs/evidence") for f in files)
 
 
 @check("jobs: an abbreviated --detach never re-detaches, the lock is taken at start, doctor skips its probe")
@@ -7112,28 +6952,6 @@ def _():
     assert "table.concat(skippedNames, \", \", 1, math.min" not in code, "the skip list must not be cut silently"
 
 
-@check("docs: rebuild lessons - shells, connection, captures, collision, scale, one-instance QA, human gates")
-def _():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ai = open(os.path.join(root, "AI-INTEGRATION.md"), encoding="utf-8").read()
-    for p in ("Git Bash", "--detach", "rbforge capture", "rbforge save", "--only", "owner plays"):
-        assert p in ai, "AI-INTEGRATION.md lacks %r" % p
-    shim = open(os.path.join(root, "rbforge"), "rb").read()
-    assert shim.startswith(b"#!/bin/sh\n") and b"\r" not in shim and b"src/rbforge_cli.py" in shim
-    assert "rbforge text eol=lf" in open(os.path.join(root, ".gitattributes"), encoding="utf-8").read()
-    build = open(os.path.join(root, "scripts", "build_release.py"), encoding="utf-8").read()
-    assert '"rbforge.cmd", "rbforge"' in build, "the release zip must carry the shim"
-    assert "build_release.py" in open(os.path.join(root, ".github", "workflows", "release.yml"),
-                                      encoding="utf-8").read(), "release.yml must build through the script"
-    mcp = _ref("studio-mcp.md")
-    assert "2026-12-02" in mcp and "rbforge capture" in mcp
-    assert "the agent's own MCP connection then has to find Studio again" not in mcp, "item 2 no longer reproduces"
-    td = _ref("testing-debugging.md")
-    for p in ("qa-minimal", "dev-bridge", "exec FILE --shared", "owner plays"):
-        assert p in td, "testing-debugging.md lacks %r" % p
-    assert "The scaffold ships `docs/evidence/TEMPLATE.md`" not in td
-
-
 # Newer checks live beside this file as tests/checks_<area>.py, one file per area, so two sessions can
 # add tests without editing the same 7000 lines. Each runs in this module's namespace: `check`, `tempdir`,
 # `_fake_session`, `installed_tree` and every other helper above are in scope, with no import needed.
@@ -7145,7 +6963,10 @@ for _extra in sorted(os.listdir(os.path.dirname(os.path.abspath(__file__)))):
 
 
 if __name__ == "__main__":
-    print("\n%d passed, %d failed, %d skipped" % (len(PASS), len(FAIL), len(SKIPPED)))
+    if _SHARD[1] > 1:
+        print("== shard summary %d %d %d" % (len(PASS), len(FAIL), len(SKIPPED)))
+    else:
+        print("\n%d passed, %d failed, %d skipped" % (len(PASS), len(FAIL), len(SKIPPED)))
     for name, why in SKIPPED:
         print("  SKIPPED: %s -> %s" % (name, why))
     for name, exc in FAIL:

@@ -101,11 +101,24 @@ if ($code -ne 0) { Write-Warning "self-install exited $code" }
 # directory that pins the tool, which makes `rbforge check` fail (not skip)
 # for fixture roots. Adding globally keeps the shims working everywhere.
 $failed = 0
+$globalManifest = Join-Path $HOME '.rokit\rokit.toml'
+$globalPins = @{}
+if (Test-Path -LiteralPath $globalManifest -PathType Leaf) { $globalPins = Read-RokitPins $globalManifest }
 foreach ($name in $pins.Keys) {
   $t = $pins[$name]
-  Write-Host "-> rokit add --global $t"
-  $code = Invoke-Native $rokit.Source @('add', '--global', $t)
-  if ($code -ne 0) { $failed++; Write-Warning "add $t exited $code" }
+  if ($globalPins[$name] -eq $t) {
+    Write-Host "-> $t is already the global pin"
+    continue
+  }
+  # `add` refuses a tool the global manifest already has (and --force leaves its old version there), so an
+  # existing entry moves with `update`; `add` is for a tool that is not there yet.
+  Write-Host "-> rokit update --global $t"
+  $code = Invoke-Native $rokit.Source @('update', '--global', $t)
+  if ($code -ne 0) {
+    Write-Host "-> rokit add --global $t"
+    $code = Invoke-Native $rokit.Source @('add', '--global', $t)
+  }
+  if ($code -ne 0) { $failed++; Write-Warning "$t exited $code" }
 }
 
 Write-Host '-> rokit install (project, pinned by rokit.toml)'
@@ -121,7 +134,8 @@ $rokitBin = Join-Path $HOME '.rokit\\bin'
 if ($env:PATH -notlike "*$rokitBin*") { $env:PATH = "$rokitBin;$env:PATH" }
 
 Write-Host ''
-Write-Host '== versions =='
+Write-Host '== versions (outside any checkout) =='
+Set-Location ([System.IO.Path]::GetTempPath())
 foreach ($name in $pins.Keys) {
   $cmd = (Get-Command $name -ErrorAction SilentlyContinue)
   if ($cmd) { Write-Host ("  {0,-20} {1}" -f $name, (Get-NativeText $cmd.Source @('--version'))) }

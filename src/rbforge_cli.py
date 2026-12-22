@@ -106,7 +106,9 @@ _NAMED = {}     # set by main: the subcommand the command line names, for a usag
 
 def build_parser():
     parser = _Parser(prog="rbforge",
-                     description="RobloxForge - AI-operable Roblox development workbench")
+                     description="RobloxForge - AI-operable Roblox development workbench",
+                     epilog="start: doctor --no-probe --json -> plan \"<request>\" -> new <dir> (or audit <dir> "
+                            "for an existing game) -> check <dir> --json -> push, servertest, capture in Studio")
     from rbforge import __version__
     parser.add_argument("--version", action="version", version="rbforge %s" % __version__)
     sub = parser.add_subparsers(dest="cmd", parser_class=_Parser)
@@ -508,10 +510,9 @@ def _dispatch(args):
         words = list(args.words)
         if len(words) > 1 and words[0] in GENRES:
             genre, premise = words[0], " ".join(words[1:])
-        else:  # one plain request, as agents send it: take the first genre word it names
+        else:  # one plain request, as agents send it
             premise = " ".join(words)
-            tokens = re.findall(r"[a-z_\-]+", premise.lower())
-            genre = next((t for t in tokens if t in GENRES and t != "generic"), "generic")
+            genre = planning.genre_of(premise)
         _emit(planning.vertical_slice(genre, premise))
         return ExitCode.OK
 

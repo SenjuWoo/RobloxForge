@@ -20,7 +20,7 @@ improve AI reliability.
 ## Current researched versions (verified 2026-12-17 against GitHub releases)
 
 Treat these as a snapshot; verify before pinning a new project.
-- Rojo 7.8.0
+- Rojo 7.8.1
 - Rokit 1.2.0
 - StyLua 2.7.0
 - Selene 0.33.0

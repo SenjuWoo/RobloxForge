@@ -75,15 +75,15 @@ the one most likely to carry a licence problem.
 Free does not mean ugly. The difference between "AI slop" and "reads like a
 game" is, in order of impact per minute spent:
 
-1. **Lighting** — one preset from `worldbuilding-lighting.md` changes everything.
-2. **Consistent palette** — pick 4 colours and reuse them; do not let every
+1. **Lighting** — one coherent setup (`worldbuilding-lighting.md`) changes everything.
+2. **Consistent palette** — chosen for this game and reused; do not let every
    part be a different random brick colour.
 3. **Scale** — studs are ~0.28m; a doorway is ~7 studs tall, a player is ~5.
    Wrong scale reads as "wrong" before anyone can name why.
 4. **Game feel** — the juice matrix in `game-design.md` (FOV spring, hit-stop,
    pooled particles).
-5. **Generated props** — `generate_mesh` for the 3-5 hero objects, primitives
-   for everything else.
+5. **Real props** — `generate_mesh`, Blender exports or part kits for whatever the player
+   sees up close; plain parts where nobody gets near.
 
 ## Optional paid tools the user may already own
 

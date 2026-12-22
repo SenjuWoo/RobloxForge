@@ -82,9 +82,11 @@ If a specialist and a reference here disagree on an API fact, the specialist and
 - Unknown evidence (no console output, no image) means partial or unverified - never "clean".
 - `rb_collect_evidence` is the only way to record a real observation; `rb_verify_receipt` needs its
   `observation_id` and refuses a receipt for another project or scenario.
-- Deep engine detail beyond this skill: read `KNOWLEDGE-PATH.txt` next to this SKILL.md to find
-  `knowledge/vendor/roblox-skills/<topic>/SKILL.md` (MIT, third-party). If that file says the pack was
-  not shipped, fall back to this skill's own `references/` and the official Creator Hub docs.
+- **No vision, or unsure what an image shows? Prove it with numbers.** Probes measure what a still only
+  suggests - occlusion, clearance, scale, clipping, off-screen UI, motion. The claim -> probe table is
+  "Prove what you see" in `references/testing-debugging.md`.
+- `rbforge` not found by your shell: `KNOWLEDGE-PATH.txt` next to this SKILL.md names the checkout and the
+  command that works without PATH.
 
 ## Safe push
 
@@ -109,13 +111,13 @@ If a specialist and a reference here disagree on an API fact, the specialist and
 rb_doctor / rb_capabilities   -> is Studio actually connected? (probe, don't assume)
 rbforge check .               -> offline gate: format, lint, types, structure (types need `rbforge types fetch` once)
 inspect current place          -> search_game_tree / inspect_instance BEFORE writing anything
-plan smallest vertical slice   -> one playable loop, not the whole game
+plan the first playable loop   -> what gets proven first; the request stays the scope
 implement                      -> server owns truth; client owns input/presentation
 rbforge check .               -> re-run after every edit batch (seconds, not a playtest)
 playtest via official MCP      -> start_stop_play, character_navigation, get_console_output
 read console output            -> errors are data, fix them
 screen_capture + INSPECT       -> only claim visual success if you actually looked
-fix, re-run, THEN expand       -> vertical slice proven before adding systems
+fix, re-run, keep building     -> system by system until everything the request names is in and played
 ```
 
 ## When to ask for optimization guidance
@@ -133,28 +135,27 @@ and a small obby gets no pipeline. If the root has no readable source it says so
 
 ## Hard rules
 
-1. **Vertical slices only.** Never build map + economy + UI + inventory + shop
-   before anything is playtested. One loop, proven, then expand.
+1. **Prove the loop, then build the whole request.** Play the first loop before stacking economy, UI,
+   inventory and shop on it - then carry on to all of them. A proven slice is a checkpoint, not the
+   delivery: a request for a full game ends with the full game, or with the exact list of what is missing.
 2. **Server owns truth.** Currency, damage, progression, inventory authority
    live in ServerScriptService. A client request is a *suggestion* the server
    validates. `RemoteEvent != authorization`.
 3. **Probe, don't assume.** Tool surface and Studio state come from
    `list_roblox_studios` / `get_studio_state`, never from memory. The surface
    moves with Studio updates.
-4. **"Scripts exist" is not "game works".** Completion requires playtest
-   evidence: console clean, scenario exercised, screenshot captured AND looked at.
-5. **Check `rb_capabilities` before playtesting.** If `autonomous_playtest` is
+4. **Check `rb_capabilities` before playtesting.** If `autonomous_playtest` is
    not verified, say what you could NOT verify instead of claiming it.
-6. **Gate before the engine.** Run `rbforge check .` (or `scripts/rbx_check.py`)
+5. **Gate before the engine.** Run `rbforge check .` (or `scripts/rbx_check.py`)
    after every edit batch and before any `start_stop_play`. A Studio boot to
    discover a typo costs 10-30s and a context window; the gate costs
    milliseconds. `incomplete` means checks were skipped - never report that as
    verified.
-7. **Every mutation is reversible.** Before a batch of `execute_luau` (Edit) or
+6. **Every mutation is reversible.** Before a batch of `execute_luau` (Edit) or
    `multi_edit` calls, record what you are about to change and how to undo it.
    Studio's ChangeHistoryService is the undo; name the waypoint. A failed slice
    is rolled back, not patched forward.
-8. **$0 by default.** Roblox Studio, the official MCP, and everything this skill
+7. **$0 by default.** Roblox Studio, the official MCP, and everything this skill
    recommends are free. Never buy, never ask the user to buy, never require a
    paid plugin or marketplace asset. Generated assets, part kits and the free
    Creator Store pool cover every workflow. See `references/free-stack.md`.
@@ -194,9 +195,9 @@ Before Studio, run `rbforge review --kind traps` (MCP `rb_traps_review`).
 - `references/debugging-playbook.md` - START HERE when something looks or behaves wrong: symptom -> cause -> probe, and the fix protocol
 - `references/existing-projects.md` - taking over a codebase: audit order, characterization tests, strangler refactors, patterns to question
 - `references/current-engine.md` - what model memory gets wrong: replaced APIs and engine features newer than most training data
-- `references/studio-mcp.md` - all 41 live tools, exact argument quirks, subagents, video capture
+- `references/studio-mcp.md` - every live tool, exact argument quirks, subagents, video capture
 - `references/live-iteration.md` - code loop (`rbforge push`) vs world loop (Edit + `save_place`), require-cache rebuilds, capture limits
-- `references/development-loop.md` - the vertical-slice method per genre
+- `references/development-loop.md` - what to prove first per genre, and how to expand from it
 - `references/architecture.md` - ownership, the explicit loader, lifetimes and cleanup, authored vs generated worlds, dependency injection
 - `references/security-networking.md` - the handler shape, validation layers, when buffers are worth it
 - `references/persistence.md` - a failed read is not a new player; ProfileStore session locking, migrations, test doubles

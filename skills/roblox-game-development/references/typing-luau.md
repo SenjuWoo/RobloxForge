@@ -44,34 +44,26 @@ the diagnostic says a field does not belong. Prefer an explicit record type
 table you only grow locally. A dictionary type (`{ [K]: V }`) is the right tool when keys are data; a
 record type when fields are named and fixed.
 
-### The optional-read trap that this file originally misdiagnosed
-
-A dictionary read is not automatically optional, but a dictionary keyed by an **instance type** is:
+### A dictionary read is never flagged as nil: say it in the type
 
 ```lua
 --!strict
-local budget: { [Player]: { t: number, n: number } } = {}
+type Entry = { t: number, n: number }
 
-local function apply(player: Player): boolean
-    local b = budget[player]          -- type: { n: number, t: number }?
-    if not b then
-        b = { t = os.clock(), n = 0 }
-        budget[player] = b            --> TypeError: Expected '{ n: number, t: number }',
-                                      --             got '{ n: number, t: number }?'
-    end
-    return true
+local loose: { [Player]: Entry } = {}
+local function readLoose(player: Player): number
+    return loose[player].n    --> no error, and a runtime error for a player with no entry
+end
+
+local safe: { [Player]: Entry? } = {}
+local function readSafe(player: Player): number
+    return safe[player].n     --> TypeError: Value of type 'Entry?' could be nil
 end
 ```
 
-Assigning a fresh table into `b` does **not** change `b`'s type: the local was inferred as optional
-and keeps that type for the rest of the scope. Writing it back into a non-optional slot then fails.
-Build the value in a fresh local (or annotate the assignment) instead:
-
-```lua
-local fresh: { t: number, n: number } = { t = os.clock(), n = 0 }
-budget[player] = fresh
-b = fresh
-```
+The analyzer types a read as the declared value type, whatever the key is (an instance key too), so
+`{ [K]: V }` promises an entry for every key. Declare the value `V?` when a key can be missing: the reads that
+forgot the check then show up. `if not b then b = { ... }; t[k] = b end` narrows and checks clean either way.
 
 Same family as the `nil`-reassignment trap below: a *narrowing* issue, not a sealed-table issue. If a
 diagnostic mentions an optional type, find where the optional originated before touching annotations.

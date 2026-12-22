@@ -1,18 +1,16 @@
 # STATE - RobloxForge
 
-Current truth only. Per-release detail is in `CHANGELOG.md`; history through 0.24.0 is in
-`docs/archive/STATE-through-0.24.0.md`, finished plans are in `docs/archive/PLAN-*.md`.
+Current truth only. Per-release detail is in `CHANGELOG.md` and Git.
 
 ## Goal
 
-Take an agent from "has Studio control" to "ships a working vertical slice" with the fewest wasted
+Take an agent from "has Studio control" to "ships the game that was asked for" with the fewest wasted
 Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.26.4 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). The CI toolchain downloader
-(`scripts/install_ci_tools.py`) retries a transient failure with bounded exponential backoff, so one
-TLS timeout no longer fails a CI or release run. No forge behaviour change.
+0.27.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Committed, not released: release it by
+AGENTS.md "Release", then replace the block below.
 
 Last known-good release: v0.26.4 (2026-12-18).
 
@@ -28,13 +26,13 @@ Last known-good release: v0.26.4 (2026-12-18).
 - v0.25.2's tag was moved once (a69e92a, then bc30462). Never move a published tag again; a mistake
   gets a new patch version.
 
-NEXT ACTION: PLAN O8 (the toolchain installer cannot move an existing global rokit pin) and O9 (one
-`typing-luau.md` example no longer reproduces); the other open rows in `PLAN.md` wait on the owner.
+NEXT ACTION: release 0.27.0. The open rows in `PLAN.md` wait on the owner.
 
 ## Build / run
 
 ```
-python tests/run_tests.py                     # the gate (RBFORGE_TEST_ONLY=<text> for a subset)
+python tests/run_tests.py                     # the gate, 4 processes (RBFORGE_TEST_ONLY=<text> for a subset,
+                                              # RBFORGE_TEST_JOBS=1 for one process, RBFORGE_TEST_TIMES=1 for timings)
 python src/rbforge_cli.py doctor [--no-probe] [--json]
 python src/rbforge_cli.py check <project> [--json]
 python scripts/build_release.py HEAD --out dist
@@ -66,5 +64,8 @@ See `PLAN.md`.
 - One hardcoded Hermes skill root: it updated the wrong profile. Every profile is a root.
 - Version stamps as proof of a current install: two patch releases with no skill change called 290
   copies stale. Content hashes decide.
+- `rokit add --global` (with or without `--force`) on a tool the global manifest already names: it never moves
+  the version. `rokit update --global <owner/repo@version>` does; it refuses an id listed under two aliases.
+- The Studio MCP handshake as proof that Studio is there: the launcher lists all tools with Studio closed.
 - Specialists nested as `SKILL.md` inside the router: Hermes and Codex scan recursively and would list
   them again. They are `SPECIALIST.md`.

@@ -25,6 +25,8 @@ _PLAYTEST_TOOLS = {"start_stop_play", "get_studio_state", "get_console_output"}
 _INPUT_TOOLS = {"character_navigation", "user_keyboard_input", "user_mouse_input"}
 _VISUAL_TOOLS = {"screen_capture"}
 _SUBAGENT_TOOLS = {"subagent"}
+# Probes that settle a visual question with numbers (references/testing-debugging.md, "Prove what you see").
+_MEASURED = ("ui-audit", "gui-overflow", "device-layout", "ray-all", "box-scan", "scale-check", "world-audit")
 
 
 def _cap(status, note=None, **extra):
@@ -46,13 +48,19 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
     mcp = snap.get("mcp_probe") or {}
     live_tools = set(mcp.get("tools") or [])
     responding = bool(mcp.get("responding"))
+    # The launcher answers the handshake and lists every tool with Studio closed. An empty studio list is
+    # the proof that nothing behind those tools can run; None means the list was not read.
+    no_studio = responding and mcp.get("studios") == []
     matrix = {}
 
     # --- the live engine, owned by Roblox -------------------------------
     if responding:
         matrix["official_studio_mcp"] = _cap(
-            "verified", "handshake succeeded; %d tools offered" % (mcp.get("tool_count") or 0),
+            "verified", "handshake succeeded; %d tools offered%s"
+            % (mcp.get("tool_count") or 0, ", but no Studio is connected" if no_studio else ""),
             server=mcp.get("server_info"), tools=sorted(live_tools))
+        if no_studio:
+            matrix["official_studio_mcp"]["fix"] = "open Roblox Studio with a place, then ask again"
     elif snap.get("mcp_launcher_found"):
         enabled = (snap.get("mcp_enabled_setting") or {}).get("enabled")
         if enabled is False:
@@ -73,6 +81,9 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
             fix="install or update Roblox Studio")
 
     def _from_live(required, absent_note):
+        if no_studio and required <= live_tools:
+            return _cap("runtime_required", "the MCP offers it, but no Studio is connected",
+                        tools=sorted(required))
         if responding and required <= live_tools:
             return _cap("verified", "offered by the live official MCP",
                         tools=sorted(required))
@@ -95,11 +106,12 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
             capture["note"] = "screen_capture available and host model reports vision"
         elif host_vision is False:
             capture["status"] = "manual_step"
-            capture["note"] = ("screen_capture available, but the host model cannot see "
-                               "images; a human must inspect the screenshot")
+            capture["note"] = ("screen_capture available, but the host model cannot see images: measure with "
+                               "probes instead (%s) and leave only taste to a human" % ", ".join(_MEASURED))
         else:
-            capture["note"] = ("screen_capture available; whether the screenshot is "
-                               "actually inspected depends on the host model's vision")
+            capture["note"] = ("screen_capture available; whether the screenshot is actually inspected "
+                               "depends on the host model's vision. Unsure of what it shows? Measure it "
+                               "with a probe: ui-audit, ray-all, box-scan, scale-check")
     matrix["visual_verification"] = capture
 
     # --- knowledge ------------------------------------------------------

@@ -22,4 +22,4 @@ Prove it:
 - the map is readable at the lowest graphics quality (not pitch black)
 - console clean
 
-Only after this works: more rooms and keys, a second threat with different rules, stamina and hiding, chapters, co-op. Scares are scripted once each; the chaser's rules must be learnable.
+Then keep going, to everything the request names: more rooms and keys, a second threat with different rules, stamina and hiding, chapters, co-op. Scares are scripted once each; the chaser's rules must be learnable.

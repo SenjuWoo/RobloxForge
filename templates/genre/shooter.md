@@ -23,4 +23,4 @@ Prove it:
 - a kill grants the reward exactly once
 - console clean
 
-Only after this works: more weapons, attachments, classes, maps, killstreaks, matchmaking. For competitive movement and hit registration read the engine's server-authority mode before building your own (`rb_docs_read projects/server-authority/index.md`).
+Then keep going, to everything the request names: more weapons, attachments, classes, maps, killstreaks, matchmaking. For competitive movement and hit registration read the engine's server-authority mode before building your own (`rb_docs_read projects/server-authority/index.md`).

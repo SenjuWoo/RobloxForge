@@ -57,7 +57,7 @@
     {
       "name": "Rojo",
       "url": "https://github.com/rojo-rbx/rojo",
-      "version_snapshot": "7.8.0",
+      "version_snapshot": "7.8.1",
       "role": "Filesystem/Git <-> Studio workflow",
       "license": "MPL-2.0"
     },

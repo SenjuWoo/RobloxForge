@@ -11,14 +11,24 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch makes the older run worthless.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Three legs, each with its own risk: the oldest supported Python, the newest one, and Windows (path
+  # rules, PowerShell 5.1 installer, .cmd launcher). The Linux 3.14 leg also runs the Luau examples in the
+  # docs against the real analyzer, so no leg repeats another.
   test:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        python-version: ["3.11", "3.13", "3.14"]
+        include:
+          - {os: ubuntu-latest, python-version: "3.11", tools: "selene stylua lune"}
+          - {os: ubuntu-latest, python-version: "3.14", tools: "luau-lsp selene stylua lune", semantics: "1"}
+          - {os: windows-latest, python-version: "3.14", tools: "selene stylua lune"}
     steps:
       - uses: actions/checkout@v7
 
@@ -26,41 +36,27 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install the pinned Luau toolchain (parser + formatter)
-        run: |
-          python scripts/install_ci_tools.py selene stylua lune
+      # The installer re-checks every cached binary's version and re-downloads by sha256 when it differs.
+      - uses: actions/cache@v6
+        with:
+          path: .ci-tools
+          key: ci-tools-${{ runner.os }}-${{ matrix.tools }}-${{ hashFiles('scripts/ci-tools.lock.json') }}
 
-      - name: Byte-compile every module (catches syntax errors before tests)
-        run: python -m compileall -q src mcp_server tests
+      - name: Install the pinned Luau toolchain (parser, formatter, runner, analyzer)
+        run: python scripts/install_ci_tools.py ${{ matrix.tools }}
 
       - name: Run tests (no Roblox required)
+        env:
+          RBFORGE_REQUIRE_LUAU_LSP: ${{ matrix.semantics }}
         run: python tests/run_tests.py
 
-      - name: MCP server boots and answers tools/list
+      - name: The release archive of this commit works when unpacked
         shell: bash
         run: |
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-            | python mcp_server/server.py > mcp-out.json
-          python - <<'EOF'
-          import json
-          lines = [l for l in open("mcp-out.json") if l.strip()]
-          assert len(lines) == 2, "a notification must not be answered: %r" % lines
-          tools = json.loads(lines[1])["result"]["tools"]
-          names = {t["name"] for t in tools}
-          # Assert the contract, not a count: adding a tool must not fail CI,
-          # removing one that agents depend on must.
-          required = {"rb_doctor", "rb_capabilities", "rb_docs_search", "rb_docs_read",
-                      "rb_check", "rb_plugins", "rb_verify_receipt", "rb_collect_evidence"}
-          missing = required - names
-          assert not missing, "missing tools: %s" % missing
-          for t in tools:
-              assert t["description"].strip(), "%s has no description" % t["name"]
-              assert t["inputSchema"]["type"] == "object"
-          print("MCP OK:", len(names), "tools")
-          EOF
+          python scripts/build_release.py "$GITHUB_SHA" --out dist
+          python -m zipfile -e "dist/RobloxForge-$GITHUB_SHA.zip" unpacked
+          cd "unpacked/RobloxForge-$GITHUB_SHA"
+          python scripts/smoke_artifact.py
 
       - name: Documented installer, dry run, under Windows PowerShell 5.1
         if: runner.os == 'Windows'
@@ -70,16 +66,6 @@ jobs:
           $env:PSModulePath = ''
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -DryRun
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: CLI smoke (JSON output, no Studio needed)
-        shell: bash
-        run: |
-          python src/rbforge_cli.py doctor --no-probe > /dev/null
-          python src/rbforge_cli.py capabilities > /dev/null
-          python src/rbforge_cli.py plugins > /dev/null
-          python src/rbforge_cli.py agent status > /dev/null
-          python src/rbforge_cli.py skills status > /dev/null
-          python src/rbforge_cli.py tools > /dev/null
 
       - name: "End-to-end: new project, then gate it"
         shell: bash
@@ -118,28 +104,3 @@ jobs:
           assert len(a["remote_handlers"]) == 2, a["remote_handlers"]
           print("audit OK:", a["files"], "files,", a["tests"]["unit_specs"], "specs")
           EOF
-
-  # The Luau semantic examples in the docs are only real if a real analyzer runs them. One job, one
-  # platform: installing luau-lsp on all four matrix legs would download the same 20 MB four times for
-  # no extra coverage. The offline suite stays tool-free everywhere else.
-  luau-semantics:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      # Two suite tests honestly refuse to pass without a Luau formatter, so install it here too.
-      - name: Install the pinned toolchain (luau-lsp + stylua)
-        run: |
-          python scripts/install_ci_tools.py luau-lsp selene stylua lune
-
-      - name: Confirm the analyzer is the pinned build
-        run: luau-lsp --version
-
-      - name: Run the semantic examples against the real analyzer
-        env:
-          RBFORGE_REQUIRE_LUAU_LSP: "1"
-        run: python tests/run_tests.py

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.27.0 - 2026-12-22
+
+Plans build the whole request, visual doubts get measured, and one stale copy of the skills is gone.
+
+### Changed
+- `rbforge plan` and `rbforge new` keep the request as the `scope`: the build order is the first loop to
+  prove, and the plan says to carry on until everything the request names is in and played. Before, the
+  rule was "build ONLY step 1", and agents delivered a slice when a game was asked for. The router skill,
+  the genre recipes and `AI-INTEGRATION.md` say the same.
+- Fixed style and size prescriptions are gone from the guides (one lighting preset, a four-colour palette,
+  primitives by default, a 3-5 hero-prop limit). They now state what to decide and how to check it.
+- The Studio MCP reference covers the current 44 tools, including `list_place`, `list_plugin_guis` and
+  `capture_plugin_gui`.
+- Rojo 7.8.0 -> 7.8.1 in `rokit.toml`, the scaffold manifest and the guides.
+- The installed skill's `KNOWLEDGE-PATH.txt` names the RobloxForge checkout and a CLI command that works
+  without `PATH`.
+
+### Added
+- "Prove what you see" in `testing-debugging.md`: for a model without vision, or with a doubt about an
+  image, which probe settles the question with numbers (occlusion, clearance, scale, walkability, UI
+  bounds, motion). `capabilities` and `doctor --vision no` name those probes.
+
+### Fixed
+- `capabilities` and `doctor` called live control, playtest, input and capture `verified` while Studio was
+  closed, because the MCP launcher lists its tools without it. They now read `runtime_required` until a
+  Studio is connected.
+- `rbforge plan "<sentence>"` took the first genre-like word: "a story driven rpg" planned a horror game and
+  "a zombie wave survival game" a tower defense. A genre name now wins over a feature word.
+- `tools/install-toolchain.ps1` never moved a tool that rokit's global manifest already had, so tools run
+  outside a checkout stayed on old versions. It now updates existing entries and reports the versions seen
+  from outside the checkout.
+- `typing-luau.md` claimed a dictionary keyed by an instance reads as optional. It does not; the section now
+  shows what the analyzer really reports and how to make a missing key visible.
+
+### Removed
+- `knowledge/vendor/`: an older copy of the 23 specialists in `skills/` and a second copy in one-file form.
+  The router sent agents to it for "deeper detail", where they found replaced advice. The archive is about
+  0.3 MB smaller.
+- `docs/archive/` (old state and plan files; the Git history has them).
+
 ## 0.26.4 - 2026-12-18
 
 CI hardening: the pinned-toolchain download retries; no forge behaviour change.

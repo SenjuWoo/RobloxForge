@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/SenjuWoo/RobloxForge/actions/workflows/ci.yml/badge.svg)](https://github.com/SenjuWoo/RobloxForge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SenjuWoo/RobloxForge?label=release&color=3ec8e8)](https://github.com/SenjuWoo/RobloxForge/releases/latest)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.13-7fa9b6?labelColor=0b1520)](https://github.com/SenjuWoo/RobloxForge/blob/main/.github/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.14-7fa9b6?labelColor=0b1520)](https://github.com/SenjuWoo/RobloxForge/blob/main/.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ec8e8?labelColor=0b1520)](LICENSE)
 
 **[Install](#install)** · **[Tour](#a-two-minute-tour)** · **[Commands](#commands)** · **[Skills](#the-skill-catalog-the-actual-product)** · **[How it works](#how-it-works)** · **[Status](#status)** · **[Changelog](CHANGELOG.md)**
@@ -16,15 +16,16 @@ build, test, debug and verify Roblox games using Roblox Studio's official MCP an
 current Roblox documentation. A good model plus the official Studio MCP already has
 Studio control, and it still builds bad games: wrong architecture, no playtesting,
 stale API knowledge, "done" declared on untested code. RobloxForge is the missing
-intelligence layer: current docs, vertical-slice discipline, ownership and security
+intelligence layer: current docs, a proven first loop, ownership and security
 rules, and verification receipts. **It is not another Studio MCP.** The official one,
 built into Roblox Studio, owns the live engine, and RobloxForge never duplicates it.
 
 ## What you get
 
-- **One slice at a time.** `rbforge new` writes a working starter kit (loader, remotes, rate limiter, safe load/save, HUD, specs) plus a slice plan that says who owns what and what to prove before expanding.
+- **A loop that works, then the whole game.** `rbforge new` writes a working starter kit (loader, remotes, rate limiter, safe load/save, HUD, specs) plus a plan that keeps your request as the scope, says who owns what, and names what to prove first.
 - **A gate before Studio boots.** `rbforge check` runs StyLua, selene, luau-lsp with Roblox definitions, Lune unit specs and a structure audit. Anything it could not run is reported as `incomplete`, never `pass`. Vendored packages, recovery snapshots, git-ignored folders and nested worktrees are left out and counted.
 - **Current docs, not model memory.** `rbforge docs` keeps a local sparse copy of Roblox's public creator-docs and ranks results by what a page declares.
+- **Proof for models that cannot see.** Reviewed probes answer visual questions with numbers: what blocks a sight line, what is off-screen or clipped, whether scale fits the avatar, where players fall through.
 - **Live tests that prove something.** `rbforge servertest` runs a test as a temporary server Script in Play through the official MCP, with `--repeat N --restart` streaks, the failed run's console kept, and a per-project run ledger.
 - **Pushes that never eat someone's edit.** `rbforge push` checksums every write, refuses during Play, refuses to overwrite a script edited in Studio since the last push, and backs up whatever it replaces.
 - **Receipts with levels.** Only a scenario whose observations RobloxForge recorded reaches `verified_playtest`; a claim stays a claim.
@@ -234,7 +235,7 @@ Only what was observed is listed as verified; the version is in the [changelog](
 
 | Area | Status |
 |---|---|
-| Studio + official MCP detection & live handshake probe | verified on Windows 11 (41 tools, 2026-11-24) |
+| Studio + official MCP detection & live handshake probe | verified on Windows 11 (44 tools, 2026-12-22) |
 | `rbforge servertest`: Play preflight, `--ready`, Client tests, `--grace`/`--keep`, `--suite` | verified against a live Studio place (0.18.0) |
 | `servertest --repeat/--restart`, failure console capture, run ledger (`rbforge runs`) | verified offline against a session double (0.22.0). Live 2026-11-26 on a disposable place: `--sessions 2` (= `--repeat 2 --restart`) started Play from Edit, restarted it and passed both runs. Failure console capture **not yet run live** |
 | `servertest --detach`, `runs --job --wait`, Studio lock, source snapshots (0.23.0) | verified live on a disposable place: detached `--suite --sessions 2` PASS 2/2 in 17 s with `source_sha256` and the tested commit in the report; a second `rbforge exec` during the run refused (`RBF-STUDIO-004`); a manifest entry that could not be read failed as its own suite. With the installed `rbforge` and no Studio open, a detached run was still `running` when checked from a separate call and ended `done` with `RBF-STUDIO-001` after 46 s |

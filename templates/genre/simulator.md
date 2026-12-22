@@ -11,4 +11,4 @@ First playable proof:
 8. rejoin/save behavior deliberately decided,
 9. exploit attempt rejected.
 
-Only after this works: pets, zones, rebirths, quests, codes, monetization.
+Then keep going, to everything the request names: pets, zones, rebirths, quests, codes, monetization.

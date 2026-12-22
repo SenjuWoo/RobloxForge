@@ -31,8 +31,8 @@ where that click is.
    obby/simulator/tycoon, one loop, one reward.
 4. **Probe the place.** `search_game_tree` before writing anything.
 5. **Gate.** `rbforge check .` — cheap, catches typos before a 20-second boot.
-6. **Build the smallest playable slice** (see `development-loop.md`):
-   spawn → first action → reward → feedback on screen.
+6. **Build the first playable loop** (see `development-loop.md`):
+   spawn → first action → reward → feedback on screen. Then the rest of what they asked for.
 7. **Playtest** with `start_stop_play`, read `get_console_output`, fix errors.
 8. **Screenshot** with explicit camera framing, look at it, fix what reads badly.
 9. **Report in three lines:** what works (tested), what you did not verify, what
@@ -44,8 +44,8 @@ where that click is.
 |---|---|
 | "collect coins" | a part with a touch handler, server-side counter, HUD number |
 | "it should feel fast" | walk speed, camera FOV kick, movement accel |
-| "make it look nice" | one lighting preset + a consistent 4-colour palette |
-| "a shop" | one `ProximityPrompt`, one server-validated purchase, one UI list |
+| "make it look nice" | an art direction for this game: lighting and sky, a palette, materials, dressed surfaces, then captures from fixed views (`worldbuilding-lighting.md`) |
+| "a shop" | a place or menu players find, server-validated purchases, a UI list with prices and owned state |
 | "multiplayer" | server authority first; remotes only after single-player works |
 | "it keeps crashing" | `get_console_output`, first error, smallest fix, re-test |
 
@@ -63,8 +63,8 @@ Only when asked. One line each, no lecture.
 
 ## Beginner traps you must absorb for them
 
-- **Trying to build everything at once** → they get a half-finished game. Slice
-  first, always.
+- **Trying to build everything at once** → they get a half-finished game. Prove the
+  loop first, then finish the rest: a proven slice alone is half a game too.
 - **Trusting the client** → any counter on the client can be edited; currency,
   damage and inventory live on the server.
 - **`WaitForChild` on something that never loads** → infinite yield; the item

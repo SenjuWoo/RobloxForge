@@ -11,15 +11,12 @@ For every game, define:
 - failure/friction,
 - next short-term goal.
 
-## Weak-model failure
-
-"Simulator" -> pets + rebirths + 8 currencies + shops + codes + quests before the
-basic action is satisfying.
-
-## Better
+## Order of work
 
 One action feels good -> one server-authoritative reward -> one upgrade changes the
-action -> UI clearly communicates it -> then add retention/progression layers.
+action -> UI clearly communicates it -> then the retention and progression layers the
+request asks for (pets, rebirths, currencies, shops, codes, quests). Built the other way
+round, every layer sits on an action nobody enjoys.
 
 ## Roblox presentation
 

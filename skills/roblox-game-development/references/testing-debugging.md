@@ -151,6 +151,26 @@ Make the assertion carry the detail. `assert(#failures == 0, "6 checks failed")`
 costs another whole play cycle to diagnose; embedding the first six failure
 strings in the message turned that round trip into a five-second read.
 
+## Prove what you see (no vision, weak vision, or a doubt)
+
+A still image hides depth, scale and time, and vision models misread all three. When you cannot see, or an
+image seems to show something odd, settle it with a measurement before you change anything or call it fine:
+
+| Claim or doubt | Measure it with |
+|---|---|
+| "Something blocks this view", "what is that flat colour?" | `ray-all` from the capture's camera position to the point in question: every surface on the line, in order, including the ones raycasts skip |
+| "The doorway is clear", "nothing is stuck in the wall" | `box-scan` on the region; `world-audit` for floating and intersecting pieces |
+| "The scale looks right" | `scale-check`: heights as multiples of the avatar the game will use |
+| "Players can walk there" | `walk-sweep` (holes, steps, steep ground), `wall-sweep` (visible but not solid) |
+| "The UI fits and reads" | `ui-audit` on the running client, `gui-overflow` for world UI, `device-layout` for phone, tablet and console |
+| "The animation plays", "it moves smoothly" | sample the part or bone CFrame and the track's `TimePosition` every `Heartbeat` in one `execute_luau`, return the series: a flat line is a frozen pose, a jump over about twice the median step is a hitch |
+| "The effect fired" | count: instances before and after, `ParticleEmitter` parents, the sound's `IsPlaying` and `TimeLength` |
+| "The fix changed the picture" | the same pinned pose twice (`camera-pin`), then compare the two files' pixels; different bytes alone prove nothing |
+
+`video_capture` returns a file path plus `frame_times`; without video input, sample motion in Luau as above
+or compare extracted frames. Report the numbers with the claim. What is left - whether it looks good - is
+taste: say it is unjudged rather than guess.
+
 ## Count the HUD, do not just photograph it
 
 A screenshot proves the HUD looks right; instance counts prove it finished

@@ -2,7 +2,8 @@
 
 Distilled from a tactical HUD that took several rejections to land ("plain colour panels",
 "too low quality", "AI slop"), and from the brief that finally pinned it down. The rules are
-about *why* a UI looks generated and what to build instead. Pair with `ui-mobile.md` for input
+about *why* a UI looks generated and what to build instead; the exact counts and sizes come from that
+one HUD, and the game's own art direction wins over them. Pair with `ui-mobile.md` for input
 and safe areas; this file is about taste and legibility.
 
 ## The tells of agent-made UI

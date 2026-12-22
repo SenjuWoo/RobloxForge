@@ -24,4 +24,4 @@ Prove it:
 - banked resources survive a rejoin (if persistence is in the slice)
 - console clean
 
-Only after this works: more resources and recipes, base building, storage, more enemy types, day/night pressure, PvP rules. Trading and shared storage need session-locked saves first.
+Then keep going, to everything the request names: more resources and recipes, base building, storage, more enemy types, day/night pressure, PvP rules. Trading and shared storage need session-locked saves first.

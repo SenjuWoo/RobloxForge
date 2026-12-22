@@ -1,9 +1,10 @@
-"""Vertical-slice planning: turn a premise into the smallest provable loop.
+"""Slice planning: which loop of a premise to prove first, who owns what, and what proves it.
 
-Weak-model-first: this is a deterministic template filler, not a creative
-act. It reduces decision entropy so a cheap model starts building the right
-thing.
+A deterministic template, not a creative act. The premise stays the scope: the plan orders the work and
+names the checks, it never shrinks the request.
 """
+import re
+
 from .errors import ForgeError
 
 _SLICES = {
@@ -222,6 +223,10 @@ _ALIASES = {
     "parkour": "obby",
 }
 
+# Aliases that work as a genre argument but name a feature, a mode or a setting inside a sentence:
+# "a story driven rpg" planned a horror game and "a zombie wave survival game" a tower defense.
+_ARGUMENT_ONLY = {"combat", "pvp", "rounds", "wave", "waves", "adventure", "story", "crafting", "base"}
+
 GENRES = ["generic"] + sorted(g for g in _SLICES if g != "generic")
 GENRE_CHOICES = GENRES + sorted(_ALIASES)
 
@@ -236,27 +241,45 @@ def resolve(genre):
     return g
 
 
+def genre_of(request):
+    """The genre a plain sentence names, else "generic". A genre name wins over an alias wherever it
+    stands, and a word that is only a feature of the game picks nothing."""
+    text = " ".join(re.findall(r"[a-z]+", (request or "").lower()))
+    names = {g: g for g in GENRES if g not in ("generic", "round")}  # "around a round table" names no genre
+    names.update({"tower defense": "towerdefense", "tower defence": "towerdefense",
+                  "round based": "round", "battle royale": "round"})
+    aliases = {a.replace("-", " ").replace("_", " "): g for a, g in _ALIASES.items() if a not in _ARGUMENT_ONLY}
+    for table in (names, aliases):
+        found = [(m.start(), g) for word, g in table.items()
+                 for m in [re.search(r"\b%s\b" % re.escape(word), text)] if m]
+        if found:
+            return min(found)[1]
+    return "generic"
+
+
 def vertical_slice(genre, premise):
     name = resolve(genre)
     g = _SLICES[name]
     return {
         "genre": name,
         "premise": premise,
-        "rule": "Build ONLY step 1 of the build order. Prove every item in the "
-                "verification list. Then expand one item at a time.",
+        "scope": premise,
+        "rule": "The scope is the whole request. Build the order below as the first playable loop and prove "
+                "its verification list in Studio, then keep going, system by system, until everything the "
+                "scope names is in the game and played.",
         "design_gate": {
             "CORE_ACTION": premise,
             "FEEDBACK": "what does the player see/hear within 0.1s of acting?",
             "REWARD": "what grows?",
-            "PROGRESSION": "what unlocks next? (for slice 1: nothing)",
-            "FAILURE_FRICTION": "what stops mindless repetition? (slice 1 may defer)",
-            "REASON_TO_REPEAT": "why act again? (slice 1 may defer)",
-            "note": "deferred gates are fine for slice 1; they are NOT fine for release",
+            "PROGRESSION": "what unlocks next?",
+            "FAILURE_FRICTION": "what stops mindless repetition?",
+            "REASON_TO_REPEAT": "why act again?",
+            "note": "the first loop may leave the last three open; the finished game answers all of them",
         },
         "core_loop": g["core_loop"],
         "authority": g["authority"],
         "build_order": g["build"],
         "verification": g["verify"],
-        "anti_pattern": ("Do not create map+economy+UI+inventory in one pass. "
-                         "Slice 1 is small enough to playtest within minutes."),
+        "anti_pattern": ("Two ways to fail: stacking systems on a loop nobody has played, and stopping at the "
+                         "first loop when the request asked for more."),
     }

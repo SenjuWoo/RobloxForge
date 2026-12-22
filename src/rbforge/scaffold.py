@@ -260,6 +260,11 @@ def new_project(path, genre="generic", premise=""):
         "`src/server/Services/GameService.luau` with this game's and keep the shape: intent in, server",
         "decides, state published, client shows it.",
         "",
+        "## Scope",
+        "%s - all of it. The loop below is what gets built and proven first, not where the work stops: add a"
+        % (premise or "whatever the game is meant to be; write it here"),
+        "row under \"After the loop\" for every other thing the request names.",
+        "",
         "## Core loop",
         plan.get("core_loop", ""),
         "",
@@ -267,15 +272,18 @@ def new_project(path, genre="generic", premise=""):
     ]
     for what, who in (plan.get("authority") or {}).items():
         lines.append("- **%s**: %s" % (what, who))
-    lines += ["", "## Build order (do NOT skip ahead)"]
+    lines += ["", "## Build order"]
     for i, item in enumerate(plan.get("build_order") or [], 1):
         lines.append("%d. %s" % (i, item))
-    lines += ["", "## Prove it before expanding"]
+    lines += ["", "## Prove it, then expand"]
     for item in plan.get("verification") or []:
         lines.append("- [ ] %s" % item)
-    if plan.get("anti_pattern"):
-        lines += ["", "## Do not do this", plan["anti_pattern"]]
     lines += [
+        "",
+        "## After the loop",
+        "- [ ] (one row per system, map, screen or feature the scope names; prove each one in Studio)",
+        "",
+        plan["anti_pattern"],
         "",
         "## Optimization (recheck when a new system lands)",
         optimize.render(guidance),
@@ -307,7 +315,7 @@ def new_project(path, genre="generic", premise=""):
             "rbforge check <path>      # gate before any Studio work",
             "rbforge push ALL --project <path>/default.project.json   # put the starter kit in the place",
             "Play, then: rbforge servertest --suite <path>/tests/suites.json   (smoke + pilot)",
-            "Build step 1 of PLAN.md by changing the working starter loop, then playtest it.",
+            "Build PLAN.md's loop by changing the working starter loop, playtest it, then build the rest of the scope.",
         ],
         "free": "No purchase is needed for any step. See references/free-stack.md.",
     }

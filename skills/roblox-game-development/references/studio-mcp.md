@@ -1,9 +1,11 @@
 # Studio MCP reference (official built-in server)
 
-Verified against a live handshake on Windows 11, 2026-11-24: **41 tools**
-(2026-11-16: 38. Renamed since: `skill` -> `get_roblox_skill`, `list_skills` ->
-`list_roblox_skills`. Added: `video_capture`, `list_plugin_actions`,
-`open_plugin`. Nothing else removed). The surface moves with
+Verified against a live handshake on Windows 11, 2026-12-22: **44 tools**. Older
+builds call `get_roblox_skill` `skill` and `list_roblox_skills` `list_skills`, and
+lack `video_capture`, `list_plugin_actions`, `open_plugin`, and (added after
+2026-11-24) `list_place`, `list_plugin_guis`, `capture_plugin_gui`. The launcher
+answers the handshake and lists every tool with Studio closed: a tool list is not a
+connected Studio, `list_roblox_studios` is. The surface moves with
 Studio updates - always confirm via `tools/list`, `list_roblox_studios` and
 `rb_capabilities`, never from memory. A tool named here that is absent is
 absent; say so instead of pretending.
@@ -23,10 +25,10 @@ absent; say so instead of pretending.
 | Saving | `save_place` |
 | Async | `wait_job_finished` |
 | Docs/skills | `http_get`, `get_roblox_skill`, `list_roblox_skills`, `create_skill`, `edit_skill` |
-| Studio UI | `list_plugin_actions`, `open_plugin` |
+| Studio UI | `list_plugin_actions`, `open_plugin`, `list_plugin_guis`, `capture_plugin_gui` |
 | Delegation | `subagent` (`explore`, `playtest`; the argument also accepts `screen_capture`, `unit_test`) |
 | Feedback | `submit_feedback` |
-| Sessions | `list_roblox_studios` |
+| Sessions | `list_roblox_studios`, `list_place` |
 
 ## `video_capture`: motion, not stills
 
@@ -47,6 +49,11 @@ on/off state. Pick a row by its label, pass its four ids to `open_plugin`
 (`open: false` closes). Built-in plugins only; a cloud or local plugin opens by
 setting its `PluginGuiService` widget's `Enabled` through `execute_luau`. These
 change the owner's Studio layout: open what the task needs, close it after.
+
+`list_plugin_guis(studio_id)` lists the plugin windows visible now with a `plugin_gui_id`;
+`capture_plugin_gui(plugin_gui_id, studio_id)` returns an image of one, which `screen_capture` does not
+show. `list_place(source, studio_id)` lists what the start page can open (`recent`, `local`, `mine`,
+`group`, `shared`, `templates`, `universe_places`) and works only while no place is open.
 
 ## Which place is this?
 

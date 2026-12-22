@@ -236,3 +236,19 @@ def _():
         named.setdefault(must, set())
     missing = sorted(n for n in named if n in head and not (named[n] and excused(n)) and n not in inside)
     assert not missing, "named by the docs, committed, but not in the built archive: %s" % missing
+
+
+@check("launcher: the POSIX `rbforge` script runs the CLI (LF endings, or /bin/sh refuses it)")
+def _():
+    import shutil
+    import subprocess
+    from rbforge import __version__
+    shim = os.path.join(_RELEASE_ROOT, "rbforge")
+    assert b"\r" not in open(shim, "rb").read(), "CRLF in the POSIX launcher"
+    git = shutil.which("git")
+    sh = shutil.which("sh") or (git and os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "sh.exe"))
+    if not sh or not os.path.isfile(sh):
+        return "skip: no POSIX shell on this machine"
+    ran = subprocess.run([sh, shim.replace(os.sep, "/"), "--version"], capture_output=True, text=True, timeout=60,
+                         env=dict(os.environ, UABS_PYTHON=sys.executable.replace(os.sep, "/")))
+    assert ran.returncode == 0 and ran.stdout.strip() == "rbforge %s" % __version__, (ran.stdout, ran.stderr)

@@ -23,4 +23,4 @@ Prove it:
 - the solo override is refused outside Studio
 - console clean
 
-Only after this works: more maps, map voting, teams, game modes, spectating, round rewards and persistence.
+Then keep going, to everything the request names: more maps, map voting, teams, game modes, spectating, round rewards and persistence.
