@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.27.0
-Commit: PENDING
+Commit: 4667baed3743
 Date: 2026-12-22
 Assessor: claude-opus-5-6, fresh-agent pass: plan, new, check, capabilities, docs search and wrong calls run by hand, every guide searched for limits the engine does not have, suite and CI cut to checks that catch a break
 Verdict: usable-with-gaps
