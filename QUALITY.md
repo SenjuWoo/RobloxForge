@@ -11,7 +11,7 @@ Assessor: claude-opus-5-6, fresh-agent pass: plan, new, check, capabilities, doc
 Verdict: usable-with-gaps
 Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON envelope, stable exit codes, bounded output, reproducible release), plus Roblox's own Studio MCP and rbx-* skills for the engine side
 
-| Dimension | Score | Evidence (what was really run or seen, not assumed) | 3 | cmd: gate, scaffolds, live MCP handshake (44 tools, no Studio), toolchain installer and archive smoke run this pass; every new test failed against the 0.26.4 code; no live Studio run |
+| Dimension | Score | Evidence |
 |---|---|---|
 | Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py with RBFORGE_REQUIRE_LUAU_LSP=1: 379 passed, 0 failed, 0 skipped in 25 s; rbforge new + rbforge check on two scaffolds: 10 pass, 0 skip; rojo 7.8.1 build and sourcemap of the scaffold; live Studio paths (push, servertest, capture) and the weak-model benchmark not run |
 | Output quality (look, feel, sound, craft against the bar) | 4 | run: plans keep the whole request as scope and read the genre right on 12 plain requests; capabilities reads runtime_required with Studio closed (was verified); listings under 8 KB (doctor --json with a live probe 6,342 bytes) |
