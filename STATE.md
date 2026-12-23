@@ -9,19 +9,20 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.27.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Release in progress.
+0.27.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Released.
 
-Last release: v0.27.0 (2026-12-22).
+Last release: v0.27.1 (2026-12-22).
 
-- Commit `9e96535b8eedb48d8ff5b350db5fffd9adca7661`; CI, CodeQL and Release green on it; 0 open Dependabot,
+- Commit `2e6c843ad19e857c7013dc62a66756607c69b425`; CI, CodeQL and Release green on it; 0 open Dependabot,
   code-scanning and secret-scanning alerts (checked 2026-12-22).
-- Asset `RobloxForge-v0.27.0.zip`, 1,261,860 bytes, sha256
-  `8275f2abff9a5cf20b76a27136fb79a2c0d2f80577c9ce0840574e0fd526e7f8` (the re-downloaded asset equals the
+- Asset `RobloxForge-v0.27.1.zip`, 1,266,306 bytes, sha256
+  `4301ee52813a37d9fbbfaee0777baa1eafabfaf8af5302af868582185112949d` (the re-downloaded asset equals the
   published `.sha256`).
 - On this PC: `Update.ps1 -SkipPull` then `rbforge doctor`: every agent's skills `current`.
 - v0.25.2's tag was moved once. Never move a published tag again; a mistake gets a new patch version.
 
-NEXT ACTION: the open rows in `PLAN.md` wait on the owner.
+NEXT ACTION: when Studio is free, run `rbforge capture` in Edit and in Play on a disposable place (first row under
+"Still unverified"). The open rows in `PLAN.md` wait on the owner.
 
 ## Build / run
 
