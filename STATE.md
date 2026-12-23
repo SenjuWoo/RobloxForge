@@ -9,7 +9,7 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.27.0 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Released.
+0.27.1 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Release in progress.
 
 Last release: v0.27.0 (2026-12-22).
 
@@ -45,6 +45,9 @@ See `PLAN.md`.
 
 ## Still unverified (do not claim these)
 
+- 0.27.1 against a live Studio 0.751: `capture`, `collect_evidence`, `push` and `save` during Play are proven on
+  doubles and against the installed Studio's own tool schemas only (no live Studio run). What
+  `get_studio_state` lists during Play on 0.751 was not observed; both forms are handled.
 - Weak-model end-to-end benchmark: no baseline-versus-Forge run yet. This gates 1.0.0.
 - Published-place workflow (Open Cloud upload, live server): untested. `rbforge push` ran only against
   an unpublished disposable place.
@@ -61,6 +64,8 @@ See `PLAN.md`.
   copies stale. Content hashes decide.
 - `rokit add --global` (with or without `--force`) on a tool the global manifest already names: it never moves
   the version. `rokit update --global <owner/repo@version>` does; it refuses an id listed under two aliases.
+- "Edit is available" as proof that no playtest runs: Studio 0.751 keeps Edit usable during Play. Server or
+  Client running decides (`live.is_playing`).
 - The Studio MCP handshake as proof that Studio is there: the launcher lists all tools with Studio closed.
 - Specialists nested as `SKILL.md` inside the router: Hermes and Codex scan recursively and would list
   them again. They are `SPECIALIST.md`.

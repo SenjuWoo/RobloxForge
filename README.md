@@ -235,7 +235,7 @@ Only what was observed is listed as verified; the version is in the [changelog](
 
 | Area | Status |
 |---|---|
-| Studio + official MCP detection & live handshake probe | verified on Windows 11 (44 tools, 2026-12-22) |
+| Studio + official MCP detection & live handshake probe | verified on Windows 11 (44 tools, 2026-12-22); the forge's calls also match the 50 tool schemas of Studio 0.751 |
 | `rbforge servertest`: Play preflight, `--ready`, Client tests, `--grace`/`--keep`, `--suite` | verified against a live Studio place (0.18.0) |
 | `servertest --repeat/--restart`, failure console capture, run ledger (`rbforge runs`) | verified offline against a session double (0.22.0). Live 2026-11-26 on a disposable place: `--sessions 2` (= `--repeat 2 --restart`) started Play from Edit, restarted it and passed both runs. Failure console capture **not yet run live** |
 | `servertest --detach`, `runs --job --wait`, Studio lock, source snapshots (0.23.0) | verified live on a disposable place: detached `--suite --sessions 2` PASS 2/2 in 17 s with `source_sha256` and the tested commit in the report; a second `rbforge exec` during the run refused (`RBF-STUDIO-004`); a manifest entry that could not be read failed as its own suite. With the installed `rbforge` and no Studio open, a detached run was still `running` when checked from a separate call and ended `done` with `RBF-STUDIO-001` after 46 s |

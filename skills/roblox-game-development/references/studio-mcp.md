@@ -1,14 +1,22 @@
 # Studio MCP reference (official built-in server)
 
-Verified against a live handshake on Windows 11, 2026-12-22: **44 tools**. Older
-builds call `get_roblox_skill` `skill` and `list_roblox_skills` `list_skills`, and
+Checked against the tool schemas Studio 0.751 serves on Windows 11, 2026-12-22:
+**50 tools**. Older builds call `get_roblox_skill` `skill` and `list_roblox_skills` `list_skills`, and
 lack `video_capture`, `list_plugin_actions`, `open_plugin`, and (added after
-2026-11-24) `list_place`, `list_plugin_guis`, `capture_plugin_gui`. The launcher
+2026-11-24) `list_place`, `list_plugin_guis`, `capture_plugin_gui`, and (new in
+0.751) `open_place`, `close_place`, `get_best_practices`, `get_permissions`,
+`request_permission_change`, `generate_animation_from_video`. The launcher
 answers the handshake and lists every tool with Studio closed: a tool list is not a
 connected Studio, `list_roblox_studios` is. The surface moves with
 Studio updates - always confirm via `tools/list`, `list_roblox_studios` and
 `rb_capabilities`, never from memory. A tool named here that is absent is
 absent; say so instead of pretending.
+
+`rbforge doctor --no-probe` compares the calls RobloxForge makes with the schemas
+the installed Studio serves (`studio_tools`: `ok`, `drift` or `unknown`). It reads
+the launcher's `tools-cache.json`, so it is safe beside another agent's session.
+"Missing required argument" from a tool that used to work means Studio updated:
+read that tool's schema again instead of retrying.
 
 ## Tool map
 
@@ -19,16 +27,17 @@ absent; say so instead of pretending.
 | Luau execution | `execute_luau` (datamodel_type: Edit / Client / Server) |
 | Playtest | `get_studio_state`, `start_stop_play`, `get_console_output`, `screen_capture`, `video_capture` |
 | Input | `character_navigation`, `user_keyboard_input`, `user_mouse_input` |
-| Generative | `generate_procedural_model`, `generate_mesh`, `generate_texture`, `generate_material`, `generate_scene`, `generate_avatar`, `generate_animation`, `auto_setup_avatar`, `segment_mesh` |
+| Generative | `generate_procedural_model`, `generate_mesh`, `generate_texture`, `generate_material`, `generate_scene`, `generate_avatar`, `generate_animation`, `generate_animation_from_video`, `auto_setup_avatar`, `segment_mesh` |
 | Assets | `search_asset`, `insert_asset`, `store_image`, `upload_image` |
 | Open Cloud | `open_cloud_invoke` (authenticated Open Cloud requests, multipart file upload) |
 | Saving | `save_place` |
 | Async | `wait_job_finished` |
-| Docs/skills | `http_get`, `get_roblox_skill`, `list_roblox_skills`, `create_skill`, `edit_skill` |
+| Permissions | `get_permissions`, `request_permission_change` (asks the owner in Studio) |
+| Docs/skills | `get_best_practices`, `http_get`, `get_roblox_skill`, `list_roblox_skills`, `create_skill`, `edit_skill` |
 | Studio UI | `list_plugin_actions`, `open_plugin`, `list_plugin_guis`, `capture_plugin_gui` |
 | Delegation | `subagent` (`explore`, `playtest`; the argument also accepts `screen_capture`, `unit_test`) |
 | Feedback | `submit_feedback` |
-| Sessions | `list_roblox_studios`, `list_place` |
+| Sessions | `list_roblox_studios`, `list_place`, `open_place`, `close_place` |
 
 ## `video_capture`: motion, not stills
 
@@ -53,7 +62,23 @@ change the owner's Studio layout: open what the task needs, close it after.
 `list_plugin_guis(studio_id)` lists the plugin windows visible now with a `plugin_gui_id`;
 `capture_plugin_gui(plugin_gui_id, studio_id)` returns an image of one, which `screen_capture` does not
 show. `list_place(source, studio_id)` lists what the start page can open (`recent`, `local`, `mine`,
-`group`, `shared`, `templates`, `universe_places`) and works only while no place is open.
+`group`, `shared`, `groups`, `templates`, `universe_places`) and works only while no place is open.
+`open_place` opens one of its results; `close_place` returns to the start page and can change the
+`studio_id`. Unsaved changes bring up a dialog for the person at the PC. Close only a place you opened,
+or one the owner told you to close.
+
+## `get_best_practices`: what to build on
+
+`get_best_practices(area?, query?, studio_id)` returns the engine features Roblox recommends now, the
+APIs they use and what they replace. Ask it once per system before choosing an API (`query` with the
+API you were about to use), then read the matching guide or `rbx-*` skill for the how. Where it
+disagrees with a guide in this skill, it is newer: follow it.
+
+## Permissions
+
+`get_permissions` lists what the owner allows (Open Cloud scopes, script capabilities, HTTP domains,
+upload folders). `request_permission_change` asks them in one Studio dialog: request the narrowest
+change with a one-sentence `reason`, and never repeat a request they declined.
 
 ## Which place is this?
 
@@ -127,10 +152,15 @@ without it the selected rig is used, or a default rig is inserted.
 
 - **Every call needs `studio_id`** from `list_roblox_studios`. Two open places =
   two ids; pick deliberately. `list_roblox_studios` is the only exception.
-- **`datamodel_type` is required, not defaulted**, on `execute_luau`,
-  `search_game_tree`, `multi_edit`, `user_keyboard_input`, `user_mouse_input`.
-  `Edit` is rejected while a playtest is running - switch with
-  `start_stop_play(is_start: false)` first.
+- **`datamodel_type` is required, not defaulted**, on every tool that reads, edits, runs,
+  captures or sends input: `execute_luau`, `search_game_tree`, `inspect_instance`, `script_read`,
+  `script_search`, `script_grep`, `multi_edit`, `insert_asset`, `screen_capture`, `video_capture`,
+  `character_navigation`, `generate_animation`, `user_keyboard_input`, `user_mouse_input`.
+- **`Edit` can be used during a playtest since Studio 0.751** by `execute_luau`, `multi_edit`,
+  `insert_asset` and the read tools. It is the place itself: the change is kept after Stop, and the
+  running playtest does not see it until the next Play. So `Edit` being available no longer means Play
+  has stopped; `Server` or `Client` being available means it is running. Older builds reject `Edit`
+  during Play: `start_stop_play(is_start: false)` first.
 - **Compound assignment (`+=`) is ordinary Luau and runs.** An earlier note here said the tool
   rejected it; the shipped probes use it and have been run live.
 - **`execute_luau` returns only the script's return value.** A script with no `return` comes back as
@@ -142,15 +172,17 @@ without it the selected rig is used, or a default rig is inserted.
   (`Script` / `LocalScript` / `ModuleScript`) and start with an empty
   `old_string` to set initial content. Edits apply in sequence and the call is
   atomic - if one `old_string` fails to match, nothing is applied.
-- **`multi_edit` is Edit-only.** You cannot restructure a running server's
-  scripts mid-playtest; stop play, edit, restart.
+- **`multi_edit` is Edit-only.** It never changes a running server's scripts:
+  restart Play to run the edit.
 - **`execute_luau` freezes Studio's main thread until it yields.** For bulk
   instance creation or terrain work, build a chunk in a container outside the
   DataModel, parent it, then `task.wait()` once per chunk (~1000 instances).
   Parenting a huge subtree is itself one unyielding operation and can drop the
   MCP connection. Any `while not ready do` loop must `task.wait()` inside it.
 - **`screen_capture` requires `capture_id`** (`"ScreenCapture_1"`, increment per
-  capture). Pass `camera_position` + `look_at_position` (arrays of 3 numbers) or
+  capture) **and, since Studio 0.751, `datamodel_type`**: `Edit` for the editor
+  viewport, `Client` for what the player sees in a running playtest. Only the view
+  Studio is showing can be captured, so in Play it is `Client`. Pass `camera_position` + `look_at_position` (arrays of 3 numbers) or
   you get whatever the user's viewport happens to show - useless as evidence.
 - **`generate_*` accepts `async: true`** and returns a `jobId`; poll with
   `wait_job_finished(jobId, timeout)`. Do not busy-loop other tools while a job
@@ -174,8 +206,8 @@ return {
 }
 ```
 
-Then `screen_capture(capture_id = "ScreenCapture_1", camera_position = pos,
-look_at_position = look)`. A screenshot you did not look at is not evidence.
+Then `screen_capture(capture_id = "ScreenCapture_1", datamodel_type = "Edit",
+camera_position = pos, look_at_position = look)`. A screenshot you did not look at is not evidence.
 
 ## Session behaviour that costs time (second production project, live 2026-11)
 

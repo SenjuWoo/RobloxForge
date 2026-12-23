@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.27.1 - 2026-12-22
+
+Works with Studio 0.751, which changed the capture tool and keeps the Edit place usable during Play.
+
+### Fixed
+- `rbforge capture` and `rb_collect_evidence` failed on every screenshot: Studio 0.751 requires
+  `datamodel_type` on `screen_capture`. Both now send the view Studio is showing (`Edit`, or `Client`
+  during a playtest).
+- A failed capture in `rb_collect_evidence` came back as "no screenshot" without a reason. The observation
+  now has `capture_error`, and the MCP reply shows it under `capture.error`.
+- A playtest is recognised by its Server or Client datamodel, not by a missing Edit one: Studio 0.751 lets
+  tools use Edit during Play. `rbforge save` still refuses while a playtest runs, `capture` still takes the
+  player's view, and evidence is no longer recorded as `Edit`.
+
+### Added
+- `rbforge doctor` compares the calls the forge makes with the tool schemas the installed Studio serves
+  (`studio_tools`: `ok`, `drift` or `unknown`) and names each argument or tool that changed. It reads
+  Studio's own cache file, so it works with `--no-probe` and beside a running agent.
+- `rbforge push` reports `playtest_running`, and its note says when a playtest still runs the old sources.
+
+### Changed
+- The Studio MCP reference covers the 50 tools of Studio 0.751: `get_best_practices`, `open_place`,
+  `close_place`, `get_permissions`, `request_permission_change` and `generate_animation_from_video` are
+  new, and the rules for `datamodel_type` and for editing during Play are rewritten.
+
 ## 0.27.0 - 2026-12-22
 
 Plans build the whole request, visual doubts get measured, and one stale copy of the skills is gone.

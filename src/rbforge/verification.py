@@ -271,6 +271,11 @@ def _save_capture(blocks, text):
     return records
 
 
+def _why(exc):
+    code = getattr(exc, "code", None)
+    return ("%s: %s" % (code or type(exc).__name__, getattr(exc, "message", None) or exc))[:300]
+
+
 def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
                      screenshots=None, screenshots_inspected=False, untested=None,
                      place=None, project=None, scenario=None, revision=None,
@@ -294,6 +299,16 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
         except Exception:  # noqa: BLE001 - Studio is in Play; the Server context still answers
             dm = "Server"
             identity = session.luau("return game.Name", "Server").strip()
+        # Studio 0.751 answers Edit during Play too, so the state decides which one was observed.
+        view = "Edit" if dm == "Edit" else "Client"
+        try:
+            have = live.available_datamodels(session.call("get_studio_state", {"studio_id": sid}))
+        except Exception:  # noqa: BLE001 - no state: the identity call above already told Edit from Play
+            have = None
+        if have:
+            view = live.view_datamodel(have)
+            if live.is_playing(have):
+                dm = "Server"
         place_name = identity or place
 
     tests = []
@@ -313,7 +328,7 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
     # A caller-supplied path is a claim. Only image bytes that Studio returned, or a text reference
     # the tool itself produced, are recorded as captures - and only images can be inspected.
     claimed_shots = _as_list(screenshots)
-    shots = []
+    shots, capture_error = [], None
     # One session reads the console and takes the capture: each session is a StudioMCP spawn.
     try:
         with factory() as session:
@@ -326,17 +341,22 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
                 console_errors = console_warnings = 0
             if capture_screenshot:
                 try:
-                    # The real tool requires a capture_id; without it the call fails with
-                    # "Missing required argument: capture_id".
+                    # The tool requires capture_id and, since Studio 0.751, datamodel_type; without
+                    # them it answers "Missing required argument: ...".
                     blocks, is_error, text = session.call_content(
                         "screen_capture", {"studio_id": sid,
-                                           "capture_id": "rbforge-%s" % uuid.uuid4().hex[:12]})
-                    if not is_error:
+                                           "capture_id": "rbforge-%s" % uuid.uuid4().hex[:12],
+                                           "datamodel_type": view})
+                    if is_error:
+                        capture_error = text.strip()[:300] or "screen_capture failed without a message"
+                    else:
                         shots = _save_capture(blocks, text)
-                except Exception:  # noqa: BLE001 - capture is best effort, never a claim
-                    shots = []
-    except Exception:  # noqa: BLE001 - no session at all: nothing observed, recorded as such
-        pass
+                        capture_error = None if shots else "screen_capture returned no image"
+                except Exception as exc:  # noqa: BLE001 - capture is best effort, never a claim
+                    shots, capture_error = [], _why(exc)
+    except Exception as exc:  # noqa: BLE001 - no session at all: nothing observed, recorded as such
+        if capture_screenshot and not shots:
+            capture_error = capture_error or _why(exc)
 
     inspection = None
     if screenshots_inspected and shots:
@@ -361,6 +381,7 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
         "visual_inspection": inspection,
         "screenshots_inspected": bool(inspection),
         "screenshot_requested": bool(capture_screenshot or claimed_shots),
+        "capture_error": capture_error,
         "untested": _as_list(untested),
     }
     payload["observation_id"] = _record_observation(payload)

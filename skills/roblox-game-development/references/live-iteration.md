@@ -83,8 +83,8 @@ game.ReplicatedStorage.Remotes.DoAction:FireServer()
 - Edit captures render ordinary SurfaceGuis, signs and lettering.
 - **An `ImageLabel` at `ImageTransparency = 1` never reports `IsLoaded`.** Start a fade-in at 0.99,
   or accept `ContentProvider:GetAssetFetchStatus(id) == Enum.AssetFetchStatus.Success`.
-- **A Play capture with no camera arguments shows the client viewport**, ScreenGuis included - this
-  is how to review a HUD.
+- **A Play capture (`datamodel_type = "Client"`) with no camera arguments shows the client viewport**,
+  ScreenGuis included - this is how to review a HUD.
 - Pass `camera_position` + `look_at_position` for world evidence, and keep the camera out of
   geometry: a camera inside a shelf shows a wall of texture that looks like a rendering bug.
 - Lighting at capture time is whatever the clock says. Set `ClockTime` for review captures and

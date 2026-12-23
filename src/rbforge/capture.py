@@ -193,8 +193,7 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
     factory = session_factory or (lambda: live.Session(studio_id, timeout=45))
     with factory() as s:
         state = s.call("get_studio_state", {"studio_id": s.studio_id})
-        have = live.available_datamodels(state) or set()
-        dm = "Edit" if "Edit" in have or not have else "Client"
+        dm = live.view_datamodel(live.available_datamodels(state))
         report["datamodel"] = dm
         if dm != "Edit":
             report["warnings"].append(
@@ -228,6 +227,7 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                         sleep(settle)
                     blocks, is_error, text = s.call_content("screen_capture", {
                         "studio_id": s.studio_id, "capture_id": "ScreenCapture_%d" % (i + 1),
+                        "datamodel_type": dm,
                         "camera_position": v["position"], "look_at_position": v["look"]})
                 except ForgeError as exc:
                     entry["error"] = "%s: %s" % (exc.code, exc.message)

@@ -551,11 +551,12 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     ledger = _ledger_load()
     updates = []
     results = []
+    seen = {"playing": False}
     ledger_error = None
     try:
         stop_reason = _push_files(studio_id, allowed_places, files, targets, show,
                                   project_file, parent_classes, ledger, project_key, force,
-                                  results, updates)
+                                  results, updates, seen)
     finally:
         # Persist what landed even when a later file raised (Studio entered Play, pipe closed). A failed
         # write (Windows refuses os.replace while another handle has the file open; the lock times out)
@@ -585,7 +586,10 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     out["results"] = results
     if ledger_error:
         out["ledger_error"] = ledger_error
-    out["note"] = "Edit-mode sources changed; stop/start Play to run them, and the owner saves the place"
+    out["playtest_running"] = seen["playing"]
+    out["note"] = ("a playtest is running on the old sources: stop/start Play before testing this push"
+                   if seen["playing"] else
+                   "Edit-mode sources changed; stop/start Play to run them, and the owner saves the place")
     if out["conflicts"]:
         out["conflict_hint"] = ("these scripts were edited in Studio after the last push: copy the "
                                 "Studio change into the file, or push again with --force (the Studio "
@@ -594,10 +598,10 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
 
 
 def _push_files(studio_id, allowed_places, files, targets, show, project_file,
-                parent_classes, ledger, project_key, force, results, updates):
-    """The Studio half of `push`; fills `results` and `updates`, returns a stop reason or None."""
+                parent_classes, ledger, project_key, force, results, updates, seen):
+    """The Studio half of `push`; fills `results`, `updates` and `seen`, returns a stop reason or None."""
     with Session(studio_id) as s:
-        preflight_edit(s)
+        seen["playing"] = is_playing(preflight_edit(s))
         if allowed_places:
             # Wrong-place protection runs before any source is touched.
             try:
@@ -743,7 +747,7 @@ def save_place(studio_id=None, overrides=None, override_reason=None, notes=None)
     with Session(studio_id) as s:
         state = s.call("get_studio_state", {"studio_id": s.studio_id})
         have = available_datamodels(state)
-        if have is not None and "Edit" not in have:
+        if is_playing(have) or (have is not None and "Edit" not in have):
             raise ForgeError("RBF-SAVE-002", "a playtest is running: save from Edit after Stop",
                              hint="start_stop_play(is_start=false), then rbforge save")
         report = s.luau(code, "Edit") or ""
@@ -825,6 +829,22 @@ def available_datamodels(state_text):
     return {x.strip() for x in m.group(1).split(",") if x.strip()}
 
 
+_PLAY_DMS = {"Server", "Client"}
+
+
+def is_playing(have):
+    """Is a playtest running? Judged by Server/Client: since Studio 0.751 Edit stays usable during Play, so
+    "Edit is available" no longer means "stopped"."""
+    return bool(have and have & _PLAY_DMS)
+
+
+def view_datamodel(have):
+    """The datamodel whose viewport Studio is showing, which is the only one `screen_capture` can take."""
+    if have and "Client" in have:
+        return "Client"
+    return "Edit" if not have or "Edit" in have else "Client"
+
+
 def preflight_play(session, datamodels=("Server",)):
     """Refuse before running anything when the needed Play datamodel is not up.
 
@@ -847,12 +867,13 @@ def preflight_play(session, datamodels=("Server",)):
 
 
 def preflight_edit(session):
-    """Refuse an Edit-datamodel write while a playtest is running.
+    """Refuse an Edit-datamodel write when a playtest has taken the Edit datamodel away.
 
-    During Play `get_studio_state` lists only Client and Server; an Edit `execute_luau` then did not
-    raise but answered with text, so every file came back `unverified` and the push reported zero
-    files synced with no reason (field report from a production project, 2026-11). Unrecognised
-    wording is not a refusal.
+    Before Studio 0.751 `get_studio_state` listed only Client and Server during Play; an Edit
+    `execute_luau` then did not raise but answered with text, so every file came back `unverified` and
+    the push reported zero files synced with no reason (field report from a production project,
+    2026-11). A Studio that lists Edit beside them accepts the write, and `push` reports that the
+    running playtest still has the old sources. Unrecognised wording is not a refusal.
     """
     state = session.call("get_studio_state", {"studio_id": session.studio_id})
     have = available_datamodels(state)
@@ -1211,9 +1232,6 @@ def run_suite(manifest, studio_id=None, report=None, forensics=False, only=None,
 #
 # "Three passes in a row, Play restarted between runs" was done by hand: Stop, Play, wait, run, count.
 # A streak run owns that loop, and keeps the console of the run that broke it.
-
-_PLAY_DMS = {"Server", "Client"}
-
 
 def _modes(session):
     return available_datamodels(session.call("get_studio_state", {"studio_id": session.studio_id}))

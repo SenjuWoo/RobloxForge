@@ -513,3 +513,192 @@ def _():
     assert studio.studio_running(names=["RobloxStudioBeta.exe"])["running"] is True
     assert studio.studio_running(names=["RobloxStudio"])["running"] is True
     assert studio.mcp_processes(names=["StudioMCP.exe", "StudioMCPHelper.exe", "studiomcp"])["count"] == 2
+
+
+# Studio 0.751: screen_capture requires datamodel_type, and Edit stays available during a playtest.
+_PLAY_STATE_WITH_EDIT = "- Current Studio Mode: Play\n- Available DataModels: Edit, Client, Server\n"
+
+
+def _evidence_session(state, reply, seen):
+    """A Session double for collect_evidence: `reply` answers screen_capture, its arguments land in `seen`."""
+    class S:
+        studio_id = "s1"
+
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def luau(self, code, dm="Edit"):
+            return "Place1"
+
+        def call(self, tool, args):
+            return state if tool == "get_studio_state" else "[Server] ok"
+
+        def call_content(self, tool, args):
+            seen.update(args)
+            if isinstance(reply, BaseException):
+                raise reply
+            return reply
+    return S
+
+
+@check("play state: Server or Client running means Play, also when Edit is listed beside them")
+def _():
+    from rbforge import live
+    dms = live.available_datamodels
+    assert live.is_playing(dms(_PLAY_STATE)) and live.is_playing(dms(_PLAY_STATE_WITH_EDIT))
+    assert not live.is_playing(dms(_EDIT_STATE)) and not live.is_playing(None)
+    assert live.view_datamodel(dms(_PLAY_STATE_WITH_EDIT)) == "Client"
+    assert live.view_datamodel(dms(_EDIT_STATE)) == "Edit" and live.view_datamodel(None) == "Edit"
+
+
+@check("capture: screen_capture names the datamodel Studio is showing; Play is still Play when Edit is listed")
+def _():
+    from rbforge import capture
+    view = [{"name": "a", "position": [0.0, 10.0, 10.0], "look": [0.0, 0.0, 0.0]}]
+    for state, want in ((_EDIT_STATE, "Edit"), (_PLAY_STATE, "Client"), (_PLAY_STATE_WITH_EDIT, "Client")):
+        with tempdir() as d:
+            S, calls = _capture_session(state, [_jpeg(1600, 1000, 300000)])
+            rep = capture.capture_views(view, d, session_factory=S, front=False, sleep=lambda s: None)
+            shot = [c[1] for c in calls if c[0] == "screen_capture"][0]
+            assert shot.get("datamodel_type") == want and rep["datamodel"] == want, (state, shot)
+            assert any("Play is running" in w for w in rep["warnings"]) == (want == "Client"), rep["warnings"]
+
+
+@check("verification: evidence captures the showing view and says why a capture failed")
+def _():
+    from rbforge import verification
+    refusal = "Missing required argument: datamodel_type"
+    with _isolated_home():
+        for state, view, dm in ((_EDIT_STATE, "Edit", "Edit"), (_PLAY_STATE_WITH_EDIT, "Client", "Server")):
+            seen = {}
+            S = _evidence_session(state, ([{"type": "text", "text": refusal}], True, refusal), seen)
+            obs = verification.collect_evidence(session_factory=S, capture_screenshot=True)
+            assert seen.get("datamodel_type") == view, (state, seen)
+            assert obs["datamodel"] == dm, "a running playtest was recorded as %s" % obs["datamodel"]
+            assert obs["screenshots"] == [] and refusal in obs["capture_error"], obs
+        S = _evidence_session(_EDIT_STATE, err_mod.ForgeError("RBF-MCP-003", "no response within 45s"), {})
+        obs = verification.collect_evidence(session_factory=S, capture_screenshot=True)
+        assert "RBF-MCP-003" in obs["capture_error"], obs
+        assert verification.collect_evidence(session_factory=S)["capture_error"] is None
+
+
+@check("save: refused during a playtest even when Studio lists Edit as available")
+def _():
+    from rbforge import live
+    orig = live.Session
+    S, calls = _save_session(_PLAY_STATE_WITH_EDIT, "save-check:\nsafe to save_place: yes")
+    live.Session = S
+    try:
+        try:
+            live.save_place()
+            raise AssertionError("saved during a playtest")
+        except err_mod.ForgeError as exc:
+            assert exc.code == "RBF-SAVE-002", exc
+        assert not any(c[0] == "save_place" for c in calls)
+    finally:
+        live.Session = orig
+
+
+@check("push: with Edit available during Play the sources land, and the report says the playtest runs the old ones")
+def _():
+    from rbforge import live
+    orig = live.Session
+    reply = "SYNCED %s {\"place\": \"0:Place1\"}" % live.adler("return 1\n")
+    try:
+        for state, warned in ((_PLAY_STATE_WITH_EDIT, True), (_EDIT_STATE, False)):
+            live.Session = _fake_session(reply, state)
+            with tempdir() as d, _isolated_home():
+                proj = _live_project(d, {"ServerScriptService": {"$path": "src"}}, {"src/A.luau": "return 1\n"})
+                r = live.push(["ALL"], proj)
+                assert r["pushed"] == 1 and r["playtest_running"] is warned, r
+                assert ("old sources" in r["note"]) == warned, r["note"]
+    finally:
+        live.Session = orig
+
+
+def _tool_cache(folder, change=None):
+    """A StudioMCP tools-cache.json whose schemas accept every call the forge makes; `change(schemas)` edits it."""
+    from rbforge import contract
+    schemas = {}
+    for tool, args in contract.CALLS.items():
+        props = {a: ({"type": "string", "enum": list(v)} if v else {"type": "string"}) for a, v in args.items()}
+        schemas[tool] = {"properties": props, "required": [a for a in args if a not in contract.OPTIONAL]}
+    if change:
+        change(schemas)
+    path = os.path.join(folder, "tools-cache.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"date": 1, "tools": [{"name": n, "inputSchema": s} for n, s in schemas.items()]}, fh)
+    return path
+
+
+@check("contract: a Studio update that adds a required argument, drops a tool or a value is reported as drift")
+def _():
+    from rbforge import contract
+    with tempdir() as d:
+        good = contract.status(_tool_cache(d))
+        assert good["status"] == "ok" and good["drift"] == [] and good["tools"] == len(contract.CALLS), good
+
+        def newer(schemas):
+            schemas["screen_capture"]["properties"]["lens"] = {"type": "string"}
+            schemas["screen_capture"]["required"].append("lens")
+            schemas["execute_luau"]["properties"]["datamodel_type"]["enum"] = ["Client", "Server"]
+            del schemas["start_stop_play"]["properties"]["is_start"]
+            schemas["start_stop_play"]["required"].remove("is_start")
+            del schemas["save_place"]
+        bad = contract.status(_tool_cache(d, newer))
+        text = "\n".join(bad["drift"])
+        assert bad["status"] == "drift" and len(bad["drift"]) == 4, bad
+        for part in ("screen_capture: new required argument lens", "execute_luau: datamodel_type no longer accepts Edit",
+                     "start_stop_play: argument is_start is gone", "save_place: tool is gone"):
+            assert part in text, (part, text)
+        assert contract.status(os.path.join(d, "absent.json"))["status"] == "unknown"
+        for junk in ("{", "[]", '{"tools": 3}', '{"tools": [1, {"name": "screen_capture", "inputSchema": 4}]}'):
+            with open(os.path.join(d, "junk.json"), "w", encoding="utf-8") as fh:
+                fh.write(junk)
+            assert contract.status(os.path.join(d, "junk.json"))["status"] == "unknown", junk
+
+
+@check("contract: the table names exactly the arguments the code sends")
+def _():
+    import ast
+    from rbforge import contract
+    src = os.path.dirname(os.path.abspath(contract.__file__))
+    sent = set()
+    files = [os.path.join(src, n) for n in os.listdir(src) if n.endswith(".py")]
+    for path in files + [os.path.join(os.path.dirname(src), "rbforge_cli.py")]:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("call", "call_content") and len(node.args) == 2
+                    and isinstance(node.args[0], ast.Constant)):
+                continue
+            tool = node.args[0].value
+            assert tool in contract.CALLS, "%s calls %s, which contract.CALLS does not list" % (path, tool)
+            if isinstance(node.args[1], ast.Dict):
+                keys = {k.value for k in node.args[1].keys}
+                want = set(contract.CALLS[tool])
+                assert keys <= want and want - keys <= contract.OPTIONAL, (path, tool, keys)
+            sent.add(tool)
+    assert set(contract.CALLS) == sent | {"list_roblox_studios"}, sorted(sent)
+
+
+@check("doctor: reports tool drift from Studio's own cache without a probe")
+def _():
+    from rbforge import contract, doctor
+    orig = contract.cache_path
+    with tempdir() as d:
+        path = _tool_cache(d, lambda s: s["screen_capture"]["required"].append("lens"))
+        contract.cache_path = lambda: path
+        try:
+            rep = doctor.collect(probe=False)
+        finally:
+            contract.cache_path = orig
+        assert rep["studio_tools"]["status"] == "drift", rep["studio_tools"]
+        assert "screen_capture: new required argument lens" in doctor.render(rep)

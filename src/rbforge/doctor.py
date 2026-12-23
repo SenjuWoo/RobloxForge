@@ -1,7 +1,7 @@
 """Doctor: every question answered independently, each with its fix."""
 import json
 
-from . import agents, capabilities, docs as docs_mod, studio as studio_mod, tooling
+from . import agents, capabilities, contract, docs as docs_mod, studio as studio_mod, tooling
 
 
 def _line(label, value, fix=None):
@@ -56,6 +56,8 @@ def collect(probe=True, host_vision=None):
         "payload": own,
         "studio": {k: v for k, v in snap.items() if k != "mcp_probe"},
         "mcp_probe": probe_state,
+        # Read from the launcher's own cache, so it holds with --no-probe and beside a working agent.
+        "studio_tools": contract.status(),
         "capabilities": caps_brief,
         "capabilities_by_status": capabilities.summarize(caps),
         "docs": docs_mod.freshness(),
@@ -142,6 +144,15 @@ def render(report):
         err = p.get("error") or {}
         lines.append(_line("Studio MCP handshake", "FAILED: %s" % (err.get("message") or "timeout"),
                            err.get("message") and studio_mod.MANUAL_ENABLE_STEPS))
+
+    calls = report.get("studio_tools") or {}
+    if calls.get("status") == "drift":
+        lines.append(_line("Studio tool calls", "CHANGED BY A STUDIO UPDATE: %s" % "; ".join(calls["drift"]),
+                           calls.get("fix")))
+    elif calls.get("status") == "ok":
+        lines.append(_line("Studio tool calls", "match the installed Studio (%d tools)" % calls["tools"]))
+    else:
+        lines.append(_line("Studio tool calls", "not checked: %s" % calls.get("note")))
 
     d = report["docs"]
     if d["present"]:

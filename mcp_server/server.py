@@ -181,6 +181,8 @@ def _collect_evidence(a):
         "images": len(shots),
         "status": "captured" if shots else ("failed" if args.get("capture_screenshot") else "disabled"),
     }
+    if result.get("capture_error"):
+        result["capture"]["error"] = result["capture_error"]
     return result
 
 

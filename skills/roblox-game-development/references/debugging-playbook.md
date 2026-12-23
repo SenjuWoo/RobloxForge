@@ -105,7 +105,9 @@ the camera, the height and the view before you touch code.
 | Image is blank | Wrong asset type (Decal id vs Image id), not loaded, or `ImageTransparency = 1` (never reports IsLoaded) | `ContentProvider:GetAssetFetchStatus(id)` |
 | SurfaceGui never shows | Wrong `Face`, `AlwaysOnTop = true`, gui under a part outside Workspace | `gui-overflow` (AlwaysOnTop count), check `Face` |
 | Raycast "misses" an obvious part | Part is `CanQuery = false`, or direction not multiplied by distance | `ray-all` |
-| Edit DM tool fails with "not available in Play mode" | Studio is in Play | `start_stop_play is_start=false`, then push |
+| Edit DM tool fails with "not available in Play mode" | Studio is in Play (builds before 0.751) | `start_stop_play is_start=false`, then push |
+| An edit or push landed but the game behaves as before | It went into the Edit place while a playtest ran on the old sources | stop and start Play, then test |
+| A Studio tool answers "Missing required argument" | A Studio update changed its schema | `rbforge doctor --no-probe` (`studio_tools`), then the tool's schema in `tools/list` |
 | Camera jumps between captures | Game camera script or the Assistant resets it | `camera-pin` |
 | Slow frame rate | Shadow-casting lights, emitters, part count, per-frame remote spam | `perf`, `scene-audit`, traps lint T013 |
 | Frame rate is a flat ~15 fps whatever is in the scene | Studio is in the background and throttled, not the place | `capture-quality` (reports fps); hide your new models and re-measure - if nothing changes it is not your content |
