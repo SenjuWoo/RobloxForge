@@ -351,7 +351,8 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
                         capture_error = text.strip()[:300] or "screen_capture failed without a message"
                     else:
                         shots = _save_capture(blocks, text)
-                        capture_error = None if shots else "screen_capture returned no image"
+                        if not any(s["verified_image"] for s in shots):
+                            capture_error = text.strip()[:300] or "screen_capture returned no image"
                 except Exception as exc:  # noqa: BLE001 - capture is best effort, never a claim
                     shots, capture_error = [], _why(exc)
     except Exception as exc:  # noqa: BLE001 - no session at all: nothing observed, recorded as such

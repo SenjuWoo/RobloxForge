@@ -45,7 +45,7 @@ confirms the connection. Only connect clients you trust: they can read and modif
 | Playtest | `start_stop_play`, `get_console_output`, `screen_capture` (needs `capture_id` and `datamodel_type`: `Edit`, or `Client` in Play; optional camera position/look-at), `character_navigation`, `user_keyboard_input`, `user_mouse_input` |
 | Assets | `search_asset` (Creator Store / inventory), `insert_asset`, `upload_image`, `store_image`, `generate_mesh`, `generate_material`, `generate_procedural_model` + `wait_job_finished` |
 | Delegation | `subagent` (`explore` or `playtest` types for multi-step investigations) |
-| Knowledge | `http_get` (Roblox docs, API reference, Cloud docs), `skill` (Roblox-authored skills: debugging, device simulation, docs search, profiling, scene analysis, unit tests) |
+| Knowledge | `http_get` (Roblox docs, API reference, Cloud docs), `list_roblox_skills` + `get_roblox_skill` (Roblox-authored skills: debugging, device simulation, docs search, profiling, scene analysis, unit tests) |
 
 ## The working loop
 
@@ -92,7 +92,7 @@ return table.concat(results, "\n")
 
 ## Roblox-authored skills and conversions
 
-Studio exposes Roblox-authored skills through the `skill` tool (e.g. `rbx-debug`, `rbx-perf-profiling`,
+Studio exposes Roblox-authored skills through `list_roblox_skills` and `get_roblox_skill` (e.g. `rbx-debug`, `rbx-perf-profiling`,
 `rbx-scene-analysis`, `rbx-unit-test`, `rbx-docs-search`, `rbx-device-simulator-lua`). Roblox also
 publishes an official **streaming conversion** skill (`/rbx-convert-to-streaming`, downloadable from the
 "Techniques and conversion" streaming docs) that runs through this MCP server; back up the place first.

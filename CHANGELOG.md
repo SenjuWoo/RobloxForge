@@ -9,7 +9,8 @@ Works with Studio 0.751, which changed the capture tool and keeps the Edit place
   `datamodel_type` on `screen_capture`. Both now send the view Studio is showing (`Edit`, or `Client`
   during a playtest).
 - A failed capture in `rb_collect_evidence` came back as "no screenshot" without a reason. The observation
-  now has `capture_error`, and the MCP reply shows it under `capture.error`.
+  now has `capture_error`, and the MCP reply shows it under `capture.error`. A reply with text and no
+  image counts as failed; it was reported as captured.
 - A playtest is recognised by its Server or Client datamodel, not by a missing Edit one: Studio 0.751 lets
   tools use Edit during Play. `rbforge save` still refuses while a playtest runs, `capture` still takes the
   player's view, and evidence is no longer recorded as `Edit`.
@@ -24,6 +25,7 @@ Works with Studio 0.751, which changed the capture tool and keeps the Edit place
 - The Studio MCP reference covers the 50 tools of Studio 0.751: `get_best_practices`, `open_place`,
   `close_place`, `get_permissions`, `request_permission_change` and `generate_animation_from_video` are
   new, and the rules for `datamodel_type` and for editing during Play are rewritten.
+- `CODE_OF_CONDUCT.md` says what is in scope in plainer words; the rules are the same.
 
 ## 0.27.0 - 2026-12-22
 

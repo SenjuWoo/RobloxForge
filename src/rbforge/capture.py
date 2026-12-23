@@ -193,9 +193,10 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
     factory = session_factory or (lambda: live.Session(studio_id, timeout=45))
     with factory() as s:
         state = s.call("get_studio_state", {"studio_id": s.studio_id})
-        dm = live.view_datamodel(live.available_datamodels(state))
+        have = live.available_datamodels(state)
+        dm, playing = live.view_datamodel(have), live.is_playing(have)
         report["datamodel"] = dm
-        if dm != "Edit":
+        if playing:
             report["warnings"].append(
                 "Play is running: a game that sets the camera every frame overrides the camera arguments, "
                 "and the placement step moves nothing. Capture in Edit (Stop first), or pin the camera "
@@ -209,7 +210,7 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
         # From here on the camera is saved on workspace: a failing quality call used to skip the restore,
         # leaving ForgeSavedCamera behind, and `rbforge save` then refused the place.
         try:
-            if dm != "Edit" and "Scriptable" in str(cam_type):
+            if playing and "Scriptable" in str(cam_type):
                 report["warnings"].append("the camera is Scriptable in Play: the game drives it, so camera "
                                           "arguments will be ignored")
             q = None
@@ -220,7 +221,7 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                 entry = {"name": v["name"], "position": v["position"], "look": v["look"]}
                 report["views"].append(entry)
                 try:
-                    if dm == "Edit":
+                    if not playing:
                         s.luau("workspace.CurrentCamera.CFrame = CFrame.lookAt(%s, %s)\nreturn 'ok'"
                                % (_lua_vec(v["position"]), _lua_vec(v["look"])), dm)
                     if settle:

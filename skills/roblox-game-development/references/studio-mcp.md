@@ -155,7 +155,8 @@ without it the selected rig is used, or a default rig is inserted.
 - **`datamodel_type` is required, not defaulted**, on every tool that reads, edits, runs,
   captures or sends input: `execute_luau`, `search_game_tree`, `inspect_instance`, `script_read`,
   `script_search`, `script_grep`, `multi_edit`, `insert_asset`, `screen_capture`, `video_capture`,
-  `character_navigation`, `generate_animation`, `user_keyboard_input`, `user_mouse_input`.
+  `character_navigation`, `generate_animation`, `generate_animation_from_video`,
+  `user_keyboard_input`, `user_mouse_input`.
 - **`Edit` can be used during a playtest since Studio 0.751** by `execute_luau`, `multi_edit`,
   `insert_asset` and the read tools. It is the place itself: the change is kept after Stop, and the
   running playtest does not see it until the next Play. So `Edit` being available no longer means Play
@@ -184,7 +185,7 @@ without it the selected rig is used, or a default rig is inserted.
   viewport, `Client` for what the player sees in a running playtest. Only the view
   Studio is showing can be captured, so in Play it is `Client`. Pass `camera_position` + `look_at_position` (arrays of 3 numbers) or
   you get whatever the user's viewport happens to show - useless as evidence.
-- **`generate_*` accepts `async: true`** and returns a `jobId`; poll with
+- **`generate_*` accepts `async: true`** (not the two animation tools) and returns a `jobId`; poll with
   `wait_job_finished(jobId, timeout)`. Do not busy-loop other tools while a job
   runs, and do not call `wait_job_finished` for a job whose result you do not need.
 

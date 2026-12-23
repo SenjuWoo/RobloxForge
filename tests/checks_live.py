@@ -568,6 +568,12 @@ def _():
             shot = [c[1] for c in calls if c[0] == "screen_capture"][0]
             assert shot.get("datamodel_type") == want and rep["datamodel"] == want, (state, shot)
             assert any("Play is running" in w for w in rep["warnings"]) == (want == "Client"), rep["warnings"]
+    # A server without a client (Run, or Play still starting): warned, and the editor camera is left alone.
+    with tempdir() as d:
+        S, calls = _capture_session("- Available DataModels: Edit, Server\n", [_jpeg(1600, 1000, 300000)])
+        rep = capture.capture_views(view, d, session_factory=S, front=False, sleep=lambda s: None)
+        assert any("Play is running" in w for w in rep["warnings"]), rep["warnings"]
+        assert not any("CFrame.lookAt" in c[2] for c in calls if c[0] == "luau"), "moved the camera during a run"
 
 
 @check("verification: evidence captures the showing view and says why a capture failed")
@@ -582,6 +588,20 @@ def _():
             assert seen.get("datamodel_type") == view, (state, seen)
             assert obs["datamodel"] == dm, "a running playtest was recorded as %s" % obs["datamodel"]
             assert obs["screenshots"] == [] and refusal in obs["capture_error"], obs
+        # Text without an image is not a capture, whatever isError says.
+        words = "screen_capture is not available in Play mode"
+        S = _evidence_session(_EDIT_STATE, ([{"type": "text", "text": words}], False, words), {})
+        obs = verification.collect_evidence(session_factory=S, capture_screenshot=True)
+        assert words in obs["capture_error"] and not any(s["verified_image"] for s in obs["screenshots"]), obs
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mcp_server"))
+        import server
+        real = verification.collect_evidence
+        verification.collect_evidence = lambda **kw: obs
+        try:
+            shown = server._collect_evidence({})["capture"]
+        finally:
+            verification.collect_evidence = real
+        assert shown["status"] == "failed" and shown["images"] == 0 and words in shown["error"], shown
         S = _evidence_session(_EDIT_STATE, err_mod.ForgeError("RBF-MCP-003", "no response within 45s"), {})
         obs = verification.collect_evidence(session_factory=S, capture_screenshot=True)
         assert "RBF-MCP-003" in obs["capture_error"], obs
@@ -658,10 +678,16 @@ def _():
                      "start_stop_play: argument is_start is gone", "save_place: tool is gone"):
             assert part in text, (part, text)
         assert contract.status(os.path.join(d, "absent.json"))["status"] == "unknown"
-        for junk in ("{", "[]", '{"tools": 3}', '{"tools": [1, {"name": "screen_capture", "inputSchema": 4}]}'):
+        def one(schema):
+            return json.dumps({"tools": [{"name": "screen_capture", "inputSchema": schema}]})
+        for junk in ("{", "[]", '{"tools": 3}', '{"tools": [1, {"name": "screen_capture", "inputSchema": 4}]}',
+                     one({"properties": {"datamodel_type": {"enum": 5}}}), one({"properties": {"studio_id": [1]}}),
+                     one({"required": [["x"]]}), one({"required": [{}]}), "[" * 200000):
             with open(os.path.join(d, "junk.json"), "w", encoding="utf-8") as fh:
                 fh.write(junk)
-            assert contract.status(os.path.join(d, "junk.json"))["status"] == "unknown", junk
+            assert contract.status(os.path.join(d, "junk.json"))["status"] == "unknown", junk[:80]
+        long = contract.status(_tool_cache(d, lambda s: s["screen_capture"]["required"].append("x" * 20000)))
+        assert long["status"] == "drift" and len(json.dumps(long)) < 1000, "a drift line has no length cap"
 
 
 @check("contract: the table names exactly the arguments the code sends")

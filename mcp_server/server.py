@@ -175,7 +175,7 @@ def _collect_evidence(a):
     # to be applied here or the advertised behaviour silently does nothing.
     args.setdefault("capture_screenshot", True)
     result = verification.collect_evidence(**args)
-    shots = result.get("screenshots") or []
+    shots = [s for s in result.get("screenshots") or [] if s.get("verified_image")]
     result["capture"] = {
         "requested": bool(args.get("capture_screenshot")),
         "images": len(shots),

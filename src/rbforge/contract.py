@@ -38,11 +38,18 @@ def _schemas(path):
         with open(path, encoding="utf-8") as fh:
             tools = json.load(fh)["tools"]
         out = {t["name"]: t["inputSchema"] for t in tools}
-        shaped = all(isinstance(s, dict) and isinstance(s.get("properties") or {}, dict)
-                     and isinstance(s.get("required") or [], list) for s in out.values())
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
-    return out if out and shaped else None
+    return out if out and all(_shaped(s) for s in out.values()) else None
+
+
+def _shaped(schema):
+    """Is this a schema `drift` can read? Anything else is reported as unknown, not guessed at."""
+    if not isinstance(schema, dict):
+        return False
+    props, required = schema.get("properties") or {}, schema.get("required") or []
+    return (isinstance(props, dict) and isinstance(required, list) and all(isinstance(r, str) for r in required)
+            and all(isinstance(p, dict) and isinstance(p.get("enum") or [], list) for p in props.values()))
 
 
 def drift(schemas):
@@ -60,7 +67,7 @@ def drift(schemas):
             if name not in props:
                 found.append("%s: argument %s is gone" % (tool, name))
                 continue
-            allowed = props[name].get("enum") if isinstance(props[name], dict) else None
+            allowed = props[name].get("enum")
             found += ["%s: %s no longer accepts %s" % (tool, name, v)
                       for v in values or () if allowed and v not in allowed]
     return found
@@ -73,7 +80,7 @@ def status(path=None):
         return {"status": "unknown", "tools": None, "drift": [],
                 "note": "no readable tools-cache.json from Studio's MCP launcher"}
     found = drift(schemas)
-    out = {"status": "drift" if found else "ok", "tools": len(schemas), "drift": found[:8]}
+    out = {"status": "drift" if found else "ok", "tools": len(schemas), "drift": [line[:160] for line in found[:8]]}
     if found:
         out["fix"] = ("update RobloxForge; until then call the tools named here directly through the Studio "
                       "MCP, with the arguments its tools/list shows")

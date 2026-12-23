@@ -27,7 +27,7 @@ built into Roblox Studio, owns the live engine, and RobloxForge never duplicates
 - **Current docs, not model memory.** `rbforge docs` keeps a local sparse copy of Roblox's public creator-docs and ranks results by what a page declares.
 - **Proof for models that cannot see.** Reviewed probes answer visual questions with numbers: what blocks a sight line, what is off-screen or clipped, whether scale fits the avatar, where players fall through.
 - **Live tests that prove something.** `rbforge servertest` runs a test as a temporary server Script in Play through the official MCP, with `--repeat N --restart` streaks, the failed run's console kept, and a per-project run ledger.
-- **Pushes that never eat someone's edit.** `rbforge push` checksums every write, refuses during Play, refuses to overwrite a script edited in Studio since the last push, and backs up whatever it replaces.
+- **Pushes that never eat someone's edit.** `rbforge push` checksums every write, says when a playtest still runs the old sources, refuses to overwrite a script edited in Studio since the last push, and backs up whatever it replaces.
 - **Receipts with levels.** Only a scenario whose observations RobloxForge recorded reaches `verified_playtest`; a claim stays a claim.
 - **25 agent skills, listed as one.** Hermes, Claude Code, Codex, Grok and Kimi each get the router skill, which carries the 24 specialists as files it loads on demand (about 400 bytes of skill listing per turn instead of 10 KB), and a 19-tool MCP server that is wired in **disabled** so it costs no context outside Roblox work.
 
@@ -155,8 +155,9 @@ claims `provenance="tool"` is downgraded to the caller's word.
 official Studio MCP and reads each one back. It remembers what it wrote, so a script someone edited in
 Studio since the last push is refused as a `conflict` instead of being overwritten; `--force` overwrites
 it. Whenever push replaces a source it did not write itself, the Studio copy is cloned into
-`ServerStorage.rbforge_backups` first and listed under `backed_up`. A push during Play is refused
-(`RBF-PLAY-002`).
+`ServerStorage.rbforge_backups` first and listed under `backed_up`. A push during Play lands
+in the Edit place and reports `playtest_running`, because the playtest keeps the old sources until the next
+Play; a Studio older than 0.751 has no Edit place during Play, and the push is refused (`RBF-PLAY-002`).
 
 ## Connecting agents (installed OFF by default for token discipline)
 
@@ -246,7 +247,7 @@ Only what was observed is listed as verified; the version is in the [changelog](
 | `rbforge new` one-command project + plan | verified; the starter kit passes its own gate, and its live server test, client remote path and HUD were run and inspected in Studio Play (0.19.0). The 0.22.0 refusal reasons (`LastRefusal`) pass the static gate; the extended live test has not been run in Studio yet |
 | `rbforge audit` ranked project health report | verified offline on fixtures and on a 35k-line production project (0.19.0) |
 | `rbforge push`: checksum readback, rollback, class-change backup | verified against a live Studio place |
-| `rbforge push` refuses during Play (`RBF-PLAY-002`) | verified against a live Studio place (0.20.0): refused in Play with exit 4, 10/10 synced after Stop |
+| `rbforge push` refuses during Play on older Studio builds (`RBF-PLAY-002`) | verified against a live Studio place (0.20.0): refused in Play with exit 4, 10/10 synced after Stop |
 | `world-audit` probe (floating, inside, stray attachments) | verified against a live Studio place (0.20.0): three planted faults found, three controls quiet, skip list reported |
 | Trap lint T046 (deprecated `InputAction:Fire`, `AnalyticsService:Fire*`) | verified offline on fixtures and on a production project: 12 hits, all real deprecated calls, no false positives (0.21.0) |
 | `rbforge push` conflict guard and backup-before-overwrite | verified against a live Studio place (0.17.2): conflict, `--force` backup, ledger re-push |
