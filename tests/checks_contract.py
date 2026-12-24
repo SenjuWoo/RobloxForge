@@ -111,6 +111,10 @@ def _():
         assert "1 project" in state["claude"]["studio_mcp_note"], state["claude"]
         assert "disabled" in state["kimi"]["studio_mcp_note"], state["kimi"]
         report = doctor.collect(probe=False)
+        _ct_write(os.path.join(home, ".claude.json"), json.dumps({"mcpServers": {
+            "gw": {"command": "gw.exe", "env": {"ROBLOX_FORGE_ROOT": "x"}}}}))
+        behind = agents.status()["claude"]
+        assert behind["studio_mcp"] is None and "gateway gw" in behind["studio_mcp_note"], behind
     assert "Quick connect" in report["studio_mcp_fix"], report["studio_mcp_fix"]
     text = doctor.render(report)
     assert "grok not registered" in text and "codex registered" in text and "Quick connect" in text, text

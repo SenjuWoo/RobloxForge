@@ -183,6 +183,10 @@ Sketch: [references/character-controller-library.md](#reference-references-chara
   it the head's `Color`, and put the picture in a `Decal` under that MeshPart: the decal blends over the skin
   by its alpha, while `MeshPart.TextureID` ignored alpha and painted the skin black. Swapping the decal's
   image gives blinks, talking and pain. (one project, 2026-12)
+- **A decal on a round mesh stops at a hard line.** It paints only the triangles whose normal in the mesh file is
+  closest to its `Face`, so a front decal ends about 45 degrees round a head. `MeshPart.Size` does not change
+  those normals: export the shell flattened along that axis (depth / 4) and set `Size.Z` four times larger, and the
+  decal covers all of it. One decal per face covers it too, with a visible seam. (one project, 2026-12)
 - **Hair, beards and helmets** are fitted to the measured head, not to a box: `assets.md`.
 
 Code and detail: the RobloxForge `roblox-game-development` references `animation.md`, `assets.md` and

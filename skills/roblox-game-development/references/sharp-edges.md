@@ -119,6 +119,10 @@ Flat walls or panels seen from one side, and openings in shells: `sightlines-and
 - **`ContentProvider:PreloadAsync` with bare id strings requests images.** Sound ids passed as
   strings came back "Asset type does not match requested type" although they were valid. Preload sounds
   through `Sound` instances. (live 2026-11)
+- **`PreloadAsync` does not make a world `Decal` ready.** The decal still asks for its own copy, and that first
+  request can fail and be retried about 2 s later: a blank face or sign. Keep a `Decal` with each picture on a part
+  that is already in the world (far below the map works) and swap once
+  `ContentProvider:GetAssetFetchStatus(id)` is `Success`. (one project, 2026-12)
 - **New Audio API properties can exist in the class list before the engine enables them.** Writing
   `AudioEmitter.PositionType` threw "not enabled yet". `pcall` the write or leave the property out,
   and re-check with the class reference before relying on a new member. (live 2026-11)

@@ -23,6 +23,7 @@ local PARENTS = {
 	ScreenGui = { "LayerCollector" },
 	Frame = { "GuiObject" },
 	ScrollingFrame = { "GuiObject" },
+	CanvasGroup = { "GuiObject" },
 	TextLabel = { "GuiObject" },
 	TextButton = { "GuiObject" },
 }

@@ -13,6 +13,7 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
   to decide, what to prove. It used to return a design for a whole game.
 - Kit `movement-guard`: a server check for teleporting and speeding that puts a refused body back at its last
   clean position, with a spec that fails on the obvious version.
+- Probe `ui-audit` names borders that a `CanvasGroup` or a scrolling list cuts off.
 - Trap T047: a scripted camera that moves without `Camera.Focus`, so lamps far from the old focus go dark.
 - `rbforge doctor` shows per agent whether Studio's own MCP server is registered, and whether the Roblox type
   definitions are ready.
@@ -21,7 +22,8 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
   an inherited member (`Part.Touched`), constructors and constants.
 - Guides: launch requirements (content ratings, reaching players under 16), TestService and Studio's command
   line, Studio MCP permissions, `BindReceiptHandler`, Robux transfers and Creator Rewards, journey events, a rim
-  test for rocks and trees on slopes, painted faces on dynamic heads, claims a server should not take from a client.
+  test for rocks and trees on slopes, painted faces on dynamic heads, decals on round meshes, pictures
+  that show blank at first, dragging with a free cursor, claims a server should not take from a client.
 
 ### Fixed
 - `rbforge save` reported success whatever Studio answered. It now succeeds only when Studio says the place is

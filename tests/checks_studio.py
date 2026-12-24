@@ -759,6 +759,42 @@ print("stopped", stopped)
     assert "not judged (" in layout and "stopped 2" in layout, layout
 
 
+@check("probes: ui-audit names a border that a clipping container cuts, and leaves the ones that fit alone")
+def _():
+    out = _studio_scene(_STUDIO_SCREEN + """
+local E = W.Enum
+local screenGui = W.new("Folder", { Name = "PlayerGui" })
+W.service("Players").LocalPlayer = { PlayerGui = screenGui }
+local hud = W.new("ScreenGui", { Name = "Hud", Enabled = true, ResetOnSpawn = false, Parent = screenGui })
+local group = gui("CanvasGroup", "Fading", 100, 100, 200, 200, hud, { ClipsDescendants = false })
+local list = gui("ScrollingFrame", "List", 400, 100, 200, 200, hud, { ClipsDescendants = true })
+local plain = gui("Frame", "Plain", 700, 100, 200, 200, hud, { ClipsDescendants = false })
+local function bordered(class, name, x, y, parent, where, props)
+    local g = gui(class, name, x, y, 100, 40, parent, { ClipsDescendants = false })
+    local s = W.new("UIStroke", { Enabled = true, Transparency = 0, Thickness = 2, BorderStrokePosition = where,
+        ApplyStrokeMode = E.ApplyStrokeMode.Border, StrokeSizingMode = E.StrokeSizingMode.FixedSize,
+        BorderOffset = { Scale = 0, Offset = 0 }, Parent = g })
+    for k, v in props or {} do s[k] = v end
+end
+local P = E.BorderStrokePosition
+bordered("Frame", "CutOuter", 100, 120, group, P.Outer)
+bordered("TextButton", "CutCenter", 500, 150, list, P.Center)
+bordered("Frame", "CutScaled", 101, 200, group, P.Outer, { StrokeSizingMode = E.StrokeSizingMode.ScaledSize, Thickness = 0.1 })
+bordered("Frame", "FitsInner", 100, 170, group, P.Inner)
+bordered("Frame", "FitsPadded", 110, 170, group, P.Outer)
+bordered("Frame", "FitsHidden", 100, 220, group, P.Outer, { Transparency = 1 })
+bordered("TextLabel", "FitsLetters", 100, 250, group, P.Outer, { ApplyStrokeMode = E.ApplyStrokeMode.Contextual })
+bordered("Frame", "FitsScrolledOut", 420, 280, list, P.Outer)
+bordered("Frame", "FitsNoClip", 700, 120, plain, P.Outer)
+print(W.load("ui_audit"))
+""", "ui-audit")
+    if out is None:
+        return _STUDIO_NO_LUNE
+    found = sorted(_sre.findall(r"STROKECUT \S*?(\w+): its border reaches ([\d.]+) px out and (\w+) clips", out))
+    assert found == [("CutCenter", "1.0", "List"), ("CutOuter", "2.0", "Fading"), ("CutScaled", "4.0", "Fading")], out
+    assert "cut borders 3" in out, out
+
+
 @check("probes: sound-audit finds ids written in scripts, counts what it cannot classify, never passes on nothing")
 def _():
     from rbforge import probes

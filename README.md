@@ -32,7 +32,7 @@ built into Roblox Studio, owns the live engine, and RobloxForge never duplicates
 - **Receipts with levels.** Only a scenario whose observations RobloxForge recorded reaches `verified_playtest`; a claim stays a claim.
 - **25 agent skills, listed as one.** Hermes, Claude Code, Codex, Grok and Kimi each get the router skill, which carries the 24 specialists as files it loads on demand (about 400 bytes of skill listing per turn instead of 10 KB), and a 19-tool MCP server that is wired in **disabled** so it costs no context outside Roblox work.
 
-![Terminal: rbforge doctor --no-probe reports RobloxForge v0.22.1, Roblox Studio installed and running with the MCP setting on, the official MCP launcher found, a fresh creator-docs cache of 2288 docs, and rojo, stylua, selene, luau-lsp, rokit and lune found](docs/presentation/screenshot-doctor.png)
+![Terminal: rbforge doctor --no-probe reports RobloxForge v0.28.0 with complete files, Studio running with the MCP setting on, the official MCP launcher found, tool calls that match the installed Studio, a creator-docs cache of 2244 docs, the Luau tools found and type definitions ready](docs/presentation/screenshot-doctor.png)
 
 ## Install
 
@@ -96,9 +96,9 @@ rbforge runs --text                 # every recorded live run: pass rate, streak
 rbforge audit .                     # existing project: what to fix first, ranked
 ```
 
-![Terminal: rbforge plan obby prints the slice rule, the core loop spawn, clear obstacles, reach checkpoint, die, respawn, the server/client ownership of stage, death and HUD, and the first build steps; rbforge docs search ProcessReceipt ranks MarketplaceService first with 'declares member ProcessReceipt', then the developer products and rewarded video ads guides](docs/presentation/screenshot-plan-docs.png)
+![Terminal: rbforge plan for an obby returns kind game, the core loop, who owns stage and death, and what comes after the loop; rbforge plan add a leaderboard returns kind feature, the progression and data store guides and the questions to decide; rbforge docs search Part.Touched ranks BasePart first because it declares Touched](docs/presentation/screenshot-plan-docs.png)
 
-![Terminal: rbforge new laserrun --genre obby writes the client and server entry points, services, shared modules and a Starter server test; rbforge check laserrun passes stylua, selene, luau-lsp, four Lune specs, the project map and coverage of 15 Luau files: 9 pass, 0 fail, Studio work may start](docs/presentation/screenshot-new-check.png)
+![Terminal: rbforge new laserrun writes the client and server entry points, services, shared modules, a client pilot and a Starter server test; rbforge check laserrun passes stylua, selene, luau-lsp, four Lune specs, the project maps and coverage of 16 Luau files: 10 pass, 0 fail, Studio work may start](docs/presentation/screenshot-new-check.png)
 
 `servertest` needs a running playtest (it refuses Edit mode with exit 4) unless `--restart`
 owns Play. The test reports by setting the attribute to `"PASS ..."` or `"FAIL ..."` on

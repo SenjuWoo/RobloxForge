@@ -291,6 +291,8 @@ def _claude():
             via = _claude_proxy(cfg_file)
             if via:
                 out["reachable_via"] = via
+                if out.get("studio_mcp") is False:  # a gateway can carry Studio's server too; its config is its own
+                    out.update(studio_mcp=None, studio_mcp_note="not registered itself, ask its gateway %s" % via)
         return out
 
     def connect(_cfg=None):

@@ -47,6 +47,8 @@ Inputs (Folder)
   30 pixels of mouse travel summed to 1800 that way, state times delta time gave 30.0 (measured live,
   2026-12). `UserInputService:GetMouseDelta()` is the per-frame alternative: pixels in the last rendered
   frame, player sensitivity included, 0 unless the mouse is locked.
+- **Dragging with a free cursor:** keep the last `input.Position` and use the difference. `InputObject.Delta` of
+  `MouseMovement` stayed 0,0 through about 180 events while the cursor was not locked. (one project, 2026-12)
 - `InputContext.Enabled` switches whole control schemes (gameplay ↔ menu ↔ vehicle); `Priority` + `Sink`
   lets a higher context consume keys so lower contexts don't also fire.
 - Set `Workspace.PlayerScriptsUseInputActionSystem = Enabled` to have Roblox's default player/camera

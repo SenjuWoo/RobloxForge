@@ -116,6 +116,9 @@ Roblox's engine-level styling replaces copy-pasted property values:
 - Animate `UIScale.Scale` for pop effects rather than `Size` (keeps layout stable).
 - `CanvasGroup` fades a whole subtree (`GroupTransparency`) but renders to a texture: use it for
   fading panels, not for large always-visible UI (memory/quality cost).
+- A `CanvasGroup` always clips at its bounds (docs), and so does a scrolling list: an outer or centred `UIStroke`
+  on a child at the edge loses part of its line. Use `BorderStrokePosition = Inner`, or give the container padding.
+  The RobloxForge probe `ui-audit` lists the cut borders.
 - `ClipsDescendants` clips **rotated** children and `Path2D` too (the opt-out,
   `StarterGui.ClipsDescendantsSupportsRotation`, is being removed). To keep a rotated child unclipped, make it a
   sibling with a higher `ZIndex`. Only a `CanvasGroup` clips to a rotated or rounded shape.
