@@ -42,7 +42,8 @@ Only for worlds that really are procedural. Then the builder modules are code (l
 
 In Edit, `require(moduleScript)` returns the first result for that instance for the rest of the
 session. Changing `.Source` does **not** invalidate it - a rebuild silently runs the old code
-(symptom: the error you just fixed comes back verbatim). Clone the module tree into a scratch folder
+(symptom: the error you just fixed comes back verbatim, or a generator places things from yesterday's data
+table). Clone the module tree into a scratch folder
 and require the clones; sibling `require(script.Parent.X)` calls resolve inside the folder.
 
 ```lua

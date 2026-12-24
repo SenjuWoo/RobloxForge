@@ -133,7 +133,8 @@ Open Cloud Luau Execution flow (details and a script: [references/cloud-test-run
 ## Playtesting in Studio
 
 - **Test** tab: Play (you + server), Run (server only, no character), **Clients and Servers** with 2+
-  players to test replication, trading, and PvP. Most multiplayer bugs only appear with ≥ 2 clients.
+  players tests replication, trading, and PvP. A person runs it by hand: the agent never starts a multi-client or Team Test
+  (it opens extra Studio windows) and reports multiplayer with real clients as unverified.
 - **Device Simulator** toolbar (Test → Device Simulator, top of the viewport): switch phone/tablet/console
   mid-playtest, with touch-control hints; its **Network Simulator** applies 3G/4G/Wi-Fi/wired or custom
   inbound/outbound latency, jitter, and packet loss to test lag compensation and loading/retry UX.
@@ -144,7 +145,7 @@ Open Cloud Luau Execution flow (details and a script: [references/cloud-test-run
 ## QA checklist before shipping a feature
 
 - [ ] Works for a player who joins **after** the feature started (late joiners), and after respawn.
-- [ ] Works with 2+ clients; server state is authoritative; UI updates on all clients.
+- [ ] Works with 2+ clients (a person checks by hand; the agent reports it unverified); server state is authoritative; UI updates on all clients.
 - [ ] Player leaving mid-action (trade, purchase, round) leaves no broken state or leaked tables.
 - [ ] Remotes rejected when spammed or sent malformed arguments.
 - [ ] Data saves and reloads (rejoin), including teleports between places.

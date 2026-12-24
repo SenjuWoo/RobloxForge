@@ -6813,7 +6813,7 @@ def _():
 def _():
     from rbforge import kits
     cat = {k["name"]: k for k in kits.catalog()}
-    assert {"qa-minimal", "dev-bridge", "balance", "scale-yard"} <= set(cat), sorted(cat)
+    assert {"qa-minimal", "dev-bridge", "balance", "scale-yard", "movement-guard"} <= set(cat), sorted(cat)
     for k in cat.values():
         assert k["purpose"] and k["files"], k["name"]
     assert "tests/Balance.spec.luau" in cat["balance"]["files"]
@@ -6861,7 +6861,7 @@ def _():
         assert [s["name"] for s in suites] == ["smoke", "pilot"] and suites[1]["datamodel"] == "Client"
         verify = open(os.path.join(target, "VERIFY.md"), encoding="utf-8").read()
         assert "rb_verify_receipt" not in verify and "the owner played it" in verify
-        for k in ("qa-minimal", "dev-bridge", "balance", "scale-yard"):
+        for k in ("qa-minimal", "dev-bridge", "balance", "scale-yard", "movement-guard"):
             kits.copy(k, target)
         report = check.run(target, scope=["static", "structure", "unit"])
         fails = [c for r in report["rungs"] for c in r["checks"] if c["status"] == "fail"]

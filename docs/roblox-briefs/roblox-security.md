@@ -146,8 +146,11 @@ players (NaN/huge velocities), and suppress `Touched`. Options, strongest first:
    server simulates movement with client prediction and rollback, eliminating movement exploits.
    See `roblox-physics`.
 2. Server-side movement checks: compare horizontal (XZ) displacement per interval against max speed
-   plus latency tolerance; exempt legitimate teleports (set a flag server-side when *you* move them);
-   rubber-band to the last valid position instead of kicking.
+   plus latency tolerance; exempt legitimate teleports (tell the check when *you* move them); put the
+   body back instead of kicking. **Put it back where it last owed nothing, not where you last saw it**: the
+   server's copy of a client-owned body glides, so a 180-stud jump arrives as 40, 134, 220 and a look in the
+   middle of it can pass inside the lag tolerance. `rbforge templates movement-guard` copies in a tested rule
+   module that keeps both positions.
 3. Keep gameplay-critical unanchored parts server-owned: `part:SetNetworkOwner(nil)`.
 
 ## Combat validation (hit reports)
@@ -157,6 +160,10 @@ Client sends origin, direction/target part, and timestamp. Server checks:
 - Target is alive, an enemy, and within weapon range; claimed hit point is near the target's server position.
 - A server raycast against **static** geometry finds no wall between origin and target.
 - Fire rate, ammo, reload/sprint state tracked on the server.
+- A claimed physical state (hanging on a creature, standing on a platform, holding a rope) is judged by the last
+  time the server itself confirmed it, within a second or two, and starts from zero on every new claim. An
+  instant check refuses honest players whenever the thing they hold moves; a false claim still fails, because it
+  was never confirmed. (one project, 2026-12)
 
 ## Economy, trading, purchases
 

@@ -1,9 +1,9 @@
 """Studio probes: ready-made Luau diagnostics for the official MCP's execute_luau.
 
-Small models lose most of their time writing ad-hoc inspection code that is
-subtly wrong (a raycast that skips CanQuery=false parts, a box query that does
-the same, a camera that moves between captures). A probe is a reviewed snippet
-with a header:
+Ad-hoc inspection code is easy to get subtly wrong (a raycast that skips
+CanQuery=false parts, a box query that does the same, a camera that moves
+between captures). A probe is a reviewed, tested snippet with a header; write
+your own whenever none fits:
 
     -- probe: <name>
     -- datamodel: Edit | Client | Server | any

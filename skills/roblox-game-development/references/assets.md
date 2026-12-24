@@ -232,7 +232,8 @@ open_cloud_invoke(
   `done` is true; the response then carries the asset id.
 - Audio then sits in moderation ("Reviewing", then "Approved"). It is not
   shipped until it is approved: do not wire it into the game and call it done
-  while it is still under review.
+  while it is still under review. A review can also refuse it hours later: run
+  the `sound-audit` probe in Play before a release (sounds never load in Edit).
 
 New revision of the same asset (ids in config stay put):
 
@@ -331,11 +332,15 @@ For the segmented route:
   between two builds of the same file.
 - Keep baked **metalness at or below ~0.45**. At 0.8, metal reflects Roblox's
   dull default sky and reads as black.
-- Gear worn on avatars (helmets, masks, pads) needs **superellipse shells**,
-  not sphere caps: avatar heads and limbs are rounded cubes, so a sphere lets
-  the corners poke through. An exponent of 3.4 or more fits most parts; about 8
-  for a tight balaclava. Scale per axis to the wearer's part
-  (`limb.Size / referenceSize`) and weld.
+- Gear worn on avatars (pads, masks, sleeves) needs **superellipse shells**, not
+  sphere caps: limbs are rounded boxes, so a sphere lets the corners poke
+  through. An exponent of 3.4 or more fits most parts, about 8 a tight one.
+  Scale per axis to the wearer's part (`limb.Size / referenceSize`) and weld.
+- **Measure the head before you model hair, a beard or a helmet for it.** Heads
+  are not all boxes: the head of the classic R15 body measured as a round drum,
+  and hair made on a box floated off it. Cast rays inward at the head mesh at
+  several heights, build the inner shell on that outline with a gap of 0.02 to
+  0.04 studs, and check it from the front, side, back and above. (field 2026-12)
 
 ## Uploading generated images through the Studio MCP
 

@@ -165,7 +165,7 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
 
 
 def summarize(matrix):
-    """Group by status so a human or a weak model can read it at a glance."""
+    """Group by status so the state reads at a glance."""
     by_status = {}
     for name, entry in sorted(matrix.items()):
         by_status.setdefault(entry["status"], []).append(name)

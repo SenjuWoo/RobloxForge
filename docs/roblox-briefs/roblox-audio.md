@@ -105,6 +105,11 @@ return playAt
   audio marked free-to-use. Private audio from other creators won't play unless shared with your
   experience (asset permissions). Check the Output for "failed to load" / permission errors.
 - Uploads are auto-classified as sound effects or songs; eligible songs can show on the game page.
+- **An upload that succeeded can still be refused by moderation hours later**, and then the sound is only silent.
+  Uploaded sounds do not load in Edit, so check in Play on the client before every release:
+  `rbforge probe sound-audit --run` loads each id, listens for a level (`PlaybackLoudness`) and prints the
+  engine's reason, e.g. "Asset is not approved for the requester". Mark a refused file in the project's asset
+  list so that nobody uploads it again, and give the game a fallback.
 
 ## Extras
 

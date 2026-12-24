@@ -1,6 +1,6 @@
 # Taking over an existing project
 
-A codebase you did not write - a human's, another agent's, or your own from a weaker session - is
+A codebase you did not write - a human's, another agent's, or your own from an earlier session - is
 evidence of what was built, not of what works. The fastest way to make it worse is to copy its
 patterns forward because they are already there. The second fastest is to rewrite it.
 
@@ -62,7 +62,7 @@ If the system cannot be tested without changing it, that is the first change: ma
 
 ## Patterns to question, not copy
 
-These are common in weak-model output. Finding one is not an emergency; extending it is a choice
+These are common in generated code. Finding one is not an emergency; extending it is a choice
 you should make on purpose.
 
 | Found in the project | Ask |

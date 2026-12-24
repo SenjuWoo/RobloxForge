@@ -124,6 +124,9 @@ _CHARACTER_READ = re.compile(r"\.Character\b(?!Added|Removing|AutoLoads|Appearan
 # counts; a bare variable (`jumpAction`) only in a file that uses the Input Action System, since
 # BindableEvents are fired the same way.
 _ACTION_FIRE = re.compile(r"\b\w*[Aa]ction\w*(\([^()]*\))?\s*:\s*Fire\s*\(")
+# A lens moved by script: a direct write, or a tween whose goal holds CFrame.
+_CAMERA_MOVE = re.compile(r"\b\w*[Cc]am(?:era)?\w*\s*\.\s*CFrame\s*=(?!=)|"
+                          r":\s*Create\s*\(\s*[\w.]*[Cc]am(?:era)?\w*\s*,[^{}]*\{[^{}]*\bCFrame\s*=")
 _ATTACH_NEW = re.compile(r"(?<![.\w])(\w+)\s*(?::\s*\w+\s*)?=\s*Instance\.new\(\s*[\"']Attachment[\"']\s*\)")
 
 
@@ -305,6 +308,17 @@ def scan_text(rel, text):
                 "add an InputBinding with Type = Enum.InputBindingType.Scriptable and call binding:Fire(state)",
                 REF + "current-engine.md")
 
+    # Camera: the engine stops updating Focus once the type is Scriptable, and lights far from it go out.
+    if scope != "server" and re.search(r"CameraType\s*\.\s*Scriptable", code) \
+            and not re.search(r"\bFocus\s*=(?!=)", code):
+        m = _CAMERA_MOVE.search(code)
+        if m:
+            add("T047", "low", line_of(m.start()),
+                "a Scriptable camera is moved but Camera.Focus is not: the engine leaves Focus where it was, "
+                "and point lights far from it may not render",
+                "set camera.Focus = CFrame.new(<what the shot looks at>) wherever camera.CFrame is set",
+                REF + "sharp-edges.md")
+
     # Placement: world coordinates written to an unparented attachment are stored as its local offset.
     for m in _ATTACH_NEW.finditer(code):
         name = re.escape(m.group(1))
@@ -330,7 +344,7 @@ def catalog():
     out.update({"T003": "live", "T004": "field", "T011": "docs", "T013": "docs", "T014": "live",
                 "T022": "live", "T023": "live", "T024": "live", "T037": "docs", "T038": "docs",
                 "T039": "docs", "T040": "docs", "T041": "docs", "T042": "docs", "T043": "docs",
-                "T044": "docs", "T045": "live", "T046": "docs"})
+                "T044": "docs", "T045": "live", "T046": "docs", "T047": "docs"})
     return dict(sorted(out.items()))
 
 

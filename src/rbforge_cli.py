@@ -243,7 +243,7 @@ def build_parser():
     p_save.add_argument("--notes", help="version notes for a cloud place")
     p_save.add_argument("--studio")
 
-    p_tpl = sub.add_parser("templates", help="copyable kits (qa-minimal, dev-bridge, balance, scale-yard): "
+    p_tpl = sub.add_parser("templates", help="copyable kits (qa-minimal, dev-bridge, balance, scale-yard, movement-guard): "
                                              "list, or copy one into a project")
     p_tpl.add_argument("name", nargs="?", help="kit name; omit to list")
     p_tpl.add_argument("--to", default=".", help="project folder to copy into (default: current)")

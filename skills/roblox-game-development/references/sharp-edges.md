@@ -216,6 +216,15 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   second time for non-collidable parts and set their `LocalTransparencyModifier` on this client,
   restoring it once they clear. A client suite at that spot failed before the fade and passed
   after. (docs) (live 2026-11)
+- **Lamps follow `Camera.Focus`, not the lens.** Dynamic lights far from `Focus` may not render, and nothing moves
+  `Focus` for a `Scriptable` camera: a cutscene, a security monitor or a photo mode far from the character shows
+  the place without its lamps. Write `camera.Focus` with every `camera.CFrame`. Lint T047. (docs) One project saw
+  lamps 450 studs from the focus lit and lamps 1,100 studs away dark. (field 2026-12)
+- **A camera cannot find a free side with rays when the decor does not answer them.** Dressing usually has
+  `CanCollide` and `CanQuery` off, so a dialogue or photo camera that tests its view with raycasts still looks
+  through posts, signs and candles. Work out the free directions of each fixed spot beforehand, from the models
+  themselves (in Edit with `CanQuery` on, or from the source meshes), keep them as data, pick from that list at
+  runtime, and fall back to a closer shot where no side is free. (field 2026-12)
 - **A player's character is simulated by that player's client.** A server-side impulse or
   ragdoll throw on it is overwritten by the owner's next physics step. Replicate the push (an
   attribute with a counter) and let the owning client apply it; the server applies pushes only to

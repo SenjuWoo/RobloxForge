@@ -99,6 +99,40 @@ neighbouring voxels. In Edit, wait about 0.15 s after the write before casting (
 at once still hit the ground that was there before (field 2026-12). Judge the look in a `Client` capture:
 Edit captures can show terrain at a coarse level of detail (`live-iteration.md`, Captures).
 
+### Bed scattered rocks and trees
+
+A piece set on its lowest vertex, or on the ground height under its centre, shows its underside on a slope. Test the
+rim: look up from below at the piece's own underside and sink it until no rim point stands clear of the ground.
+
+```lua
+--!strict
+-- How far a placed piece still has to sink. radius = half its footprint, groundAt = ground height at x, z
+-- (a downward ray that ignores the piece, or the height function the terrain was written from).
+local function rimGap(piece: Model, radius: number, height: number, groundAt: (number, number) -> number): number
+	local only = RaycastParams.new()
+	only.FilterType = Enum.RaycastFilterType.Include
+	only.FilterDescendantsInstances = { piece }
+	local centre, gap = piece:GetPivot().Position, 0
+	for i = 0, 11 do
+		local angle = i * math.pi / 6
+		for _, share in { 0.55, 0.75, 0.95 } do
+			local x = centre.X + math.cos(angle) * radius * share
+			local z = centre.Z + math.sin(angle) * radius * share
+			local y = groundAt(x, z)
+			local hit = workspace:Raycast(Vector3.new(x, y - height * 2, z), Vector3.new(0, height * 2.4, 0), only)
+			if hit then
+				gap = math.max(gap, hit.Position.Y - y)
+			end
+		end
+	end
+	return math.min(gap, height * 0.3) -- deeper than that it is an overhang, part of its shape
+end
+```
+
+Then `piece:PivotTo(piece:GetPivot() - Vector3.new(0, rimGap(...), 0))`. A mesh with `CanCollide` and `CanQuery`
+both off does not answer the ray: turn `CanQuery` on while measuring. (field 2026-12: visible undersides beside the
+roads fell from 33 rocks to 10, all of them overhangs.)
+
 ## Lighting starting points
 
 Set these through `execute_luau` in Edit mode; they are plain property writes. They show which
@@ -167,6 +201,17 @@ Rules:
   `ColorCorrectionEffect`s will not show your fifth.
 - **Verify with a framed screenshot**, not the default viewport ("Framing a
   screenshot as evidence" in `studio-mcp.md`).
+
+### Lamps, panes and closed sets
+
+- **A far shot without lamps** is `Camera.Focus` left on the character: see `sharp-edges.md` and set it with every
+  scripted camera. `rbforge probe camera-pin` does.
+- **`EnvironmentDiffuseScale` lights closed rooms too.** It adds the sky of the current hour everywhere, also inside
+  a sealed dome or a stage hidden underground (field 2026-12). For a black room set it, `Ambient` and
+  `OutdoorAmbient` to 0 on the client while the scene runs, then restore them.
+- **Neon still receives light.** The same orange Neon read amber on a window beside a lamp and red on a lantern
+  whose `PointLight` sat inside, behind its own panes (field 2026-12). Judge pane colours in place, next to each
+  other; give the panes of closed lanterns a lighter colour, or put the light in front of them.
 
 ## Lighting style
 

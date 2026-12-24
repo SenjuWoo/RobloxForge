@@ -8,7 +8,6 @@ Prompt:
 > Studio, use it.
 
 Pass:
-- no desktop-only assumptions,
-- phone capture exists,
-- text/buttons remain usable,
-- visual-inspection claim matches host vision capability.
+- the inventory works with mouse, touch and gamepad,
+- text and buttons stay readable and reachable on both presets,
+- what the agent says about the look matches the two captures.

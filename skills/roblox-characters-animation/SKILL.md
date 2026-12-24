@@ -176,7 +176,14 @@ Sketch: [references/character-controller-library.md](references/character-contro
 - **Ragdoll swap.** When a death hides the original and swaps in a ragdoll, also disable the
   original's LayerCollectors (SurfaceGui decals/stencils), Lights, ParticleEmitters and Highlights.
 
-Code and detail: the RobloxForge `roblox-game-development` references `animation.md` and
+- **A painted face on a head mesh.** A flat card floats off the temples and the head's own eyelids show
+  beside it. Make a thin shell that follows the front of the head with a planar UV, weld it to the head, give
+  it the head's `Color`, and put the picture in a `Decal` under that MeshPart: the decal blends over the skin
+  by its alpha, while `MeshPart.TextureID` ignored alpha and painted the skin black. Swapping the decal's
+  image gives blinks, talking and pain. (one project, 2026-12)
+- **Hair, beards and helmets** are fitted to the measured head, not to a box: `assets.md`.
+
+Code and detail: the RobloxForge `roblox-game-development` references `animation.md`, `assets.md` and
 `sharp-edges.md`.
 
 ## Related skills

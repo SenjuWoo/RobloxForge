@@ -22,7 +22,7 @@ Studio MCP's `execute_luau`. List them with `rbforge probe`.
 | `perf` | Frame time and the counts that explain a slow place |
 | `goto` | Put the character somewhere so that area streams in (a pinned camera alone shows an empty streamed world) |
 | `capture-quality` | Force full render quality for a capture and report the frame rate; restore with `level=0` |
-| `sound-audit` | Which sound ids fail to load, and which exist only in this Studio install |
+| `sound-audit` | Which sound ids fail to load (and why), which load but stay silent, which exist only in this Studio install. Run it in Play |
 | `walk-sweep` | Where can a character not stand: holes, steps too tall to walk up, too-steep ground (regions, largest first) |
 | `wall-sweep` | Which visible surfaces can a character walk through, and which colliders are thinner than a stud |
 | `group-check` | Which visible parts can a gameplay ray not hit (collision group, CanQuery=false on a non-colliding part) |
@@ -113,6 +113,9 @@ the camera, the height and the view before you touch code.
 | Frame rate is a flat ~15 fps whatever is in the scene | Studio is in the background and throttled, not the place | `capture-quality` (reports fps); hide your new models and re-measure - if nothing changes it is not your content |
 | Boot or a build step "got four times slower" | Same throttle, plus build code that yields one frame per chunk | publish per-step seconds as an attribute; yield on elapsed time, not per chunk |
 | Custom sounds silent, stock clicks still play, no error | `rbxasset://sounds/<folder>/...` files live in the versioned Studio install; a Studio update removed them | `sound-audit` |
+| An uploaded sound that worked is silent | Moderation refused it after the upload, or the experience has no permission for it | `sound-audit` in Play prints the engine's reason |
+| A cutscene or far camera shows a place without its lamps | `Camera.Focus` stayed on the character; lights far from it do not render | set `camera.Focus` with every `camera.CFrame`; lint T047 |
+| Rocks or trees show their undersides on a slope | Set on the lowest vertex or the height under the centre | the rim test in `worldbuilding-lighting.md`, "Bed scattered rocks and trees" |
 | A sound that used to be stock is silent | Stock content files are not guaranteed between Studio versions | `sound-audit` |
 | Night sky is bright blue while the ground is dark | The `Sky` uses fixed image ids, which do not follow the clock | replace it with a default `Sky` (engine textures) and capture at night |
 | Far geometry missing from a Play capture but present in Edit | Automatic quality collapsed the draw distance (throttled Studio), or the area is not streamed in | `capture-quality level=21`, `goto` |

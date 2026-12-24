@@ -165,12 +165,16 @@ RunService:BindToRenderStep("TopDownCamera", Enum.RenderPriority.Camera.Value + 
 	if root then
 		local target = root.Position
 		camera.CFrame = CFrame.lookAt(target + OFFSET, target)
+		camera.Focus = CFrame.new(target)
 	end
 end)
 
 -- Restore: RunService:UnbindFromRenderStep("TopDownCamera"); camera.CameraType = Enum.CameraType.Custom
 ```
 
+- **Set `camera.Focus` every frame next to `camera.CFrame`**, to what the camera looks at. The engine prioritises
+  lighting around `Focus`, only the default camera scripts move it, and lamps far from it may not render: a
+  cutscene of a distant place comes out dark (Camera.Focus reference). Lint T047.
 - Update cameras in `BindToRenderStep` (runs before render, ordered), not `Heartbeat`/`task.wait` loops.
 - Smooth with `camera.CFrame:Lerp(goal, 1 - math.exp(-speed * deltaTime))` (frame-rate independent).
 - First person: `player.CameraMode = Enum.CameraMode.LockFirstPerson`; zoom limits with

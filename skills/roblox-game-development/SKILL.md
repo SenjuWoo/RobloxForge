@@ -28,7 +28,7 @@ settle them in this order, in one Studio window, before content:
 4. Thin QA: per phase, Lune specs + one server smoke + one client pilot (`rbforge templates qa-minimal`;
    `servertest --only`). Then the owner plays it: that is the gate, and automation never closes it.
 
-Two defaults that weak output gets backwards: **the static world is authored in Edit and saved
+Two defaults that are often built backwards: **the static world is authored in Edit and saved
 with the place** - a server script builds only what differs per session - and **characters are
 animated by clips through the Animator**; per-frame procedural rigs are a measured exception
 (`references/architecture.md`, `references/animation.md`).
