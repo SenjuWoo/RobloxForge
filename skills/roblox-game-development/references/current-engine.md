@@ -73,7 +73,7 @@ the API.
   simulated at run time, or hold a `Humanoid`, are excluded. SLIM avatars
   (`Workspace.EnableSLIMAvatars`) cover player characters on a standard or advanced R15 rig,
   including a `StarterCharacter`; NPCs (even on an R15 rig) and R6 are excluded.
-  `rb_docs_read workspace/streaming/slim.md`.
+  `rbforge docs read workspace/streaming/slim.md`.
 - **AnalyticsService `Log*` methods** - custom, economy, progression and funnel events. Limits from
   the docs: 100 custom event names an experience, three custom fields an event
   (`Enum.AnalyticsCustomFieldKeys.CustomField01..03`, string values), 8,000 distinct field

@@ -254,8 +254,6 @@ def _():
 def _():
     from rbforge import traps
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # A store handed in to be faked in a test; the sample's subject is the injection.
-    known = {("roblox-testing/SKILL.md", "T011")}
     found = []
     for top in ("skills", "templates"):
         for base, _dirs, files in os.walk(os.path.join(root, top)):
@@ -274,7 +272,7 @@ def _():
                     client = any(w in code for w in ("LocalPlayer", "UserInputService", "CurrentCamera"))
                     as_file = rel if name.endswith(".luau") else "Sample.%s.luau" % ("client" if client else "server")
                     found += [(rel, f["id"], line + f["line"]) for f in traps.scan_text(as_file, code)
-                              if f["severity"] == "high" and (rel, f["id"]) not in known]
+                              if f["severity"] == "high"]
     assert not found, found
 
 

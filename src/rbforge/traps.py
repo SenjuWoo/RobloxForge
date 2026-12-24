@@ -350,7 +350,7 @@ def scan_text(rel, text):
                 add("T004", "info", n,
                     "an AlwaysOnTop SurfaceGui failed to render in one project's Studio captures",
                     "if yours does not show, try a depth-tested pane close to the camera; otherwise ignore",
-                    REF + "ui-craft.md", "field")
+                    REF + "sharp-edges.md", "field")
     for m in _LOOP_EVENT.finditer(bare):
         at = m.end()
         if m.group(1):  # BindToRenderStep(name, priority, function)

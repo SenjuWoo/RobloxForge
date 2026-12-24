@@ -11,6 +11,7 @@ import re
 from .errors import ForgeError
 from . import paths
 from . import planning
+from . import types
 
 _CHECKLIST = """# Verification checklist ({genre})
 
@@ -39,7 +40,7 @@ Slice 1 is DONE only when every box below has real evidence:
 - [ ] failure/death behavior works
 - [ ] console clean during all of the above
 - [ ] screenshot captured AND inspected
-- [ ] the owner played it (the gate; automation never ticks this box)
+- [ ] the owner played it (final acceptance; no automated run ticks this box, and work goes on meanwhile)
 
 Expand only after proof. One system per change; add a spec for every new pure module, and a live suite
 only when a spec cannot reach the thing (`rbforge templates qa-minimal`).
@@ -392,7 +393,10 @@ def new_project(path, genre=None, premise=""):
         "next_steps": [
             "Open Roblox Studio -> New -> Baseplate (leave it open).",
             "In Studio: Assistant -> '...' -> Manage MCP Servers -> Enable Studio as MCP server.",
+            "In Studio: Assistant Settings -> MCP Servers -> Quick connect -> your agent, then restart the agent.",
             "rbforge doctor            # confirm the handshake before building",
+            *([] if types.readiness(path)["ready"] else
+              ["rbforge types fetch       # once per machine; the typecheck needs it"]),
             "rbforge check <path>      # gate before any Studio work",
             "rbforge push ALL --project <path>/default.project.json   # put the starter kit in the place",
             "Play, then: rbforge servertest --suite <path>/tests/suites.json   (smoke + pilot)",

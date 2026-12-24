@@ -19,11 +19,7 @@ improve AI reliability.
 
 ## Versions
 
-The pins for a project are in `templates/source-controlled/rokit.toml` (`rokit
-install` reads it). Copy it, do not hand-edit versions from memory. Rokit itself is
-not pinned there: https://github.com/rojo-rbx/rokit/releases
-
-Pinned form: the root `rokit.toml` of the Forge checkout (`rokit install` reads it). `rbforge new`
+The pins are in the root `rokit.toml` of the Forge checkout (`rokit install` reads it). `rbforge new`
 writes a project's `rokit.toml` from the same pins; for an existing project copy the lines you need
 instead of typing versions from memory.
 

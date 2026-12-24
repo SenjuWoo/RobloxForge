@@ -6191,7 +6191,7 @@ def _():
             check_mod._run, check_mod.shutil.which = old_run, old_which
             os.environ.pop("RBFORGE_LUAU_DEFINITIONS", None)
     stylua = [a for a in calls if a[0] == "stylua"][0]
-    assert "!src/server/ServerPackages/**" in stylua and "!.claude/worktrees/wt/**" in stylua, stylua
+    assert "!src/server/ServerPackages/**" in stylua and "!.claude/**" in stylua, stylua
     assert "**/*.luau" in stylua and stylua[-1] == ".", stylua
     lsp = [c for c in clean["checks"] if c["id"] == "luau-lsp"][0]
     # Exit 1 with every diagnostic in an excluded file is a pass, and says what it did not count.

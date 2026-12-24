@@ -300,7 +300,7 @@ send("hit", 1, 25)
 ## Client prediction for responsiveness
 
 1. Client plays the action immediately (animation, sound, local VFX, UI change).
-2. Client fires the request with the minimum data (e.g. aim direction, target id, client timestamp).
+2. Client fires the request with the minimum data (e.g. aim point, target id, client timestamp).
 3. Server validates against **its** state (cooldowns, range, ammo, line of sight with ping allowance)
    and applies the authoritative result.
 4. Server broadcasts the result; the originating client reconciles (e.g. rolls back ammo if rejected).
@@ -313,7 +313,7 @@ and `roblox-physics`.
 
 ```luau
 --!strict
--- Client: stream aim direction. 20 Hz is a starting point; raise it if the aim looks steppy to others.
+-- Client: stream the look direction, so others see heads and guns turn (a shot sends its aim point). 20 Hz is a starting point; raise it if the aim looks steppy to others.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 

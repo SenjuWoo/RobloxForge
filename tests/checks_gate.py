@@ -581,3 +581,23 @@ def _():
                 "JohnnyMorganz/luau-lsp@7.8.9", "lune-org/lune@0.0.1"):
         assert pin in text, (pin, text)
     assert "wally" not in text, text
+
+
+@check("check: a project file with comments passes as it does in Rojo; an agent's dot folder is not the game")
+def _():
+    from rbforge import check as check_mod, scaffold
+    with tempdir() as d:
+        root = os.path.join(d, "g")
+        scaffold.scaffold(root, "obby")
+        project = os.path.join(root, "default.project.json")
+        with open(project, encoding="utf-8") as fh:
+            text = fh.read()
+        with open(project, "w", encoding="utf-8") as fh:
+            fh.write("// the map of the place\n" + text)
+        tool = os.path.join(root, ".claude", "skills", "x")
+        os.makedirs(tool)
+        with open(os.path.join(tool, "Broken.server.luau"), "w", encoding="utf-8") as fh:
+            fh.write('local p = Instance.new("Part")\nlocal   x = = 1\n')
+        rungs = check_mod.run(root, scope=["static", "structure"])["rungs"]
+        bad = [c for r in rungs for c in r["checks"] if c["status"] in ("fail", "warn")]
+        assert not bad, bad

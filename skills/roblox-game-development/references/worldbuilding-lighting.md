@@ -110,8 +110,7 @@ rim: look up from below at the piece's own underside and sink it until no rim po
 -- (a downward ray that ignores the piece, or the height function the terrain was written from).
 local function rimGap(piece: Model, radius: number, height: number, groundAt: (number, number) -> number): number
 	local only = RaycastParams.new()
-	only.FilterType = Enum.RaycastFilterType.Include
-	only.FilterDescendantsInstances = { piece }
+	only.IncludeInstances = { piece }
 	local centre, gap = piece:GetPivot().Position, 0
 	for i = 0, 11 do
 		local angle = i * math.pi / 6

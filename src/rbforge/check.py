@@ -16,7 +16,6 @@ not a machine with clean formatting, and an agent must never read a skip as a
 green light. Rungs that need the live engine (playtest, Open Cloud) are out of
 scope here and reported as not-run rather than faked.
 """
-import json
 import os
 import re
 import shutil
@@ -27,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import luau_text
 from . import project as project_mod
+from . import rojo_tree
 from . import traps
 from .errors import ForgeError
 
@@ -640,8 +640,7 @@ def _mapped_paths(root):
 
     for name in projects:
         try:
-            with open(os.path.join(root, name), encoding="utf-8") as fh:
-                data = json.load(fh)
+            data = rojo_tree.load_json(os.path.join(root, name))
         except (OSError, ValueError):
             continue  # the project-map check reports it
         walk(data.get("tree") if isinstance(data, dict) else None)
@@ -774,8 +773,7 @@ def _validate_project(project_file, root):
     rejects it, so the gate must too. Returns (missing, errors).
     """
     try:
-        with open(project_file, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = rojo_tree.load_json(project_file)  # comments and trailing commas are fine, as for Rojo
     except OSError as exc:
         return None, ["unreadable (%s)" % exc]
     except ValueError as exc:

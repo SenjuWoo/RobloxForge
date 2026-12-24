@@ -92,12 +92,13 @@ def _docs_search(a):
 
 @tool("rb_docs_read", {"type": "object", "properties": {
     "path": {"type": "string"}, "max_chars": {"type": "integer", "default": 8000},
+    "offset": {"type": "integer", "description": "next_offset of the previous part"},
     "around": {"type": "string"}}, "required": ["path"]},
       "Read one cached doc page (bounded). Use a path from rb_docs_search.")
 def _docs_read(a):
     from rbforge import docs
     return docs.read(a["path"], max_chars=int(a.get("max_chars", 8000)),
-                     around=a.get("around"))
+                     around=a.get("around"), offset=int(a.get("offset") or 0))
 
 
 @tool("rb_docs_update", {"type": "object", "properties": {}},
@@ -123,12 +124,12 @@ def _project_analyze(a):
 @tool("rb_vertical_slice_plan", {"type": "object", "properties": {
     "genre": {"type": "string", "description": "generic|obby|simulator|tycoon|shooter|round|"
                                                 "towerdefense|rpg|horror|survival"},
-    "premise": {"type": "string"}}, "required": ["genre", "premise"]},
-      "Turn a premise into the first playable loop to prove (the premise stays the scope) with "
-      "authority boundaries and verification steps. Use BEFORE building.")
+    "premise": {"type": "string", "description": "the request, in the user's words"}}, "required": ["premise"]},
+      "Turn a request into the first playable loop to prove (the request stays the scope), or, for one "
+      "change to a game that exists, the guides to read. The genre is read from the request when omitted.")
 def _slice_plan(a):
     from rbforge import planning
-    return planning.vertical_slice(a["genre"], a["premise"])
+    return planning.plan(a["premise"], a.get("genre"))
 
 
 @tool("rb_architecture_review", {"type": "object", "properties": {

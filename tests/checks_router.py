@@ -49,8 +49,6 @@ def _router_code(text):
 def _():
     from rbforge import probes
     commands = _router_commands()
-    # The evidence and receipt commands arrive with the observation store's CLI; drop this line with them in.
-    commands = dict({"evidence": None, "receipt": None}, **commands)
     known_probes = {p["name"] for p in probes.catalog()}
     tools = set(re.findall(r"\brb_[a-z_]+", _router_read("mcp_server", "server.py")))
     bad, seen = [], 0

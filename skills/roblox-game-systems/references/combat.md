@@ -77,10 +77,15 @@ local function meleeAttack(player: Player, root: BasePart, damage: number, range
 	end
 end
 
-local function rangedAttack(player: Player, root: BasePart, damage: number, range: number, direction: Vector3)
-	-- Client sends only an aim direction; the server casts from its own muzzle position.
+local function rangedAttack(player: Player, root: BasePart, damage: number, range: number, aimPoint: Vector3)
+	-- The client sends the point under the crosshair; the server casts from its own muzzle toward it. A bare
+	-- camera direction misses, because an over-the-shoulder camera does not sit on the muzzle.
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
-	local offset = direction.Unit * range
+	local aim = aimPoint - origin
+	if not (aim.Magnitude > 0.01 and aim.Magnitude < 1e5) then -- also refuses NaN
+		return
+	end
+	local offset = aim.Unit * range
 	rayParams.ExcludeInstances = { player.Character :: Model }
 	local result = workspace:Raycast(origin, offset, rayParams)
 	if result then
@@ -92,7 +97,7 @@ local function rangedAttack(player: Player, root: BasePart, damage: number, rang
 	attackRemote:FireAllClients(player, origin, if result then result.Position else origin + offset)
 end
 
-attackRemote.OnServerEvent:Connect(function(player: Player, direction: unknown)
+attackRemote.OnServerEvent:Connect(function(player: Player, aimPoint: unknown)
 	local weaponName = equipped[player]
 	local weapon = weaponName and WeaponConfig[weaponName]
 	local root = rootOf(player)
@@ -107,12 +112,8 @@ attackRemote.OnServerEvent:Connect(function(player: Player, direction: unknown)
 
 	if weapon.kind == "Melee" then
 		meleeAttack(player, root, weapon.damage, weapon.range, weapon.hitboxSize or Vector3.one * 5)
-	elseif
-		typeof(direction) == "Vector3"
-		and direction.Magnitude > 0.01
-		and direction.Magnitude == direction.Magnitude
-	then
-		rangedAttack(player, root, weapon.damage, weapon.range, direction) -- Magnitude == Magnitude rejects NaN
+	elseif typeof(aimPoint) == "Vector3" then
+		rangedAttack(player, root, weapon.damage, weapon.range, aimPoint)
 	end
 end)
 
@@ -136,7 +137,8 @@ Options:
 
 ## Client side
 
-- On input: play the animation/sound/muzzle flash immediately, then `Attack:FireServer(aimDirection)`.
+- On input: play the animation/sound/muzzle flash immediately, then `Attack:FireServer(aimPoint)`: the
+  camera ray's hit position, or the point at full range when it hits nothing.
 - On `Attack.OnClientEvent(shooter, from, to)`: draw tracers for other players' shots (skip your own if
   already predicted).
 - Health bars read `Humanoid.Health`; damage numbers from a server event carrying `(target, amount)`.

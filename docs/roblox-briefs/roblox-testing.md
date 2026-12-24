@@ -38,17 +38,19 @@ return Inventory
 --!strict
 -- A service that receives its data store, so tests can inject an in-memory fake.
 type Store = {
-	GetAsync: (self: Store, key: string) -> any,
-	SetAsync: (self: Store, key: string, value: any) -> (),
+	UpdateAsync: (self: Store, key: string, change: (old: any) -> any) -> any,
 }
 
 local function newCurrencyService(store: Store)
 	local service = {}
-	function service.award(userId: number, amount: number): number
-		local key = `User_{userId}`
-		local balance = (store:GetAsync(key) or 0) + amount
-		store:SetAsync(key, balance)
-		return balance
+	-- The new balance, or nil when the store refused: the caller decides what the player sees.
+	function service.award(userId: number, amount: number): number?
+		local ok, balance = pcall(function()
+			return store:UpdateAsync(`User_{userId}`, function(old)
+				return (old or 0) + amount
+			end)
+		end)
+		return if ok then balance else nil
 	end
 	return service
 end
@@ -56,11 +58,9 @@ end
 -- In tests: a fake store backed by a table.
 local fakeData: { [string]: any } = {}
 local fakeStore: Store = {
-	GetAsync = function(_self, key)
+	UpdateAsync = function(_self, key, change)
+		fakeData[key] = change(fakeData[key])
 		return fakeData[key]
-	end,
-	SetAsync = function(_self, key, value)
-		fakeData[key] = value
 	end,
 }
 print(newCurrencyService(fakeStore).award(1, 50))

@@ -63,10 +63,11 @@ _SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".sourcemap", "so
 
 
 def is_snapshot(rel):
-    """True when a project-relative path sits under a snapshot/vendored directory."""
+    """True when a project-relative path sits under a snapshot or vendored directory, or in a dot folder:
+    those belong to tools (an agent's installed skills, a package manager), never to the game."""
     parts = rel.replace("\\", "/").split("/")[:-1]
     return any(p in SNAPSHOT_DIRS or p.lower() in ("artifacts", "backups", "backup", "recovery")
-               for p in parts)
+               or (p.startswith(".") and p not in (".", "..")) for p in parts)
 
 
 def git_ignored(root, rels):

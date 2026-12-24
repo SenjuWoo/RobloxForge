@@ -22,20 +22,10 @@ before writing it down as fact, and mark what stayed unproven.
 
 ## Use it
 
-MCP (agent):
-
-| Tool | Purpose |
-|---|---|
-| `rb_docs_search` | find pages by query; returns paths |
-| `rb_docs_read` | read one cached page (bounded); takes a path from search |
-| `rb_docs_update` | refresh the cache from upstream |
-
-CLI (equivalent, no MCP schema cost):
-
 ```bash
 rbforge docs status
 rbforge docs search "TweenService:Create"
-rbforge docs read <path-from-search>
+rbforge docs read <path-from-search> --around Create   # next_offset in the answer: read on with --offset
 rbforge docs update
 ```
 
