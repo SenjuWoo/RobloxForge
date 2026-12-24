@@ -122,7 +122,7 @@ on stdout with a non-zero exit code, including a mistyped command line.
 | Health report, each fact probed on its own | `rbforge doctor [--no-probe] [--json]` |
 | Honest capability matrix (probed, not assumed) | `rbforge capabilities` |
 | New project: starter kit + plan + next steps, in a new folder or one that holds no game yet | `rbforge new <path> --premise "..."` (`--genre <g>` to name the genre) · `scaffold` |
-| What to build first: a game's first slice, or the guides for one change | `rbforge plan "a tower defense with gacha units"` · `rbforge plan "add a leaderboard"` · `rbforge plan <genre> "<premise>"` |
+| What to build first: a game's first slice, or the guides for one change | `rbforge plan "a tower defense with gacha units"` · `rbforge plan "add a leaderboard"` · `rbforge plan <genre> "<premise>"` · `--change` when it is one change and was read as a game |
 | Offline gate before Studio | `rbforge check [path] [--scope static unit structure] [--changed-only] [--full] [--json]` |
 | Existing project: ranked fix order, every remote handler | `rbforge audit [path]` · `review` · `project` |
 | Which optimization levels this project has earned | `rbforge optimize [--root] [--premise]` |
@@ -133,6 +133,7 @@ on stdout with a non-zero exit code, including a mistyped command line.
 | Run Luau in Studio / ready-made diagnostics | `rbforge exec <file> [--timeout N]` · `rbforge probe [name] [--run] [--dm Edit\|Client\|Server]` |
 | Copyable kits | `rbforge templates [name] [--to DIR]`: `qa-minimal`, `dev-bridge`, `balance`, `scale-yard`, `movement-guard` |
 | Live test in Play | `rbforge servertest <file> <attr> [--suite] [--repeat N --restart] [--dm Client]` |
+| Screenshots from named views; save the place when no test state is in it | `rbforge capture --views views.json --out DIR` · `rbforge save` |
 | Live run history | `rbforge runs [--test] [--last N] [--text]` |
 | Evidence from Studio, then a receipt | `rbforge evidence [--test FILE [ATTR]] [--project] [--scenario] [--revision]` · `rbforge receipt "<task>" --observation ID --inspected SHA256` |
 | Optional plugins and their free alternatives | `rbforge plugins` |
@@ -158,7 +159,7 @@ returns an `observation_id` with the image's path and sha256. Look at the image,
 "<task>" --observation ID --inspected SHA256`, naming the same project, scenario and revision. A blank frame does
 not count as an image, and a claim without an observation stays the caller's word. `receipt` exits 0 for
 `verified_playtest`, 2 for a run with errors and 4 when nothing was proven. The MCP tools `rb_collect_evidence`
-and `rb_verify_receipt` do the same.
+and `rb_verify_receipt` do the same, with `screenshot_inspected: true` in place of the sha256.
 
 ### Pushing scripts safely
 
@@ -266,7 +267,7 @@ Only what was observed is listed as verified; the version is in the [changelog](
 | `device-layout` probe (0.23.0) | verified live on a disposable place: three presets (phone, tablet, console) set from Luau, a fixed 900 px bar reported off-screen on the phone only, a 30 px button reported on all three, a scale-sized button never; the viewport was restored |
 | `save-check` probe, `exec` no-return note, `assets check --require-uv` (0.23.0) | `save-check` live: two test attributes -> "no", cleared -> "yes"; `exec` live: Studio returns `nil` for no return and `print()` is not returned; UV check on fixtures |
 | creator-docs sparse cache + ranked search | verified (2,244 docs indexed, 2026-12-24) |
-| `rbforge check` offline gate (static / unit / structure) | verified; skips reported as `incomplete`, never `pass`. Vendored, snapshot, git-ignored and nested-worktree paths left out of every rung (0.22.1, reproduced on a fixture with a vendored package and a git worktree). Specs that need the engine (Jest, TestEZ, undeclared `game`) are listed in an `engine-specs` warning, not run in Lune |
+| `rbforge check` offline gate (static / unit / structure) | verified; skips reported as `incomplete`, never `pass`. Vendored, snapshot, git-ignored and nested-worktree paths left out of every rung (0.22.1, reproduced on a fixture with a vendored package and a git worktree). Specs under `tests/` that need the engine (Jest, TestEZ, undeclared `game`) are listed in an `engine-specs` warning, not run in Lune |
 | `rbforge new` one-command project + plan | verified; the starter kit passes its own gate, and its live server test, client remote path and HUD were run and inspected in Studio Play (0.19.0). Later changes are proven offline only (static gate, and Lune with a fake engine): the refusal reasons (`LastRefusal`), the live test that restores the tester's profile, and the Input Action System controls |
 | `rbforge audit` ranked project health report | verified offline on fixtures and on a real codebase (0.19.0, 0.28.0) |
 | `rbforge push`: checksum readback, rollback, class-change backup | verified against a live Studio place. The Rojo mapping, run contexts and kept children of 0.28.0 are proven against real Rojo 7.8.1 and a DataModel double, **not yet live** |

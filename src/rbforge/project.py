@@ -15,7 +15,8 @@ _LUAU_EXTS = (".lua", ".luau")
 def detect(path):
     """Classify a directory. Returns dict; raises RBF-PROJECT-001 if absent."""
     if not os.path.isdir(path):
-        raise ForgeError("RBF-PROJECT-001", "not a directory: %r" % path)
+        raise ForgeError("RBF-PROJECT-001", "not a directory: %r" % path,
+                         hint="pass the project root, the folder with default.project.json: rbforge audit <dir>")
     rojo = os.path.join(path, "default.project.json")
     if not os.path.isfile(rojo):
         rojo = next((os.path.join(path, name) for name in os.listdir(path)

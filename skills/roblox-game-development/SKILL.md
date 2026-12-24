@@ -124,8 +124,8 @@ again; `rollback_failed` = stop, the original may be in `ServerStorage.rbforge_b
    `RemoteEvent != authorization`.
 3. **Probe, don't assume.** Tool surface and Studio state come from `list_roblox_studios` and
    `get_studio_state`, never from memory. The surface moves with Studio updates.
-4. **Run `rbforge capabilities` before playtesting.** If `autonomous_playtest` is not verified, say what
-   you could NOT verify instead of claiming it.
+4. **Say what could not be tested.** `rbforge capabilities` tells what this machine can do right now; if
+   `autonomous_playtest` is not verified, name what you could NOT verify instead of claiming it.
 5. **Gate before the engine.** Run `rbforge check .` after every edit batch and before any
    `start_stop_play`: a Studio boot to discover a typo costs 10-30 s and a context window, the gate costs
    seconds. `incomplete` means checks were skipped - never report that as verified.

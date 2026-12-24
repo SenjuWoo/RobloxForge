@@ -150,19 +150,31 @@ def _():
             ("can you add a shop with gamepasses?", "roblox-monetization"), ("obby checkpoint system",
              "roblox-game-systems/references/progression.md"), ("my data is not saving", "roblox-data-stores"),
             ("fix the lag when enemies spawn", "roblox-npc-ai"), ("a trading system", "roblox-security"),
-            ("Add bosses to my rpg", "roblox-npc-ai")):
+            ("Add bosses to my rpg", "roblox-npc-ai"), ("implement trading", "roblox-security"),
+            ("the shop button is broken", "roblox-ui"), ("make my game run faster", None),
+            ("investigate the memory leak", "roblox-performance"), ("there's a bug in the round system", None),
+            ("my obby's checkpoints reset", None), ("the enemies don't spawn anymore", "roblox-npc-ai"),
+            ("create a shop for my game", "roblox-game-systems/references/inventory-shop.md")):
         plan = json.loads(_cli(["plan", request])[1])
         assert plan["kind"] == "feature" and plan["scope"] == request, (request, plan["kind"])
         assert not {"genre", "core_loop", "build_order"} & set(plan), sorted(plan)
-        assert guide in [g["guide"] for g in plan["guides"]], (request, plan["guides"])
+        assert guide is None or guide in [g["guide"] for g in plan["guides"]], (request, plan["guides"])
         assert all(os.path.isfile(g["path"]) and g["for"] for g in plan["guides"]), plan["guides"]
         assert plan["verification"], request
     # Anything that could be a game stays one; the guides still name its systems.
     for request in ("a tycoon where you build a ramen shop with pets and daily rewards", "pet simulator with trading",
                     "a cooking game with a shop system", "a hangout with voice chat", "cops and robbers",
                     "the floor is lava: players can't touch the floor", "a ramen shop with pets",
-                    "i want to make a horror game in a mall", "a solar system exploration game"):
-        assert planning.plan(request)["kind"] == "game", request
+                    "i want to make a horror game in a mall", "a solar system exploration game", "raise a pet dragon",
+                    "debug the matrix, a puzzle game", "add ice to snow: a game about freezing", "make my own obby",
+                    "save the princess from the tower", "broken bones simulator"):
+        plan = planning.plan(request)
+        assert plan["kind"] == "game" and "--change" in plan["if_wrong"], request
+    # Whoever knows better than the word list says so.
+    code, out, _err = _cli(["plan", "--change", "raise a pet dragon"])
+    assert code == 0 and json.loads(out)["kind"] == "feature", out
+    assert _cli(["plan", "--change", "obby", "a second stage"])[0] == 0
+    assert planning.plan("fix the door", "obby")["kind"] == "game"
     ramen = planning.plan("a tycoon where you build a ramen shop with pets and daily rewards")
     assert ramen["genre"] == "tycoon"
     assert ramen["guides"][0] == dict(ramen["guides"][0], guide="roblox-game-systems/references/inventory-shop.md",

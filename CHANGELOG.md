@@ -10,7 +10,8 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
 - `rbforge evidence` and `rbforge receipt`: the top proof level can be reached from the command line. You
   confirm the screenshot after looking at it, by its sha256. A blank screenshot does not count.
 - `rbforge plan "add a leaderboard"` answers as one change to an existing game: which guides to read, what
-  to decide, what to prove. It used to return a design for a whole game.
+  to decide, what to prove. It used to return a design for a whole game. `--change` says so when the words do not,
+  and every answer names the command for the other reading.
 - Kit `movement-guard`: a server check for teleporting and speeding that puts a refused body back at its last
   clean position, with a spec that fails on the obvious version.
 - Probe `ui-audit` names borders that a `CanvasGroup` or a scrolling list cuts off.
@@ -40,14 +41,15 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
   elements; `restore` no longer loses a piece; `capture-quality` can restore the level after Play.
 - `rbforge check` said "Clean" over high-severity trap leads. It now lists them in one warning, prints one line per
   kind of warning (`--full` for all), and no longer calls `@lune/` scripts, Jest specs, `require(assetId)`,
-  commented project files or unchosen formatting a defect. Dot folders are not the game.
+  commented project files or unchosen formatting a defect. Dot folders are not the game. On Windows a project below
+  a folder with accented letters is reported as not typechecked, because luau-lsp cannot read it, not as broken.
 - Trap lint, review and audit: `pcall(store:GetAsync(key))` is caught, retry helpers and promises count as guards,
   current `...Async` names are covered, named handlers and `OnServerInvoke` are read. HUD code, comments and
   throttled sends are no longer reported.
 - The raw DataStore sample could lock a player out for ten minutes when they left while loading or during an
   autosave.
 - Guides named members that do not exist, taught an old Character Controller Library API, called Tools supported
-  under server authority, and gave wrong limits for MemoryStore, Quick Words, SLIM and images. The deprecation map is
+  under server authority, and gave wrong limits for MemoryStore, Quick Words, SLIM and images. The deprecation map was
   compared with the engine reference by script. The shot samples send the aim point, not a camera direction.
 - `rbforge new` works in a folder that has a repository, a README or agent files but no game, reads the genre from
   the premise, and declares no require alias the engine cannot resolve. The starter's live test passes on every run

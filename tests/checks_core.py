@@ -29,6 +29,13 @@ def _():
         assert payload["error"]["hint"].startswith("usage: rbforge"), payload
     code, out, _ = _cli(["plan"])
     assert "rbforge plan" in json.loads(out)["error"]["hint"], "the hint names the command being parsed"
+    with tempdir() as d:  # what cannot run answers with the same envelope as every other error
+        for argv in (["assets", "check", os.path.join(d, "no.glb")], ["assets", "check", os.path.abspath(__file__)],
+                     ["map", "prove", "tiny"], ["receipt", "  "], ["audit", os.path.join(d, "no")]):
+            code, out, _ = _cli(argv)
+            got = json.loads(out)
+            assert code != 0 and got["ok"] is False and got["error"]["code"].startswith("RBF-"), (argv, got)
+            assert got["error"]["message"] and got["error"]["hint"], (argv, got)
     for argv in (["assets", "check"], ["map", "prove"]):
         code, out, _ = _cli(argv)
         assert code == 2 and json.loads(out)["error"]["hint"].startswith("rbforge "), (argv, out)

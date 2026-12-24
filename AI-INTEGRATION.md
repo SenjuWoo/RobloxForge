@@ -32,9 +32,8 @@ Follow the loop in the `roblox-game-development` skill, scaled to the change.
 
 - One Studio window and one place. No multi-client test, Team Test or second Studio: puppets, QA slots
   and a client pilot prove multi-party behaviour in one Play session (`testing-debugging.md`).
-- Start with three checks per phase and add one wherever it finds real bugs: Lune specs for pure rules
-  (`rbforge check`), a server smoke run and one client pilot (`rbforge servertest --suite tests/suites.json`,
-  `--only NAME` for one). `rbforge templates qa-minimal` has the kit. The budget printed after each run names
+- What usually pays: Lune specs for pure rules (`rbforge check`), a server smoke run and a client pilot
+  (`rbforge servertest --suite tests/suites.json`, `--only NAME` for one), and more wherever it finds real bugs. `rbforge templates qa-minimal` has the kit. The budget printed after each run names
   the slow suites to cut.
 - The owner's play is the final acceptance and no automated run is reported as that. Do not stop to wait for
   it: build the rest of the request and list what the owner has not played yet.
@@ -66,7 +65,7 @@ Follow the loop in the `roblox-game-development` skill, scaled to the change.
 ## Hard rules
 
 - `code exists` is never proof. Playtest or say "unverified".
-- One console error = stop and fix before adding anything.
+- A console error is a defect: fix it before you build on top of it.
 - Every remote handler validates types, ranges, ownership, state, rate.
   `RemoteEvent != authorization`.
 - Currency/damage/progression authority lives on the SERVER. Always.

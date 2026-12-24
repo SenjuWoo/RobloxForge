@@ -46,7 +46,7 @@ See `PLAN.md`.
 
 ## Still unverified (do not claim these)
 
-- 0.28.0 has not touched a live Studio (another session was using it). Proven on doubles, under Lune, against the
+- 0.28.0 has not touched a live Studio. Proven on doubles, under Lune, against the
   tool schemas of Studio 0.751 and against real Rojo 7.8.1 only. To run once on a disposable place:
   - `rbforge capture` in Edit and in Play; what `get_studio_state` lists during Play;
   - `rbforge push ALL` of a project with a Wally package, a `RunContext` script and a folder that became

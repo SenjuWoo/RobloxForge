@@ -124,12 +124,14 @@ def _project_analyze(a):
 @tool("rb_vertical_slice_plan", {"type": "object", "properties": {
     "genre": {"type": "string", "description": "generic|obby|simulator|tycoon|shooter|round|"
                                                 "towerdefense|rpg|horror|survival"},
-    "premise": {"type": "string", "description": "the request, in the user's words"}}, "required": ["premise"]},
-      "Turn a request into the first playable loop to prove (the request stays the scope), or, for one "
-      "change to a game that exists, the guides to read. The genre is read from the request when omitted.")
+    "premise": {"type": "string", "description": "the user's words"},
+    "change": {"type": "boolean", "default": False,
+               "description": "it is one change"}}, "required": ["premise"]},
+      "The first playable loop for a game request, or, for one change to an "
+      "existing game, the guides to read. The genre is read from the request when omitted.")
 def _slice_plan(a):
     from rbforge import planning
-    return planning.plan(a["premise"], a.get("genre"))
+    return planning.plan(a["premise"], a.get("genre"), bool(a.get("change")))
 
 
 @tool("rb_architecture_review", {"type": "object", "properties": {
@@ -148,7 +150,7 @@ def _arch_review(a):
     "live": {"type": "boolean", "default": False}},
       },
       "Security review: client-authority patterns, unvalidated remotes, "
-      "client-owned currency/damage/teleport. RemoteEvent != authorization.")
+      "client-owned currency/damage/teleport.")
 def _sec_review(a):
     from rbforge import review
     return review.security(path=a.get("path"), live=a.get("live", False))

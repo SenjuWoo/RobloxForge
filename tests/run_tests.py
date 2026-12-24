@@ -11,6 +11,7 @@ import os
 import shutil
 import traceback
 import re
+import subprocess
 import sys
 import tempfile
 import contextlib
@@ -160,6 +161,21 @@ _SHARD = [int(n) for n in (os.environ.pop("RBFORGE_TEST_SHARD", "") or "0/1").sp
 _SEEN = [0]
 
 
+
+
+def _no_real_agents():
+    """An installed agent's own program is never started by a test: it is slow, and it is the user's."""
+    from rbforge import agents
+    real = agents._run
+
+    def run(cmd, *args, **kwargs):
+        if os.path.splitext(os.path.basename(str(cmd[0])))[0].lower() in ("hermes", "claude"):
+            return subprocess.CompletedProcess(cmd, 1, "", "not started by the tests")
+        return real(cmd, *args, **kwargs)
+    agents._run = run
+
+
+_no_real_agents()
 
 
 def check(name):

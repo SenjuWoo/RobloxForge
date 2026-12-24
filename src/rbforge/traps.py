@@ -467,7 +467,7 @@ def scan_text(rel, text):
 
     # Camera: the engine stops updating Focus once the type is Scriptable, and lights far from it go out.
     if scope != "server" and re.search(r"CameraType\s*\.\s*Scriptable", code) \
-            and not re.search(r"\bFocus\s*=(?!=)", code):
+            and not re.search(r"\.\s*Focus\s*=(?!=)|[{,]\s*Focus\s*=(?!\s*(?:true|false)\b)", bare):
         m = _CAMERA_MOVE.search(code)
         if m:
             add("T047", "low", line_of(m.start()),

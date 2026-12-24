@@ -532,6 +532,38 @@ def _():
         assert _lint_checks(root)["danger"]["status"] == "fail"
 
 
+@check("check: the real typechecker does not fail a require by asset id, and still fails a missing module")
+def _():
+    from rbforge import types
+    if not (shutil.which("luau-lsp") and types.readiness(".", shutil.which("luau-lsp"))["ready"]):
+        return "skip: luau-lsp or its definitions are missing"
+    from rbforge import check as mod
+    with tempdir() as root:
+        _lint_write(root, {"src/a.server.luau": "--!strict\nlocal Admin = require(1234567)\nAdmin.start()\n",
+                           "sourcemap.json": '{"name":"g","className":"DataModel","filePaths":[],"children":[]}'})
+        got = mod._luau_lsp_check(root)
+        assert got["status"] == "pass" and "1 require(s) of an asset id" in got["detail"], got
+        _lint_write(root, {"src/b.luau": "--!strict\nreturn require(script.Parent.Missing)\n"})
+        got = mod._luau_lsp_check(root)
+        assert got["status"] == "fail" and "src/b.luau" in got["detail"], got
+        assert "a.server.luau" not in got["detail"], got
+
+
+@check("check: a folder luau-lsp cannot read is not typechecked, never a proven defect")
+def _():
+    if os.name != "nt":
+        return "skip: only Windows builds of luau-lsp have this"
+    unknown = "src/a.luau(1,9): TypeError: Unknown require: c:\\p\\src\\B.lua"
+    for name, status in (("caf\u00e9", "skip"), ("plain name", "fail")):
+        with tempdir() as base:
+            root = os.path.join(base, name)
+            _lint_write(root, {"src/a.luau": "--!strict\nreturn 1\n"})
+            with _gate_fakes(root, {"luau-lsp"}, {"luau-lsp": (1, unknown)}) as f:
+                got = _gate_check(f.mod.rung_static(root), "luau-lsp")
+        assert got["status"] == status, (name, got)
+        assert (status == "skip") == ("outside ASCII" in got["detail"]), got
+
+
 @check("check: an @lune/ require is no type error; an unknown module still is")
 def _():
     lune = "scripts/build.luau(2,12): TypeError: Unknown require: c:\\p\\scripts\\@lune\\fs.lua"

@@ -68,6 +68,8 @@ def _():
         "\tcamera.CFrame = CFrame.lookAt(a, b)\n", "\tcamera.CFrame = CFrame.lookAt(a, b)\n\tcamera.Focus = CFrame.new(b)\n"))
     assert "T047" not in _trap_ids("src/client/Cutscene.luau", bad.replace(
         "camera.CFrame = CFrame.lookAt(a, b)", "TweenService:Create(camera, info, { CFrame = goal, Focus = at }):Play()"))
+    for word in ('local s = "x.Focus = 1"', "local options = { Focus = true }"):  # the word alone sets nothing
+        assert "T047" in _trap_ids("src/client/Cutscene.luau", bad + word + "\n"), word
     # Holding the camera still, or moving a part while it is scripted, is not a shot of somewhere else.
     assert "T047" not in _trap_ids("src/client/Menu.luau", bad.replace("camera.CFrame =", "door.CFrame ="))
     assert "T047" not in _trap_ids("src/client/Walk.luau", bad.replace("Scriptable", "Custom"))

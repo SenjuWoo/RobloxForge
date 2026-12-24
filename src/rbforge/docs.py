@@ -779,9 +779,10 @@ def _find_page(root, name):
                 return full
     if re.fullmatch(r"\w+", name):  # a bare API name: BasePart, Color3, task
         for kind in ("classes", "datatypes", "enums", "libraries", "globals"):
-            full = os.path.join(root, CONTENT_SUBDIR, "reference", "engine", kind, name + ".yaml")
-            if os.path.isfile(full):
-                return full
+            folder = os.path.join(root, CONTENT_SUBDIR, "reference", "engine", kind)
+            for page in (os.listdir(folder) if os.path.isdir(folder) else ()):
+                if page.lower() == name.lower() + ".yaml":  # basepart too; the answer has the real spelling
+                    return os.path.join(folder, page)
     return None
 
 

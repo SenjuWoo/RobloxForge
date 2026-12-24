@@ -406,6 +406,19 @@ def _sourcemap(root):
     return None, False, None
 
 
+def _requires_an_id(root, location):
+    """Does the line a diagnostic points at require a module by its asset id?"""
+    m = re.match(r"(.*?)(?: \[[^\]]*\])?(?:\((\d+),\d+\)|:(\d+):\d+)$", location)
+    if not m:
+        return False
+    try:
+        with open(os.path.join(root, m.group(1)), encoding="utf-8", errors="replace") as fh:
+            line = fh.read().splitlines()[int(m.group(2) or m.group(3)) - 1]
+    except (OSError, IndexError):
+        return False
+    return re.search(r"\brequire\s*\(?\s*\d", line) is not None
+
+
 def _luau_lsp_check(root):
     # luau-lsp without Roblox definitions reports `game`/`Instance` as unknown
     # and produces pure noise, so it runs only when definitions resolve.
@@ -463,6 +476,19 @@ def _luau_lsp_check(root):
         found = [f for f in found if f not in lune]
         not_counted += len(lune)
         note += " (%d @lune/ require(s) of Lune scripts not typechecked)" % len(lune)
+    # `require(1234567)` loads a published module: it runs, and the typechecker cannot follow it (rung 3 names it).
+    by_id = [f for f in found if f[2].startswith("Unknown require: unsupported path") and _requires_an_id(root, f[0])]
+    if by_id:
+        found = [f for f in found if f not in by_id]
+        not_counted += len(by_id)
+        note += " (%d require(s) of an asset id not typechecked)" % len(by_id)
+    # luau-lsp 1.71 on Windows cannot open files below a folder with letters outside ASCII, so every require there is
+    # unknown to it. That says nothing about the project.
+    unknown = [f for f in found if f[2].startswith("Unknown require")]
+    if os.name == "nt" and not os.path.abspath(root).isascii() and (unknown or "path does not exist" in out):
+        return {"id": "luau-lsp", "status": "skip",
+                "detail": "luau-lsp cannot follow requires below a folder whose name has letters outside ASCII (%s); "
+                          "check a copy under a plain path, or map one with `subst`" % os.path.abspath(root)}
     blocking = [(loc, kind, msg) for loc, kind, msg in found if kind in ("TypeError", "SyntaxError")]
     lint = [(loc, kind, msg) for loc, kind, msg in found if kind not in ("TypeError", "SyntaxError")]
     if code is None:

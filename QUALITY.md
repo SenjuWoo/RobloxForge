@@ -7,15 +7,15 @@ every release or any change that touches what is scored here.
 Version: 0.28.0
 Commit: see STATE.md, last release
 Date: 2026-12-24
-Assessor: claude-opus-5-6, full review of 0.27.2: every command, module, probe and guide read by reviewers, each finding checked by a second reader who tried to refute it, 57 fixed; then the merged tree run by hand and verified by an agent that had not built it
+Assessor: claude-opus-5-6, full review of 0.27.2: every command, module, probe and guide read by reviewers, each finding checked by a second reader who tried to refute it; then the merged tree run by hand and tested by an agent that had not built it, whose findings (5 to fix, 8 minor, no blocker) were fixed
 Verdict: usable-with-gaps
 Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON envelope, stable exit codes, bounded output, reproducible release), plus Roblox's own Studio MCP and rbx-* skills for the engine side
 
 | Dimension | Score | Evidence |
 |---|---|---|
 | Works as asked (every requested feature, end to end) | 3 | cmd: python tests/run_tests.py with RBFORGE_REQUIRE_LUAU_LSP=1, all green (count in the run output); plan, new in a Git repository, check, docs search and read, receipt and doctor run by hand on the merged tree; live Studio paths and the end-to-end benchmark not run |
-| Output quality (look, feel, sound, craft against the bar) | 4 | run: plan tells a game from one change and names the guides; docs search puts the declaring class first for inherited members; check prints one line per kind of warning; doctor --json 6,350 bytes on a real machine |
-| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: tests for a broken agent config, a foreign skill folder, a blank screenshot, a refused save, a failed push write with children, leave-while-loading; each failed on the old code |
+| Output quality (look, feel, sound, craft against the bar) | 4 | run: plan read 75 of 75 new requests right as a game or one change (word rules, so others will miss; every answer names the command for the other reading); docs search puts the declaring class first for inherited members; check prints one line per kind of warning; doctor --json 6,350 bytes on a real machine |
+| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: tests for a broken agent config, a foreign skill folder, a blank screenshot, a refused save, a failed push write with children, leave-while-loading, a project under an accented folder |
 | Code and data health (structure, no dead or copied leftovers) | 4 | run: ruff finds no unused code in src, mcp_server and scripts; duplicate genre plans, a duplicate starter and hand-kept briefs removed; push and check still keep separate project mapping code |
 | Install, docs and packaging (a stranger can use it) | 4 | run: archive built twice identical, unpacked and smoke-tested; installer dry run under Windows PowerShell 5.1; the rokit download itself not run |
 | Evidence (what was really run or seen, not assumed) | 3 | cmd: suite, Lune doubles, real rojo build and sourcemap; engine facts checked against creator-docs 83b1fed; no live Studio run |

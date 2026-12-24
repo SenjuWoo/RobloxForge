@@ -102,14 +102,33 @@ def _word(phrases):
 
 _GUIDE_PATTERNS = [(guide, _word(words.split(", "))) for guide, words in _GUIDES]
 
-# How a request for one part of an existing game reads. Decided by its form, never by its topic: a verb of
-# change in front, a complaint about something that is there, or a system as the thing asked for. Anything
-# less clear stays a game, and the answer says how it was read.
+# How a request for one part of an existing game reads: a verb of change in front, a fault that is reported, the
+# caller's own game named, or a system as the thing asked for. Many games have a command for a title ("raise a
+# dragon", "find the markers"), so a verb that is also a title is not listed. No word list reads every request
+# right: the answer says how to get the other reading (`if_wrong`).
 _LEAD_IN = re.compile(r"^(?:(?:please|can|could|would|you|i|we|want|need|like|to|help|me|us|let|lets|now|just|also) )+")
-_CHANGE = re.compile(r"^(?:add|fix|repair|debug|improve|optimi[sz]e|change|update|replace|remove|rework|refactor|"
-                     r"polish|rebalance|convert|migrate|integrate|extend|why)\b")
+_CHANGE = re.compile(
+    r"^(?:add|fix|repair|debug|improve|optimi[sz]e|change|update|replace|remove|rework|refactor|polish|rebalance|"
+    r"convert|migrate|integrate|extend|why|implement|investigate|diagnose|tune|tweak|adjust|speed up|reduce|increase|"
+    r"decrease|set up|setup|hook up|prevent|secure|review|audit|enable|disable|rename|allow|explain|how (?:do|can)|"
+    r"profile|redesign|rewrite|redo|translate|locali[sz]e|support|handle|sync|moneti[sz]e|"
+    r"(?:make|give|upgrade|finish|stop|test|check|move|show|hide|balance) (?:the|my|our|it|sure|players?|enemies|"
+    r"npcs?|mobs?|bosses))\b")
 _COMPLAINT = re.compile(r"^(?:my|our)\b.*\b(?:not|isn t|aren t|doesn t|don t|won t|can t|broken|stopped|fails?|"
-                        r"crash(?:es)?|lags?)\b")
+                        r"crash(?:es)?|lags?|resets?|disappears?)\b")
+_FAULT = re.compile(r"\b(?:fix (?:it|this|that)|(?:is|are|s) broken|glitch(?:y|ing)|buggy|memory leaks?|crash(?:es|ing)|lagg(?:y|ing)|fps drops?|"
+                    r"(?:bugs?|glitch(?:es)?|errors?|exploits?) (?:in|with|when|where)|"
+                    r"(?:not|isn t|aren t|doesn t|don t|stopped|stops) (?:work|sav|load|show|appear|spawn|play|respond|open)"
+                    r"(?:ing|s)?|(?:keeps?|get|gets|getting) (?:falling|stuck|kicked|resetting|disappearing|crashing))\b")
+_KIND = (r"(?:game|experience|simulator|sim|tycoon|obby|rpg|shooter|fps|tower defen[cs]e|battle royale|horror|survival|"
+         r"parkour|mmo(?:rpg)?|clone)")
+_OWN_GAME = re.compile(r"\b(?:my|our) (?!own\b|first\b|next\b|new\b|dream\b)(?:\w+ )?(?:%s|place|project|map|lobby)\b|"
+                       r"\b(?:this|existing|current) (?:%s|place|project)\b|\b(?:in|to|for|from) the game\b"
+                       % (_KIND, _KIND))
+# "make a horror game ...", and a title with what it is: "debug the matrix, a puzzle game".
+_WHOLE = re.compile(r"^(?:(?:make|build|create|design|develop|prototype) )?(?:a|an|another|new|my (?:own|first|next|dream)) "
+                    r"(?:\w+ )*?(?<!mini )%s$" % _KIND)
+_TITLED = re.compile(r"[:,\u2013\u2014-]\s*an? (?:[\w'-]+ ){0,4}%s\b" % _KIND)
 _PART = re.compile(r"\b(?:system|feature|mechanic|leaderboard|leaderstats|inventory|menu|hud|gui|ui|screen|button|"
                    r"minimap|checkpoints?|keybinds?|game ?pass(?:es)?|badges?|daily rewards?|matchmaking|commands?|"
                    r"double jump|health bar|animations?)$")
@@ -155,7 +174,10 @@ def one_change(request):
     """True when the request asks for one part of a game that exists ("add a leaderboard"), not for a game."""
     text = _LEAD_IN.sub("", _plain(request))
     asked_for = _CONNECTOR.split(text, maxsplit=1)[0].strip()
-    return bool(_CHANGE.match(text) or _COMPLAINT.match(asked_for) or _PART.search(asked_for))
+    if _WHOLE.match(asked_for) or _TITLED.search((request or "").lower()):
+        return False
+    return bool(_CHANGE.match(text) or _COMPLAINT.match(text) or _FAULT.search(text) or _OWN_GAME.search(text)
+                or _PART.search(asked_for))
 
 
 def guides_for(request):
@@ -261,17 +283,19 @@ def feature_plan(request):
     }
 
 
-def plan(request, genre=None):
-    """The plan for a request: `genre` when the caller named one, else read from the words."""
+def plan(request, genre=None, change=False):
+    """The plan for a request: `genre` or `change` when the caller said which it is, else read from the words."""
     if not (request or "").strip():
         raise ForgeError("RBF-ARG-001", "plan needs a request: what the game is, or what to change in it",
                          hint='rbforge plan "a tower defense with gacha units"')
+    if genre and change:
+        raise ForgeError("RBF-ARG-001", "a genre plans a whole game and change plans one part of it",
+                         hint='rbforge plan --change "add a leaderboard"')
     if genre:
         return vertical_slice(genre, request)
-    if one_change(request):
+    if change or one_change(request):
         return feature_plan(request)
     genre, source = read_genre(request)
     out = vertical_slice(genre, request, source)
-    if "note" in out:
-        out["note"] += ' For one change to a game that exists, start with the verb: rbforge plan "add a leaderboard".'
+    out["if_wrong"] = "read as a whole game; for one change to a game that exists: rbforge plan --change \"<request>\""
     return out

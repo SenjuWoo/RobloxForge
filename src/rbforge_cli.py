@@ -186,6 +186,8 @@ def build_parser():
     p_plan.add_argument("words", nargs="+", metavar="request",
                         help='plain words ("a horror game in a mall", "add a leaderboard"), or a genre and a quoted '
                              f'premise; genres: {", ".join(GENRES)}')
+    p_plan.add_argument("--change", action="store_true",
+                        help="this is one change to a game that exists, whatever the words look like")
 
     p_audit = sub.add_parser("audit", help="ranked health report for an existing project: what to fix first")
     p_audit.add_argument("path", nargs="?", default=".")
@@ -457,6 +459,9 @@ def _dispatch(args):
     if args.cmd == "receipt":
         from rbforge import verification
 
+        if not args.task.strip():
+            raise ForgeError("RBF-ARG-001", "a receipt needs the task: what was built or fixed",
+                             hint='rbforge receipt "first loop works" --observation ID --inspected SHA256')
         rec = verification.receipt(
             args.task, checks=args.claim, observation_id=args.observation, inspected_sha256=args.inspected,
             limitations=args.limitation, project=args.project, scenario=args.scenario, revision=args.revision,
@@ -485,6 +490,9 @@ def _dispatch(args):
                 raise ForgeError("RBF-ARG-001", "assets check needs an export path",
                                  hint="rbforge assets check model.glb   (.glb, .gltf, .fbx or .obj)")
             report = assets.inspect_export(args.path, require_uv=args.require_uv)
+            if report.get("status") == assets.STATUS_INVALID and "format" not in report:
+                raise ForgeError("RBF-ARG-002", "%s: %s" % (report.get("error"), args.path),
+                                 hint="rbforge assets check model.glb   (.glb, .gltf, .fbx or .obj)")
             _emit(report)
             status = report.get("status")
             if status == assets.STATUS_INVALID:
@@ -507,6 +515,10 @@ def _dispatch(args):
                 raise ForgeError("RBF-ARG-001", "map prove needs a spec",
                                  hint="rbforge map prove <name|path.json> [--out report.json]")
             report = mapkit.prove(args.spec, out_path=args.out, res=args.res)
+            if not report.get("ok") and not report.get("report"):  # it did not run: the CLI's error envelope
+                report["error"] = {"code": "RBF-TOOLS-003" if not report.get("available") else "RBF-ARG-002",
+                                   "message": report.get("reason") or "the prover returned nothing",
+                                   "hint": "rbforge map status says what is missing"}
             _emit(report)
             if not report.get("available"):
                 return ExitCode.DEPENDENCY       # external prover absent or unusable: incomplete, not a pass
@@ -587,10 +599,10 @@ def _dispatch(args):
         # `plan <genre> "<premise>"`. A sentence sent without quotes also starts with some word, and that is
         # a genre argument only when it is a genre's own name: `plan story driven rpg` planned a horror game.
         first, rest = args.words[0].lower(), args.words[1:]
-        if (first in GENRES and len(rest) == 1 and " " in rest[0]) or (
-                first in planning.GENRES and planning.genre_of(request) == "generic"):
+        if not args.change and ((first in GENRES and len(rest) == 1 and " " in rest[0]) or (
+                first in planning.GENRES and planning.genre_of(request) == "generic")):
             genre, request = first, " ".join(rest) or request
-        _emit(planning.plan(request, genre))
+        _emit(planning.plan(request, genre, args.change))
         return ExitCode.OK
 
     if args.cmd == "audit":
