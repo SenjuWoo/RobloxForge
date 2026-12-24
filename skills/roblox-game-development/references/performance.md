@@ -66,7 +66,8 @@ budgets here - record a measurement and compare like with like.
 - always-on `Highlight`s and `ViewportFrame`s.
 
 **Network**
-- remotes fired every frame (`T013` in the trap lint): send on change or batch at 5-10 Hz;
+- remotes fired every frame (`T013` in the trap lint): send on change, or on a fixed interval - 20-30 Hz
+  over an `UnreliableRemoteEvent` for aim and pose, slower for state;
 - sending state the client can derive, or whole tables when one field changed;
 - attributes and replicated values that change every frame.
 

@@ -164,6 +164,8 @@ def build_parser():
                          help="limit format/lint to files changed in git (never claims the project is clean)")
     p_check.add_argument("--base-ref", default="HEAD",
                          help="with --changed-only: diff against this commit (default HEAD = working tree)")
+    p_check.add_argument("--full", action="store_true",
+                         help="list every place behind a warning (default: the first few and a count)")
     p_check.add_argument("--json", action="store_true", help="machine-readable report")
 
     p_agents = sub.add_parser("agent", help="agent MCP wiring + skills")
@@ -529,7 +531,7 @@ def _dispatch(args):
                                   "`rbforge check --root <dir>`", path=args.path, root=args.root)
         target = args.path or args.root or "."
         report = check_mod.run(target, scope=args.scope, changed_only=args.changed_only,
-                               base_ref=args.base_ref)
+                               base_ref=args.base_ref, full=args.full)
         if args.json:
             _emit(report)
         else:

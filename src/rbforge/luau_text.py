@@ -34,18 +34,25 @@ def code_only(src, keep_strings=False, keep_lines=False):
     return "".join(out)
 
 
-def masked(src):
-    """`src` with every comment and string character turned into a space; newlines and length kept.
+def masked(src, keep_strings=False):
+    """`src` with every comment and string blanked out; newlines and length kept.
 
     Offsets and line numbers in the result are those of the file, so a rule can find a call in code
     that holds no strings or comments and still report or slice the original text at the same place.
+    A string keeps a quote at each end: it is a value, and `local a = "x"` followed by `if` on the next
+    line must not read as `local a = if`. `keep_strings` blanks the comments only.
     """
     out = []
     for kind, a, b in _segments(src):
-        if kind == "code":
+        if kind == "code" or (kind == "string" and keep_strings):
             out.append(src[a:b])
-        else:
-            out.append("\n".join(" " * len(part) for part in src[a:b].split("\n")))
+            continue
+        blank = "\n".join(" " * len(part) for part in src[a:b].split("\n"))
+        if kind == "string":
+            blank = '"' + blank[1:]
+            if b - a > 1 and blank[-1] == " ":
+                blank = blank[:-1] + '"'
+        out.append(blank)
     return "".join(out)
 
 
@@ -181,42 +188,85 @@ def _segments(src):
 
 _TOKEN = re.compile(r"[A-Za-z_]\w*|\d[\w.]*|==|~=|<=|>=|\.\.\.?|::|->|//|\S")
 # A token after which `if` starts an if-expression (`local x = if a then b else c`), which has no `end`.
+# `>` is not here: it closes a generic type (`local m: Map<K, V>`) far more often than it compares with one.
 _EXPR_BEFORE = frozenset({"=", "(", ",", "{", "[", "return", "and", "or", "not", "..", "+", "-", "*",
-                          "/", "//", "%", "^", "#", "<", ">", "<=", ">=", "==", "~="})
+                          "/", "//", "%", "^", "#", "<", "<=", ">=", "==", "~=", "in", "if", "elseif",
+                          "while", "until"})
+
+
+def blocks(code, at=0):
+    """(kind, start, end) of every block in `masked()` text from `at` on, inner blocks first.
+
+    kind is 'function', 'if', 'loop' (the `do` of a while or for), 'do' or 'repeat'; `start` is the
+    offset of that keyword and `end` lies just past the `end` or `until` that closes it. An if-expression
+    is not a block. A block that never closes ends at len(code).
+    """
+    stack, loops, prev, expr_branch = [], [], None, False
+    for m in _TOKEN.finditer(code, at):
+        t = m.group()
+        if t in ("while", "for"):
+            loops.append(len(stack))
+        elif t in ("function", "repeat"):
+            stack.append((t, m.start()))
+        elif t == "do":
+            loop = bool(loops) and loops[-1] == len(stack)
+            if loop:
+                loops.pop()
+            stack.append(("loop" if loop else "do", m.start()))
+        elif t == "if":
+            expr = prev in _EXPR_BEFORE or (prev in ("then", "else") and expr_branch)
+            stack.append(("expr" if expr else "if", m.start()))
+        elif t == "then":
+            expr_branch = bool(stack) and stack[-1][0] == "expr"
+        elif t == "else":  # an if-expression always has one, and it ends the expression's own branch
+            expr_branch = bool(stack) and stack[-1][0] == "expr"
+            if expr_branch:
+                stack.pop()
+        elif t in ("end", "until"):
+            while stack and stack[-1][0] == "expr":
+                stack.pop()
+            if stack:
+                kind, start = stack.pop()
+                yield kind, start, m.end()
+        prev = t
+    for kind, start in reversed(stack):
+        if kind != "expr":
+            yield kind, start, len(code)
 
 
 def block_end(code, at):
     """Offset just past the `end` (or `until`) that closes the block whose opener starts at `at`.
 
-    `code` must be `masked()` text, so keywords inside strings and comments do not count. The opener
-    is `function`, `do`, `repeat` or a statement `if`; an if-expression opens nothing. Returns
+    `code` must be `masked()` text, so keywords inside strings and comments do not count. Returns
     len(code) when the block never closes.
     """
-    depth, prev = 0, None
-    for m in _TOKEN.finditer(code, at):
-        t = m.group()
-        if t in ("function", "do", "repeat") or (t == "if" and prev not in _EXPR_BEFORE):
-            depth += 1
-        elif t in ("end", "until"):
-            depth -= 1
-            if depth <= 0:
-                return m.end()
-        prev = t
-    return len(code)
+    return next((end for _kind, start, end in blocks(code, at) if start == at), len(code))
 
 
-def closing_paren(code, at):
-    """Offset of the `)` matching the `(` at `at` in `masked()` text, or -1 when it never closes."""
-    depth = 0
-    for i in range(at, len(code)):
-        c = code[i]
-        if c == "(":
+_ARG_TOKEN = re.compile(r"[()\[\]{},]|\bfunction\b")
+
+
+def arguments(code, at):
+    """(start, end) of each argument of the call whose `(` is at `at` in `masked()` text."""
+    out, depth, begin, pos = [], 0, at + 1, at
+    while True:
+        m = _ARG_TOKEN.search(code, pos)
+        if not m:
+            return out
+        c, pos = m.group(), m.end()
+        if c == "function":
+            pos = block_end(code, m.start())  # its body holds commas of its own
+        elif c in "([{":
             depth += 1
-        elif c == ")":
+        elif c in ")]}":
             depth -= 1
             if depth == 0:
-                return i
-    return -1
+                if code[begin:m.start()].strip():
+                    out.append((begin, m.start()))
+                return out
+        elif depth == 1:
+            out.append((begin, m.start()))
+            begin = pos
 
 
 _MODE = re.compile(r"(?m)^[ \t]*--!(strict|nonstrict|nocheck)\b")

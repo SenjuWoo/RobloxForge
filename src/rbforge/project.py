@@ -4,7 +4,6 @@ Detects Studio-native vs Rojo projects on the filesystem. Live Studio-only
 places are NOT analyzable from disk - the module says so and defers to the
 official MCP instead of pretending.
 """
-import json
 import os
 import re
 
@@ -47,6 +46,12 @@ def side(rel):
         if d == "client" or d.startswith(("starterplayer", "startergui")):
             return "client"
     return "shared"
+
+
+def is_test(rel):
+    """True for a project-relative path that holds a test or a tool rather than code a player runs."""
+    rel = rel.replace("\\", "/")
+    return rel.startswith(("tests/", "tools/")) or "/tests/" in rel or ".spec." in rel
 
 
 # Directories that hold copies of the code rather than the code: recovery snapshots and vendored
@@ -141,6 +146,8 @@ def _walk_sources(path):
 
 
 def analyze(path=None):
+    from . import luau_text, review  # review imports this module
+
     path = path or os.getcwd()
     det = detect(path)
 
@@ -164,6 +171,9 @@ def analyze(path=None):
         kind = {"shared": "module"}.get(side(rel), side(rel))
 
         scripts[kind].append({"path": rel, "lines": text.count("\n") + 1})
+        if kind == "client":
+            hazards += [{"file": rel, "why": "line %d: client code %s" % (line, what)}
+                        for what, line in review.client_writes(luau_text.masked(text, keep_strings=True))]
 
         # Instance creation, not a bare mention of the class name: names alone are a weak signal.
         for m in re.finditer(r'Instance\.new\("(RemoteEvent|RemoteFunction)"\)', text):
@@ -174,19 +184,6 @@ def analyze(path=None):
             hazards.append({"file": rel, "why": "HttpService POST - verify destination"})
         if text.count("\n") + 1 > 400:
             monoliths.append({"file": rel, "lines": text.count("\n") + 1})
-
-    # client-side authority smells
-    for entry in scripts["client"]:
-        full = os.path.join(det["path"], entry["path"])
-        try:
-            low = open(full, encoding="utf-8", errors="replace").read().lower()
-        except OSError:
-            continue
-        for smell in ("leaderstats", "coins =", "coins+=", "damage", "humanoid.health ="):
-            if smell in low:
-                hazards.append({"file": entry["path"],
-                                "why": "possible client-authority write: %r" % smell})
-                break
 
     out = {
         **det,

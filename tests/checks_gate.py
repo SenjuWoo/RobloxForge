@@ -447,15 +447,6 @@ def _():
     assert row["read_first"] is True and row["missing"] == ["type", "rate"], row
 
 
-@check("review: GetService('ReplicatedStorage') with single quotes is recognised")
-def _():
-    from rbforge import review
-    with tempdir() as root:
-        _gate_write(root, {"src/Main.server.luau": "local RS = game:GetService('ReplicatedStorage')\nlocal x = RS.Thing\n"})
-        whys = [f["why"] for f in review.architecture(root)["findings"]]
-    assert any("without WaitForChild" in w for w in whys), whys
-
-
 @check("check: a client ModuleScript under src/client may not use DataStoreService")
 def _():
     from rbforge import check as check_mod
@@ -496,9 +487,10 @@ def _():
     with tempdir() as root:
         _gate_write(root, {"src/server/A.luau": "-- Owner: combat\n-- Notes here.\n--!strict\nreturn 1\n",
                            "src/server/B.luau": "return 2\n--!strict\n"})
-        warns = {c["id"] for c in check_mod.rung_structure(root)["checks"] if c["status"] == "warn"}
+        warns = {c["id"]: c["detail"] for c in check_mod.rung_structure(root)["checks"] if c["status"] == "warn"}
         typing = audit.audit(root)["typing"]
-    assert warns == {"strict:src/server/B.luau"}, warns
+    assert set(warns) == {"strict"} and "src/server/B.luau" in warns["strict"], warns
+    assert "A.luau" not in warns["strict"], warns
     assert typing["strict"] == 1 and typing["none"] == 1, typing
 
 

@@ -12,6 +12,7 @@ Heuristic: every finding is something to read, not a verdict.
 import os
 import re
 
+from . import luau_scope
 from . import luau_text
 from . import project as project_mod
 from . import review as review_mod
@@ -28,8 +29,8 @@ _LINE_RULES = [
     ("T005", r"\bLocalPlayer\b", "server", "high", "docs",
      "Players.LocalPlayer is nil on the server", "pass the player from the remote/PlayerAdded instead",
      REF + "architecture.md"),
-    ("T006", r"RenderStepped|BindToRenderStep", "server", "high", "docs",
-     "RenderStepped/BindToRenderStep do not exist on the server", "use RunService.Heartbeat on the server",
+    ("T006", r"RenderStepped|BindToRenderStep|\bPreRender\b", "server", "high", "docs",
+     "RenderStepped/PreRender/BindToRenderStep run on the client only", "use RunService.Heartbeat on the server",
      REF + "architecture.md"),
     ("T007", r"Instance\.new\(\s*[\"'](Unreliable)?Remote(Event|Function)[\"']", "client", "high", "docs",
      "a remote created on the client never replicates to the server",
@@ -75,14 +76,6 @@ _LINE_RULES = [
     ("T031", r"(?<![\w.])(_G|shared)\.\w+\s*=(?!=)", "any", "low", "docs",
      "state in _G/shared depends on script start order and is invisible to the type checker",
      "export it from a ModuleScript and require it", REF + "architecture.md"),
-    ("T032", r":(GetAsync|SetAsync|UpdateAsync|RemoveAsync|IncrementAsync)\s*\([^)\n]*\.Name\b", "any",
-     "high", "docs", "a data store key built from a name: players rename, and the data is orphaned",
-     "key by player.UserId", REF + "persistence.md"),
-    ("T033", r"PromptProductPurchaseFinished", "any", "high", "docs",
-     "PromptProductPurchaseFinished fires on the client's say-so and also on cancelled or failed "
-     "purchases; granting from it gives items away",
-     "grant only inside MarketplaceService.ProcessReceipt, idempotently, and return PurchaseGranted",
-     "skills/roblox-monetization/SKILL.md"),
     ("T034", r"\.Key(Down|Up)\s*:\s*Connect", "client", "low", "docs",
      "Mouse.KeyDown/KeyUp are deprecated and ignore chat focus",
      "UserInputService.InputBegan with the gameProcessed check, or the Input Action System",
@@ -98,22 +91,68 @@ _LINE_RULES = [
 ]
 _LINE_RULES = [(i, re.compile(p), s, sev, ev, w, f, r) for i, p, s, sev, ev, w, f, r in _LINE_RULES]
 
-_DS_CALL = re.compile(r":(GetAsync|SetAsync|UpdateAsync|IncrementAsync|RemoveAsync)\s*\(")
-# Web-backed calls that throw on outage or throttling just like data stores do.
-_WEB_CALL = re.compile(r":(UserOwnsGamePassAsync|GetProductInfo|GetRankInGroup|GetRoleInGroup|IsInGroup|"
-                       r"GetUserThumbnailAsync|TeleportAsync|TeleportToPrivateServer|ReserveServer|"
-                       r"FilterStringAsync|PublishAsync|GetNameFromUserIdAsync|GetUserIdFromNameAsync)\s*\(")
-_LOOP_EVENT = re.compile(r"(Heartbeat|Stepped|RenderStepped|PreRender|PreSimulation|PostSimulation)\s*:\s*Connect")
+# Methods of a data store, and of the other services behind the network. Each call can throw when its
+# service is throttled or down. Where a method was renamed, the old and the current name are both here.
+_DATA_METHODS = frozenset("""
+    GetAsync SetAsync UpdateAsync IncrementAsync RemoveAsync BatchGetAsync GetSortedAsync ListKeysAsync
+    ListVersionsAsync GetVersionAsync GetVersionAtTimeAsync RemoveVersionAsync ListDataStoresAsync
+""".split())
+_WEB_METHODS = frozenset("""
+    UserOwnsGamePassAsync GetProductInfo GetProductInfoAsync PlayerOwnsAsset PlayerOwnsAssetAsync PlayerOwnsBundle
+    PlayerOwnsBundleAsync GetDeveloperProductsAsync GetSubscriptionProductInfoAsync GetUserSubscriptionStatusAsync
+    GetUserSubscriptionDetailsAsync GetUserSubscriptionPaymentHistoryAsync
+    IsInGroup IsInGroupAsync GetRankInGroup GetRankInGroupAsync GetRoleInGroup GetRoleInGroupAsync
+    GetRolesInGroupAsync GetGroupInfoAsync GetGroupsAsync
+    IsFriendsWith IsFriendsWithAsync GetFriendsOnline GetFriendsOnlineAsync GetFriendsAsync
+    AwardBadge AwardBadgeAsync UserHasBadge UserHasBadgeAsync CheckUserBadgesAsync GetBadgeInfoAsync
+    GetUserThumbnailAsync GetNameFromUserIdAsync GetUserIdFromNameAsync GetUserInfosByUserIdsAsync
+    GetHumanoidDescriptionFromUserId GetHumanoidDescriptionFromUserIdAsync GetHumanoidDescriptionFromOutfitId
+    GetHumanoidDescriptionFromOutfitIdAsync CreateHumanoidModelFromUserId CreateHumanoidModelFromUserIdAsync
+    GetCharacterAppearanceInfoAsync BanAsync UnbanAsync GetBanHistoryAsync
+    TeleportAsync TeleportPartyAsync TeleportToPrivateServer ReserveServer ReserveServerAsync
+    GetPlayerPlaceInstanceAsync
+    FilterStringAsync FilterAndTranslateStringAsync GetNonChatStringForBroadcastAsync GetNonChatStringForUserAsync
+    GetPolicyInfoForPlayerAsync GetCountryRegionForPlayerAsync CanSendGameInviteAsync
+    PublishAsync SubscribeAsync RequestAsync PostAsync LoadAssetAsync AdvanceToNextPageAsync
+    AddAsync ReadAsync GetRangeAsync GetSizeAsync ListItemsAsync
+""".split())
+_METHOD_CALL = re.compile(r":\s*(\w+)\s*\(")
+# A variable that holds HttpService or a MemoryStore structure: they share GetAsync/SetAsync/... with data
+# stores, but an entry there was never the player's saved data.
+_NOT_A_STORE = re.compile(r"(?<![\w.])(\w+)\s*(?::[^=\n]*)?=(?!=)[^\n]*?"
+                          r"(?:HttpService|:Get(?:Queue|SortedMap|HashMap)\s*\()")
+_KEYED_METHODS = frozenset({"GetAsync", "SetAsync", "UpdateAsync", "IncrementAsync", "RemoveAsync"})
+_NAME_READ = re.compile(r"(\w+)\s*\.\s*(?:Name|DisplayName)\b")
+_PLAYER_WORDS = frozenset({"player", "plr", "ply", "p", "user", "client", "owner", "sender", "char", "character"})
+_PLAYER_VAR = re.compile(r"\b(\w+)\s*:\s*Player\b|\bfor\s+\w+\s*,\s*(\w+)\s+in\b[^\n]*\bGetPlayers\s*\(")
+_LOOP_EVENT = re.compile(r"(?:Heartbeat|Stepped|RenderStepped|PreRender|PreAnimation|PreSimulation|PostSimulation)"
+                         r"\s*:\s*Connect(?:Parallel)?\s*\(|(BindToRenderStep)\s*\(")
+_FIRE = re.compile(r":\s*(?:FireAllClients|FireClient|FireServer)\s*\(")
+# Words of the variables that pace a per-frame function: a clock or an accumulator, the value sent last,
+# a flag or a limiter.
+_CLOCK_WORDS = frozenset({"elapsed", "accum", "accumulator", "accumulated", "acc", "timer", "clock", "next", "last",
+                          "interval", "since", "cooldown"})
+_LAST_WORDS = frozenset({"last", "prev", "previous", "old", "sent", "cached"})
+_PACER_WORDS = frozenset({"throttle", "throttled", "limiter", "cooldown", "debounce", "due", "dirty", "changed"})
+_CLOCK_CALL = re.compile(r"\bos\.(?:clock|time)\s*\(|(?<![\w.:])(?:time|tick)\s*\(|GetServerTimeNow\s*\(")
 # UserInputService only: a GuiObject's InputBegan has no second argument, and InputEnded must run
 # regardless (it releases a held action).
-_INPUT_ONE_ARG = re.compile(r"\b(UserInputService|UIS|InputService|uis)\s*\.\s*InputBegan\s*:\s*Connect\("
-                            r"\s*function\s*\(\s*\w+\s*(:\s*[\w.]+)?\s*\)")
-_SERVER_HANDLER = re.compile(r"\.OnServerEvent\s*:\s*Connect\(\s*function\s*\(([^)]*)\)")
-_CLIENT_VALUE = re.compile(r"^(amount|damage|dmg|reward|coins?|cash|money|gems?|gold|price|cost|xp|exp|"
-                           r"score|points|health|hp)\w*$", re.I)
-_DEBUG_REMOTE = re.compile(r"\b(\w*(?:Test|Debug|Admin|Cheat|Dev)\w*)\s*(?:::\s*[\w.]+\s*\))?\s*\.OnServerEvent")
-_DEBUG_GUARD = re.compile(r"IsStudio\s*\(|CreatorId|GetRankInGroup|GetRoleInGroup|IsInGroup|"
-                          r"admins?\s*\[|allow\w*\s*\[|whitelist\w*\s*\[", re.I)
+_INPUT_BEGAN = re.compile(r"\b(?:UserInputService|UIS|InputService|uis)\s*\.\s*InputBegan\s*:\s*Connect\s*\(")
+_PRODUCT_PROMPT = re.compile(r"\bPromptProductPurchaseFinished\b(?:\s*:\s*(?:Connect|Once)\s*\()?")
+# The event is found first and the remote is read backwards from it, in a bounded window: a lazy
+# receiver token scanned from every position was quadratic, and one long string took minutes.
+_SERVER_HANDLER = re.compile(r"\.\s*(?:OnServerEvent\s*:\s*(?:Connect|Once|ConnectParallel)\s*\(|"
+                             r"(OnServerInvoke)\s*=(?!=)(?!\s*nil\b))")
+_REMOTE = re.compile(r"([\w.:\[\]\"'()]{1,120})\s*(?:::\s*[\w.]+\s*\))?\s*$")
+_REMOTE_WINDOW = 200
+# A parameter that names a value (`price`, `totalDamage`), unless it ends as an identifier (`rewardId`).
+_VALUE_WORDS = frozenset({"amount", "damage", "dmg", "reward", "coin", "cash", "money", "gem", "gold", "price", "cost",
+                          "xp", "exp", "score", "point", "health", "hp"})
+_IDENTIFIER_WORDS = frozenset({"id", "ids", "name", "type", "kind", "index", "key", "slot"})
+_DEBUG_WORDS = frozenset({"test", "tests", "debug", "admin", "admins", "cheat", "cheats", "dev"})
+_DEBUG_GUARD = re.compile(r"IsStudio\s*\(|CreatorId|GetRankInGroup|GetRoleInGroup|GetRolesInGroup|IsInGroup|"
+                          r"\bis_?admin\w*\s*\(|table\.find\s*\(\s*[\w.]*(?:admin|allow|whitelist)|"
+                          r"admin\w*\s*\[|allow\w*\s*\[|whitelist\w*\s*\[", re.I)
 # A failed load has to end somewhere other than "use the defaults": a kick, a retry, an error, a flag.
 _LOAD_FAILURE_HANDLED = re.compile(
     r":Kick\s*\(|\bnot\s+(ok|success|succeeded|loaded|okay)\b|\b(ok|success)\s*==\s*false|"
@@ -134,15 +173,14 @@ def _scope(rel):
     return project_mod.side(rel)
 
 
-# Line rules that read a string literal (a class name, a URL). Every other rule is about a call or a
+# Rules of that table that read a string literal (a class name, a URL). Every other rule is about a call or a
 # name, so it runs on code with strings removed: `local s = "wait(1)"` is not a call.
 _NEEDS_STRINGS = frozenset({"T007", "T008", "T010", "T036"})
-_PCALL = re.compile(r"(?<![\w.:])x?pcall\s*\(")
 
 
-def _is_definition(line, at):
+def _is_definition(text, at):
     """True when the name at `at` is being declared (`function wait(`), not called."""
-    return re.search(r"\bfunction\s+$", line[:at]) is not None
+    return re.search(r"\bfunction\s+$", text[max(0, at - 20):at]) is not None
 
 
 def _applies(rule_scope, scope):
@@ -153,23 +191,115 @@ def _applies(rule_scope, scope):
     return rule_scope == scope
 
 
+def _service_calls(code, bare):
+    """(method, is_data_store, offset, offset of its `(`) of each call that reaches a data store or a web
+    service. `code` holds the strings that `bare` blanks, at the same offsets."""
+    not_stores = set(_NOT_A_STORE.findall(code))
+    memory_only = "MemoryStoreService" in code and "DataStore" not in code
+    calls = []
+    for m in _METHOD_CALL.finditer(bare):
+        method = m.group(1)
+        if method not in _DATA_METHODS and method not in _WEB_METHODS:
+            continue
+        owner = re.search(r"([\w.]*)$", bare[max(0, m.start() - 80):m.start()]).group(1)
+        if re.search(r"\bfunction\s+$", bare[max(0, m.start() - len(owner) - 12):m.start() - len(owner)]):
+            continue  # `function Cache:GetAsync(` declares a method
+        table = r"\w+" if owner == "self" else re.escape(owner)
+        if owner and re.search(r"\bfunction\s+%s[.:]%s\s*\(" % (table, method), bare):
+            continue  # a call of that method: the engine call is inside it
+        store = method in _DATA_METHODS and not memory_only and owner.split(".")[-1] not in not_stores \
+            and not re.search(r"http", code[max(0, m.start() - 40):m.start()].rpartition("\n")[2], re.I)
+        calls.append((method, store, m.start(), m.end() - 1))
+    return calls
+
+
+def _key_source(bare, funcs, expr, at):
+    """The text a data store key is made of: the expression, the last value of a variable it names and
+    what a key function of this file returns."""
+    out = [expr]
+    for m in re.finditer(r"([\w.:]+)\s*(\()?", expr):
+        name = m.group(1)
+        if m.group(2):
+            i = funcs.find(name)
+            if i is not None:
+                out += re.findall(r"\breturn\b([^\n]*)", funcs.body(i))
+        elif name.isidentifier():
+            values = [v for v in re.finditer(r"(?<![\w.:])%s\s*(?::[^=\n]*)?=(?!=)([^\n]*)" % name, bare[:at])
+                      if funcs.innermost(v.start()) is None or funcs.span(funcs.innermost(v.start()))[1] > at]
+            out += [v.group(1) for v in values[-1:]]
+    return "\n".join(out)
+
+
+def _paced(funcs, i, fire):
+    """True when the per-frame function `i` does not reach the Fire at `fire` on every frame: a comparison
+    against a clock, an accumulator or the value sent last, or a queue that is empty most frames."""
+    body, at = funcs.body(i), fire - funcs.span(i)[0]
+    for kind, a, b in luau_text.blocks(body):
+        if a >= at:
+            continue
+        if kind == "if" and (at < b or re.search(r"\breturn\b", body[a:b])):  # around the Fire, or a way out
+            if at < b and re.search(r":\s*Disconnect\s*\(", body[a:b]):
+                return True  # fires once, then the connection is gone
+            tests = re.findall(r"(?:^|\belse)if\b(.*?)\bthen\b", body[a:min(b, at)], re.S)
+        elif kind == "loop" and at < b:
+            tests = re.findall(r"\bwhile\b((?:(?!\bdo\b).)*)$", body[:a], re.S)
+        else:
+            continue
+        if any(_paces(test, body[:a], body) for test in tests):
+            return True
+    return False
+
+
+def _paces(test, before, body):
+    names = set(re.findall(r"[A-Za-z_]\w*", test))
+    seen = {w for name in names for w in luau_scope.words(name)}
+    if re.search(r"[<>]", test) and (
+            seen & _CLOCK_WORDS or _CLOCK_CALL.search(test)
+            or any(re.search(r"\b%s\s*(?:\+=|=\s*%s\s*\+)" % (n, n), before) for n in names)):
+        return True
+    if re.search(r"==|~=|FuzzyEq", test) and (seen & _LAST_WORDS or "%" in test):
+        return True
+    for queue in re.findall(r"(?:#\s*|\bnext\s*\(\s*)([\w.]+)\b(?!\s*[:(])", test):
+        name = re.escape(queue)
+        if re.search(r"(?<![\w.])%s\s*(?:\[[^\]\n]*\]\s*)?=(?!=)|table\.clear\s*\(\s*%s\b" % (name, name), body):
+            return True
+    return bool(seen & _PACER_WORDS)
+
+
+def remote_handlers(code, bare, funcs):
+    """(offset, remote, is_function, handler) of each server handler of a remote. `handler` is a function
+    of `funcs`, or None when the code that runs is not in this file."""
+    out = []
+    for m in _SERVER_HANDLER.finditer(bare):
+        remote = _REMOTE.search(code, max(0, m.start() - _REMOTE_WINDOW), m.start())
+        if remote:
+            out.append((remote.start(1), re.sub(r"\s+", "", remote.group(1)).lstrip("("), m.group(1) is not None,
+                        funcs.handed(m.end())))
+    return out
+
+
+def _is_value(param):
+    words = luau_scope.words(param)
+    return bool(words) and words[-1] not in _IDENTIFIER_WORDS and any(
+        w in _VALUE_WORDS or w.rstrip("s") in _VALUE_WORDS for w in words)
+
+
+def _is_debug(remote):
+    words = luau_scope.words(remote)
+    return any(w in _DEBUG_WORDS and not (w == "dev" and words[n + 1:n + 2] in (["product"], ["products"]))
+               for n, w in enumerate(words))
+
+
 def scan_text(rel, text):
     findings = []
     scope = _scope(rel)
-    lines = text.splitlines()
-    # Comments gone, strings kept, line numbers intact: a rule about `Instance.new("SurfaceGui")`
+    # Comments blanked, strings kept, every offset that of the file: a rule about `Instance.new("SurfaceGui")`
     # needs the string, and a comment that names wait() is not a call.
-    code = luau_text.code_only(text, keep_strings=True, keep_lines=True)
+    code = luau_text.masked(text, keep_strings=True)
     code_lines = code.split("\n")
-    # The same text with strings blanked as well, offsets and lines intact: call rules read this.
+    # The same text with strings blanked as well: rules about calls and names read this.
     bare = luau_text.masked(text)
-    bare_lines = bare.split("\n")
-    # A data store or web call is guarded when it sits inside the parentheses of a pcall/xpcall,
-    # however many lines above that opened - not when the word `pcall` merely appears nearby.
-    wrappers = [(m.end() - 1, luau_text.closing_paren(bare, m.end() - 1)) for m in _PCALL.finditer(bare)]
-
-    def guarded(pos):
-        return any(a < pos and (b == -1 or pos < b) for a, b in wrappers)
+    funcs = luau_scope.Scope(bare)
 
     def add(rule_id, sev, line_no, why, fix, ref, evidence="docs"):
         findings.append({"id": rule_id, "severity": sev, "file": rel, "line": line_no,
@@ -178,27 +308,35 @@ def scan_text(rel, text):
     def line_of(pos):
         return code.count("\n", 0, pos) + 1
 
-    offset = 0
-    for n, cl in enumerate(code_lines, 1):
-        bl = bare_lines[n - 1]
-        line_at, offset = offset, offset + len(bl) + 1
-        if not cl.strip():
-            continue
-        for rid, rx, rscope, sev, ev, why, fix, ref in _LINE_RULES:
-            if not _applies(rscope, scope):
-                continue
-            line = cl if rid in _NEEDS_STRINGS else bl
-            if any(not _is_definition(line, m.start()) for m in rx.finditer(line)):
+    for rid, rx, rscope, sev, ev, why, fix, ref in _LINE_RULES:
+        if _applies(rscope, scope):
+            where = code if rid in _NEEDS_STRINGS else bare
+            for n in sorted({line_of(m.start()) for m in rx.finditer(where) if not _is_definition(where, m.start())}):
                 add(rid, sev, n, why, fix, ref, ev)
-        ds = [m for m in _DS_CALL.finditer(bl) if not guarded(line_at + m.start())]
-        web = [m for m in _WEB_CALL.finditer(bl) if not guarded(line_at + m.start())]
-        if ds:
+
+    calls = _service_calls(code, bare)
+    unguarded = {}  # line -> True when one of its calls is a data store's
+    for _method, store, at, _opened in calls:
+        if not funcs.guarded(at):
+            unguarded[line_of(at)] = unguarded.get(line_of(at), False) or store
+    for n, store in unguarded.items():
+        if store:
             add("T011", "high", n, "DataStore calls throw on throttling and outages",
-                "wrap in pcall (with retry/backoff) and handle failure without wiping data",
-                REF + "persistence.md")
-        elif web:
+                "call it inside the function you hand to pcall (with retry/backoff), and handle failure "
+                "without wiping data", REF + "persistence.md")
+        else:
             add("T037", "medium", n, "this call reaches a Roblox web service and throws when it is slow or down",
                 "wrap in pcall and decide what the player gets when it fails", REF + "persistence.md")
+    players = {name for pair in _PLAYER_VAR.findall(bare) for name in pair if name}
+    for method, store, at, opened in calls:
+        if store and method in _KEYED_METHODS:
+            args = luau_text.arguments(bare, opened)
+            key = _key_source(bare, funcs, bare[args[0][0]:args[0][1]], at) if args else ""
+            if any(name in players or _PLAYER_WORDS.intersection(luau_scope.words(name))
+                   for name in _NAME_READ.findall(key)):
+                add("T032", "high", line_of(at),
+                    "a data store key built from a name: players rename, and the data is orphaned",
+                    "key by player.UserId", REF + "persistence.md")
 
     # ---- file-level rules -------------------------------------------------------------------
     if re.search(r"Instance\.new\(\s*[\"']SurfaceGui[\"']", code) and "ClipsDescendants" not in code:
@@ -213,11 +351,17 @@ def scan_text(rel, text):
                     "an AlwaysOnTop SurfaceGui failed to render in one project's Studio captures",
                     "if yours does not show, try a depth-tested pane close to the camera; otherwise ignore",
                     REF + "ui-craft.md", "field")
-    for m in _LOOP_EVENT.finditer(code):
-        chunk = code[m.end():m.end() + 600]
-        if "FireAllClients" in chunk or "FireClient" in chunk or "FireServer" in chunk:
+    for m in _LOOP_EVENT.finditer(bare):
+        at = m.end()
+        if m.group(1):  # BindToRenderStep(name, priority, function)
+            args = luau_text.arguments(bare, m.end() - 1)
+            at = args[2][0] if len(args) > 2 else None
+        step = funcs.handed(at) if at is not None else None
+        if step is not None and any(not _paced(funcs, step, fire.start())
+                                    for fire in _FIRE.finditer(bare, *funcs.span(step))):
             add("T013", "medium", line_of(m.start()), "firing remotes every frame floods the network",
-                "send on change, or batch at 5-10 Hz", REF + "security-networking.md")
+                "send on change, or on a fixed interval: 20-30 Hz over UnreliableRemoteEvent for aim and pose, "
+                "slower for state", REF + "security-networking.md")
     # Viewmodel: a clone that still carries its character joints drags the player when it is anchored.
     if ":Clone()" in code and re.search(r"viewmodel", code, re.I) and "CurrentCamera" in code \
             and "JointInstance" not in code:
@@ -246,16 +390,17 @@ def scan_text(rel, text):
 
     # Data safety. A load that fails and a player who is new must not look the same: the default
     # profile then gets saved over the real one on the way out. This is how games wipe inventories.
-    m = re.search(r":GetAsync\s*\(", code)
-    if m and scope != "client" and re.search(r":(SetAsync|UpdateAsync)\s*\(", code) \
-            and not _LOAD_FAILURE_HANDLED.search(code):
-        add("T038", "high", line_of(m.start()),
+    # Only a caught failure can pass for a new player; an uncaught one throws, and T011 reports it.
+    read = next((at for method, store, at, _o in calls if store and method == "GetAsync" and funcs.guarded(at)), None)
+    writes = any(store and method in ("SetAsync", "UpdateAsync") for method, store, _at, _o in calls)
+    if read is not None and scope != "client" and writes and not _LOAD_FAILURE_HANDLED.search(code):
+        add("T038", "high", line_of(read),
             "a failed data store read is indistinguishable from a new player here: the default profile "
             "is used, then saved over the real data",
             "keep a per-player 'loaded' flag: on a failed read retry, then kick, and never save a "
             "profile that did not load", REF + "persistence.md")
     m = re.search(r"PlayerRemoving", code)
-    if m and scope != "client" and re.search(r":(SetAsync|UpdateAsync)\s*\(", code) and "BindToClose" not in code:
+    if m and scope != "client" and writes and "BindToClose" not in code:
         add("T039", "medium", line_of(m.start()),
             "saves on PlayerRemoving only: on shutdown the server exits before those saves finish",
             "game:BindToClose(function() save every remaining player, then return end)",
@@ -277,28 +422,40 @@ def scan_text(rel, text):
 
     # Input: the second argument says the UI or chat already consumed the event.
     if scope != "server":
-        for m in _INPUT_ONE_ARG.finditer(code):
+        for m in _INPUT_BEGAN.finditer(bare):
+            handler = funcs.handed(m.end())
+            if handler is None or len(funcs.params(handler)) != 1 or funcs.params(handler) == ["..."]:
+                continue
             add("T042", "medium", line_of(m.start()),
                 "the handler ignores gameProcessedEvent, so typing in chat or clicking a button fires "
                 "the game action too",
                 "function(input, gameProcessed) if gameProcessed then return end ...",
                 REF + "ui-mobile.md")
 
-    # Remotes.
-    for m in _SERVER_HANDLER.finditer(code):
-        params = [p.split(":")[0].strip() for p in m.group(1).split(",")][1:]
-        named = [p for p in params if _CLIENT_VALUE.match(p)]
+    # Remotes. A client may show or hide its own purchase dialog; sending the outcome on is the trap.
+    for m in _PRODUCT_PROMPT.finditer(bare):
+        if scope == "client":
+            handler = funcs.handed(m.end()) if m.group().endswith("(") else None
+            if handler is None or not re.search(r":\s*(?:FireServer|InvokeServer)\s*\(", funcs.body(handler)):
+                continue
+        add("T033", "high", line_of(m.start()),
+            "PromptProductPurchaseFinished says that a prompt closed, not that a purchase went through: it "
+            "also fires when the player cancels or the purchase fails, so granting from it gives items away",
+            "grant only inside MarketplaceService.ProcessReceipt, idempotently, and return PurchaseGranted",
+            "skills/roblox-monetization/SKILL.md")
+    debug_guarded = _DEBUG_GUARD.search(code) is not None
+    for at, remote, _is_function, handler in remote_handlers(code, bare, funcs):
+        named = [p for p in funcs.params(handler)[1:] if _is_value(p)] if handler is not None else []
         if named:
-            add("T043", "medium", line_of(m.start()),
+            add("T043", "medium", line_of(at),
                 "the client supplies %s: an exploiter sends any number" % ", ".join(named),
                 "send the intent (which item, which target); look the value up or compute it on the server",
                 REF + "security-networking.md")
-    m = _DEBUG_REMOTE.search(code)
-    if m and not _DEBUG_GUARD.search(code):
-        add("T044", "high", line_of(m.start()),
-            "%s is a test/debug remote any client can fire in a published game" % m.group(1),
-            "guard the handler (RunService:IsStudio() or a creator/group check) or delete the remote",
-            REF + "security-networking.md")
+        if _is_debug(remote) and not debug_guarded:
+            add("T044", "high", line_of(at),
+                "%s is a test/debug remote any client can fire in a published game" % remote[-60:],
+                "guard the handler (RunService:IsStudio() or a creator/group check) or delete the remote",
+                REF + "security-networking.md")
 
     uses_input_actions = re.search(r"\bInput(Action|Context|Binding)\b", code) is not None
     for m in _ACTION_FIRE.finditer(code):
@@ -342,7 +499,8 @@ def scan_text(rel, text):
 def catalog():
     out = {rid: ev for rid, _rx, _s, _sev, ev, _w, _f, _r in _LINE_RULES}
     out.update({"T003": "live", "T004": "field", "T011": "docs", "T013": "docs", "T014": "live",
-                "T022": "live", "T023": "live", "T024": "live", "T037": "docs", "T038": "docs",
+                "T022": "live", "T023": "live", "T024": "live", "T032": "docs", "T033": "docs",
+                "T037": "docs", "T038": "docs",
                 "T039": "docs", "T040": "docs", "T041": "docs", "T042": "docs", "T043": "docs",
                 "T044": "docs", "T045": "live", "T046": "docs", "T047": "docs"})
     return dict(sorted(out.items()))

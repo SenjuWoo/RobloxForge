@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import luau_text
 from . import project as project_mod
+from . import traps
 from .errors import ForgeError
 
 # Rung 1 tools: each absent one lowers coverage instead of failing the run.
@@ -36,25 +37,41 @@ STATIC_TOOLS = {
     "luau-lsp": "typechecker (rokit add JohnnyMorganz/luau-lsp)",
 }
 
-# Patterns that are almost always a defect in AI-written Luau.
+# Calls that run code nobody reviewed. A `fail` is a defect wherever it stands; a `warn` is a documented
+# feature that needs a look (DECISIONS #6: a gate never forbids a method).
 DANGEROUS = [
     (re.compile(r"\bloadstring\s*\("), "loadstring", "fail",
      "loadstring is disabled in production and is a backdoor signature"),
     (re.compile(r"\bgetfenv\s*\(|\bsetfenv\s*\("), "fenv", "fail",
      "getfenv/setfenv break type checking and are sandbox escapes"),
-    (re.compile(r"require\s*\(\s*\d+\s*\)"), "require-by-id", "fail",
-     "require by numeric asset id cannot be typechecked or reviewed"),
+    (re.compile(r"\brequire\s*\(\s*\d+\s*\)"), "require-by-id", "warn",
+     "runs code that is not in this repository: pin the asset version and review it"),
 ]
 
-UNANCHORED = re.compile(r"Instance\.new\s*\(\s*[\"'](Part|WedgePart|MeshPart|SpawnLocation|TrussPart)[\"']\s*\)")
+# A part made by script, with the variable it is assigned to when there is one.
+_NEW_PART = re.compile(r"(?:(?<![\w.])([\w.]+)\s*(?::[^=\n]*)?=\s*)?"
+                       r"(?<![\w.])Instance\.new\s*\(\s*[\"']"
+                       r"(?:Part|WedgePart|MeshPart|SpawnLocation|TrussPart)[\"']\s*\)")
+# `part.Anchored = fixed`, `{ Anchored = true }` and `part.Anchored, part.CanCollide = true, false`.
+_SETS_ANCHORED = re.compile(r"(?:([\w.]+)\s*\.\s*)?\bAnchored\s*(?:,[^=\n]*)?=(?!=)")
 
-# How far after an Instance.new to look for Anchored before treating it as loose.
+# How far after an Instance.new a loop or a property table that sets Anchored may stand.
 ANCHOR_WINDOW = 600
+
+# A require by string whose first part is an alias. The engine reference (LuaGlobals.require) resolves ./ ../
+# @self/ and @game/ only; @lune/ is Lune's own and never reaches Roblox.
+_ALIAS_REQUIRE = re.compile(r"\brequire\s*\(?\s*[\"'`](@(?!(?:self|game|lune)[/\"'`])[^\"'`\n]+)")
+
+# Names Roblox provides and Lune does not: a spec that reads one without making it needs the engine.
+_ENGINE_GLOBAL = re.compile(r"(?<![\w.:])(game|workspace|script|Instance|Enum|Vector3|CFrame|Color3|UDim2)\s*[.:]")
+_LUNE_REQUIRE = re.compile(r"\brequire\s*\(?\s*[\"'`]@lune/")
 
 # Unit specs run side by side; each keeps its own 180 s ceiling, and once the rung has spent this many
 # seconds no new spec starts (the rest are reported as not run, so ten hung specs cost minutes, not half
 # an hour).
 UNIT_BUDGET = 600
+# Proven defects listed one by one before the rest becomes a count.
+FAILS_SHOWN = 40
 _WORKERS = min(8, os.cpu_count() or 4)
 # Characters of file names per selene call: Windows caps a whole command line at 32,767.
 _ARGV_BUDGET = 24000
@@ -105,6 +122,14 @@ def _skipped_dirs(root):
                 keep.append(d)
         dirs[:] = keep
     return sorted(out)
+
+
+def _some(items, full, limit=5):
+    """The first few of a list with the number left out; every one with `full`. A project of 200 files
+    printed one line per file, 114 KB, and the agent read none of it."""
+    if full or len(items) <= limit:
+        return ", ".join(items)
+    return "%s and %d more (--full lists them)" % (", ".join(items[:limit]), len(items) - limit)
 
 
 def _rel(root, path):
@@ -264,6 +289,10 @@ def _sources(root):
 _NOTHING_CHANGED = "no changed Luau files: nothing to %s (changed-only - the rest of the project was not checked)"
 
 
+# Files StyLua reads its style from; any of them means the project chose one.
+_STYLE_CONFIGS = ("stylua.toml", ".stylua.toml", ".editorconfig")
+
+
 def _stylua_check(root, scoped, skipped_dirs, skipped_note):
     if not shutil.which("stylua"):
         return {"id": "stylua", "status": "skip", "detail": STATIC_TOOLS["stylua"]}
@@ -280,6 +309,12 @@ def _stylua_check(root, scoped, skipped_dirs, skipped_note):
             argv += ["-g", "!%s/**" % re.sub(r"([\[\]{}*?])", r"[\1]", d)]
         argv.append(".")
     code, out = _run(argv, root)
+    if code == 1 and not any(os.path.isfile(os.path.join(root, n)) for n in _STYLE_CONFIGS):
+        # 1 is a difference, 2 is a file that does not parse. Without a config the difference is from
+        # StyLua's own defaults, which this project never chose.
+        return {"id": "stylua", "status": "warn",
+                "detail": "%d file(s) differ from StyLua's defaults; the project has no stylua.toml, so this is "
+                          "style, not a defect%s" % (len(re.findall(r"(?m)^Diff in ", out)), skipped_note)}
     return {"id": "stylua", "status": "pass" if code == 0 else ("fail" if code else "skip"),
             "detail": ("formatted" + skipped_note) if code == 0 else (out[:800] or "unknown")}
 
@@ -422,6 +457,12 @@ def _luau_lsp_check(root):
     found, not_counted = _drop_excluded(found, root)
     note = (" (%d diagnostic(s) under vendored, snapshot, git-ignored or nested-worktree paths "
             "not counted)" % not_counted) if not_counted else ""
+    # `lune run` provides @lune/ itself; the typechecker only knows it after `lune setup`.
+    lune = [f for f in found if f[2].startswith("Unknown require") and re.search(r"@lune[/\\]", f[2])]
+    if lune:
+        found = [f for f in found if f not in lune]
+        not_counted += len(lune)
+        note += " (%d @lune/ require(s) of Lune scripts not typechecked)" % len(lune)
     blocking = [(loc, kind, msg) for loc, kind, msg in found if kind in ("TypeError", "SyntaxError")]
     lint = [(loc, kind, msg) for loc, kind, msg in found if kind not in ("TypeError", "SyntaxError")]
     if code is None:
@@ -503,7 +544,7 @@ def _find_definitions(root):
 
 # --------------------------------------------------------------- rung 2: unit
 
-def rung_unit(root, budget=UNIT_BUDGET):
+def rung_unit(root, budget=UNIT_BUDGET, full=False):
     """Run pure-Luau specs through Lune when the project has them."""
     rung = {"id": "unit", "name": "Rung 2 - headless unit tests", "checks": []}
     tests_dir = os.path.join(root, "tests")
@@ -511,16 +552,18 @@ def rung_unit(root, budget=UNIT_BUDGET):
     if os.path.isdir(tests_dir):
         # Lune runs `.lua` as well; a `.spec.lua` that was never run must not pass for a checked one.
         specs = [p for p in _luau_files(tests_dir) if os.path.basename(p).endswith((".spec.luau", ".spec.lua"))]
+    lune_specs = [p for p in specs if not _needs_engine(p)]
+    engine_specs = [_rel(root, p) for p in specs if p not in lune_specs]
     if not specs:
         # A project without specs is a state to report, not a missing tool: it must not hold every run
         # at `incomplete`.
         rung["checks"].append({"id": "lune", "status": "warn",
                                "detail": "no unit specs (tests/*.spec.luau): nothing was unit tested"})
-    elif not shutil.which("lune"):
+    elif lune_specs and not shutil.which("lune"):
         rung["checks"].append({"id": "lune", "status": "skip",
                                "detail": "lune not installed (rokit add lune-org/lune); "
-                                         "%d spec(s) unrun" % len(specs)})
-    else:
+                                         "%d spec(s) unrun" % len(lune_specs)})
+    elif lune_specs:
         started = time.monotonic()
 
         def one(spec):
@@ -533,14 +576,79 @@ def rung_unit(root, budget=UNIT_BUDGET):
             return {"id": "lune:" + rel, "status": "pass" if code == 0 else "fail",
                     "detail": "ok" if code == 0 else out[-800:]}
 
-        with ThreadPoolExecutor(max_workers=min(len(specs), _WORKERS)) as pool:
-            rung["checks"] = list(pool.map(one, specs))
+        with ThreadPoolExecutor(max_workers=min(len(lune_specs), _WORKERS)) as pool:
+            rung["checks"] = list(pool.map(one, lune_specs))
+    if engine_specs:
+        rung["checks"].append({"id": "engine-specs", "status": "warn",
+                               "detail": "%d spec(s) need the Roblox engine and were not run here: %s. Run them in "
+                                         "Studio or with an Open Cloud Luau execution task"
+                                         % (len(engine_specs), _some(engine_specs, full))})
     return rung
+
+
+def _needs_engine(path):
+    """True for a spec that Lune cannot run: it uses Jest or TestEZ, or an engine global it neither
+    declares nor gets from an @lune/ library."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            code = luau_text.masked(fh.read(), keep_strings=True)
+    except OSError:
+        return False
+    if re.search(r"\bJestGlobals\b|\bTestEZ\b", code):
+        return True
+    if _LUNE_REQUIRE.search(code):
+        return False
+    # `local game = ...`, `game = ...` and `function(game)` all give the spec a value of its own.
+    made = r"\blocal\s+(?:\w+\s*,\s*)*%s\b|(?<![\w.])%s\s*=(?!=)|\bfunction\b[^(\n]*\([^)]*\b%s\b"
+    return any(not re.search(made % (name, name, name), code) for name in set(_ENGINE_GLOBAL.findall(code)))
 
 
 # --------------------------------------------------------- rung 3: structural
 
-def rung_structure(root):
+def _anchor_leads(code, bare):
+    """Lines that create a part and never set its Anchored, to either value: not through its variable, nor
+    in a loop or a property table close by. `code` keeps the strings that `bare` blanks."""
+    parts = [m for m in _NEW_PART.finditer(code) if "Instance" in bare[m.start():m.end()]]
+    names = {m.group(1) for m in parts}
+    lines = []
+    for m in parts:
+        name, rest = m.group(1), code[m.end():]
+        if name:
+            again = re.search(r"(?<![\w.])%s\s*(?::[^=\n]*)?=(?!=)" % re.escape(name), rest)
+            mine = rest[:again.start()] if again else rest  # after that the name is another part
+            if any(s.group(1) == name for s in _SETS_ANCHORED.finditer(mine)):
+                continue
+        if any(s.group(1) not in names for s in _SETS_ANCHORED.finditer(rest[:ANCHOR_WINDOW])):
+            continue
+        lines.append(code.count("\n", 0, m.start()) + 1)
+    return lines
+
+
+def _mapped_paths(root):
+    """Every `$path` of the Rojo projects at the root, or None when there is no project file."""
+    found, projects = [], [n for n in os.listdir(root) if n.endswith(".project.json")]
+
+    def walk(node):
+        if isinstance(node, dict):
+            target = node.get("$path")
+            target = target.get("optional") if isinstance(target, dict) else target
+            if isinstance(target, str):
+                found.append(os.path.normpath(target).replace("\\", "/"))
+            for key, value in node.items():
+                if not key.startswith("$"):
+                    walk(value)
+
+    for name in projects:
+        try:
+            with open(os.path.join(root, name), encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue  # the project-map check reports it
+        walk(data.get("tree") if isinstance(data, dict) else None)
+    return found if projects else None
+
+
+def rung_structure(root, full=False):
     """Offline source/DataModel sanity that needs no Roblox install."""
     rung = {"id": "structure", "name": "Rung 3 - offline structure audit", "checks": []}
     # Judge the path inside the project only: a project stored under a folder whose absolute path
@@ -561,45 +669,76 @@ def rung_structure(root):
         rung["checks"].append({"id": "sources", "status": "skip",
                                "detail": "no Luau sources on disk"})
 
-    problems = []
+    problems, untyped, loose, aliased, leads = [], [], [], [], []
+    reviewed = {name: (why, []) for _rx, name, status, why in DANGEROUS if status == "warn"}
+    mapped = _mapped_paths(root)
+    rewrites_aliases = any(os.path.isfile(os.path.join(root, n)) for n in (".darklua.json", ".darklua.json5"))
     for path in files:
+        where = _rel(root, path)
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
         except OSError as exc:
-            problems.append("%s: unreadable (%s)" % (_rel(root, path), exc))
+            problems.append("%s: unreadable (%s)" % (where, exc))
             continue
-        where = _rel(root, path)
         # A call is code: a comment or a string that names loadstring is not a backdoor, and failing
         # the gate on it taught agents to ignore the gate.
-        code = luau_text.code_only(text)
-        for pattern, name, _, why in DANGEROUS:
-            if pattern.search(code):
+        bare = luau_text.masked(text)
+        code = luau_text.masked(text, keep_strings=True)  # for the rules about a class or service name
+        for pattern, name, status, why in DANGEROUS:
+            m = pattern.search(bare)
+            if m and status == "warn":
+                reviewed[name][1].append("%s:%d" % (where, bare.count("\n", 0, m.start()) + 1))
+            elif m:
                 problems.append("%s: %s - %s" % (where, name, why))
 
         if not luau_text.type_mode(text):
-            rung["checks"].append({"id": "strict:" + where, "status": "warn",
-                                   "detail": "no --!strict / --!nonstrict header"})
+            untyped.append(where)
 
         # Client code must never touch server-only services: LocalScripts and the client folders'
         # ModuleScripts alike.
-        if project_mod.side(where) == "client":
-            # The service name is a string literal in real code, so strings stay; comments go.
-            if "DataStoreService" in luau_text.code_only(text, keep_strings=True):
-                problems.append("%s: DataStoreService in a client script - "
-                                "client has no authority and no access" % where)
+        if project_mod.side(where) == "client" and "DataStoreService" in code:
+            problems.append("%s: DataStoreService in a client script - "
+                            "client has no authority and no access" % where)
 
-        for match in UNANCHORED.finditer(text):
-            window = text[match.end():match.end() + ANCHOR_WINDOW]
-            if "Anchored = true" not in window and "Anchored=true" not in window:
-                line = text.count("\n", 0, match.start()) + 1
-                rung["checks"].append({
-                    "id": "anchor:%s:%d" % (where, line), "status": "warn",
-                    "detail": "Instance.new(\"%s\") nearby has no Anchored = true; "
-                              "static geometry will fall" % match.group(1)})
+        if project_mod.is_test(where):
+            continue
+        loose += ["%s:%d" % (where, line) for line in _anchor_leads(code, bare)]
+        leads += [f for f in traps.scan_text(where, text) if f["severity"] == "high"]
+        shipped = mapped is None or any(p == "." or where == p or where.startswith(p + "/") for p in mapped)
+        if shipped and not rewrites_aliases:
+            aliased += ["%s:%d (%s)" % (where, code.count("\n", 0, m.start()) + 1, m.group(1))
+                        for m in _ALIAS_REQUIRE.finditer(code) if bare.startswith("require", m.start())]
 
-    for item in problems:
+    shown = problems if full else problems[:FAILS_SHOWN]
+    for item in shown:
         rung["checks"].append({"id": "danger", "status": "fail", "detail": item})
+    if len(problems) > len(shown):
+        rung["checks"].append({"id": "danger", "status": "fail",
+                               "detail": "%d more like these (--full lists them)" % (len(problems) - len(shown))})
+    warnings = [
+        ("strict", untyped, "%d file(s) have no --!strict / --!nonstrict header: %s"),
+        ("anchor", loose, "%d part(s) are created without setting Anchored: %s. Right for a part that moves or is "
+                          "welded; scenery falls"),
+        ("require-alias", aliased, "%d require(s) by an alias: %s. The engine reference resolves ./ ../ @self/ and "
+                                   "@game/ only, so an alias from .luaurc passes the typecheck and may fail in "
+                                   "Roblox: use @game/ReplicatedStorage/... or a relative path, or rewrite "
+                                   "aliases with darklua"),
+    ] + [(name, hits, "%%d place(s): %%s - %s" % why) for name, (why, hits) in sorted(reviewed.items())]
+    for name, hits, text in warnings:
+        if hits:
+            rung["checks"].append({"id": name, "status": "warn", "detail": text % (len(hits), _some(hits, full))})
+    if leads:
+        counts = {}
+        for f in leads:
+            counts[f["id"]] = counts.get(f["id"], 0) + 1
+        first = leads[0]
+        rung["checks"].append({
+            "id": "traps", "status": "warn",
+            "detail": "%d high-severity trap lead(s) (%s), first: %s:%d %s. `rbforge review <dir> --kind traps` "
+                      "gives each one with its fix" % (
+                          len(leads), ", ".join("%s x%d" % kv for kv in sorted(counts.items())),
+                          first["file"], first["line"], first["why"])})
 
     # Every Rojo project at the root: a broken dev.project.json fails `rojo build` just as surely.
     for name in sorted(n for n in os.listdir(root) if n.endswith(".project.json")
@@ -696,8 +835,9 @@ def _validate_project(project_file, root):
 
 # ----------------------------------------------------------------- aggregation
 
-def run(root=".", scope=None, changed_only=False, base_ref="HEAD"):
-    """Run the ladder over a project. `scope` limits rungs; `changed_only` limits the linters."""
+def run(root=".", scope=None, changed_only=False, base_ref="HEAD", full=False):
+    """Run the ladder over a project. `scope` limits rungs; `changed_only` limits the linters; `full`
+    lists every place of a warning instead of the first few."""
     root = os.path.abspath(root)
     if not os.path.isdir(root):
         # A typo must not come back as "incomplete: no Luau sources" - that reads like a real audit.
@@ -709,7 +849,7 @@ def run(root=".", scope=None, changed_only=False, base_ref="HEAD"):
         rungs = [r for r in rungs if r.__name__.split("_", 1)[1] in scope]
     # The rungs are independent; they run side by side and report in ladder order.
     with ThreadPoolExecutor(max_workers=len(rungs) or 1) as pool:
-        jobs = [pool.submit(fn, root, changed=changed) if fn is rung_static else pool.submit(fn, root)
+        jobs = [pool.submit(fn, root, changed=changed) if fn is rung_static else pool.submit(fn, root, full=full)
                 for fn in rungs]
         results = [job.result() for job in jobs]
     coverage = {
@@ -734,6 +874,7 @@ def run(root=".", scope=None, changed_only=False, base_ref="HEAD"):
     # Only a skip that names an install step is a missing tool; "no sources" or a spent budget is not.
     tool_missing = any(c["status"] == "skip" and ("rokit add" in c["detail"] or "types fetch" in c["detail"])
                        for r in results for c in r["checks"])
+    trapped = any(c["id"] == "traps" for r in results for c in r["checks"])
     ran = " + ".join(r["id"] for r in results)
     if changed is not None:
         # Changed-only never claims the whole project is clean.
@@ -746,7 +887,9 @@ def run(root=".", scope=None, changed_only=False, base_ref="HEAD"):
         "rungs": results,
         "coverage": coverage,
         "gate": {
-            "pass": "Clean: %s. Studio work may start." % ran,
+            "pass": "No defect found by %s. %s" % (ran, (
+                "Read the trap leads (the `traps` line) before Studio: this gate does not judge them."
+                if trapped else "Studio work may start.")),
             "incomplete": "No defect found, but checks were skipped - do NOT "
                           "report this as verified. " + (
                               "Install the missing tool or state the gap when claiming work."

@@ -10,6 +10,7 @@ opens Studio and never edits a file.
 import os
 import re
 
+from . import luau_scope
 from . import luau_text
 from . import project as project_mod
 from . import review as review_mod
@@ -17,12 +18,6 @@ from . import traps
 
 REF = "skills/roblox-game-development/references/"
 
-# The event is found first and the remote is read backwards from it, in a bounded window: a lazy
-# receiver token scanned from every position was quadratic, and one long string took minutes.
-_HANDLER = re.compile(r"\.\s*(OnServerEvent\s*:\s*Connect\s*\(|OnServerInvoke\s*=)\s*"
-                      r"(function\s*\(([^)]*)\)|[\w.:]+)")
-_RECEIVER = re.compile(r"([\w.:\[\]\"'()]{1,120})\s*(?:::\s*[\w.]+\s*\))?\s*$")
-_RECEIVER_WINDOW = 200
 _GUARDS = {
     "type": re.compile(r"\btypeof\s*\(|\btype\s*\(|\btonumber\s*\(|:IsA\s*\(|\bt\.\w+\(|\bcheck\w*\s*\("),
     "range": re.compile(r"math\.(clamp|min|max|floor)\s*\(|[<>]=?\s*[\w.#]"),
@@ -51,17 +46,6 @@ CODE_UI_THRESHOLD = 150
 BUILDER_LINES_THRESHOLD = 1500
 
 
-def _function_body(code, bare, name):
-    """Body of `function <name>(` in this file; `name` may be `M.Fn` or `M:Fn`."""
-    short = re.split(r"[.:]", name)[-1]
-    rx = re.compile(r"function\s+[\w.:]*\b%s\s*\(|\b%s\s*=\s*function\s*\(" % (re.escape(short), re.escape(short)))
-    m = rx.search(bare)
-    if not m:
-        return ""
-    at = bare.find("function", m.start())
-    return code[at:luau_text.block_end(bare, at)]
-
-
 def _remote_handlers(rel, code):
     """One row per server remote handler: its arguments and which kinds of guard the code shows.
 
@@ -70,42 +54,32 @@ def _remote_handlers(rel, code):
     """
     rows = []
     bare = luau_text.masked(code)
-    for m in _HANDLER.finditer(code):
-        window_at = max(0, m.start() - _RECEIVER_WINDOW)
-        recv = _RECEIVER.search(code, window_at, m.start())
-        if not recv:
-            continue
-        line_no = code.count("\n", 0, recv.start(1)) + 1
-        target = m.group(2)
-        if m.group(3) is not None:
-            params = [p.split(":")[0].strip() for p in m.group(3).split(",") if p.strip()]
-            body = code[m.start(2):luau_text.block_end(bare, m.start(2))]
-        else:  # a named function is connected directly
-            params = None
-            body = _function_body(code, bare, target)
-        # Follow delegation one level: handlers are often one line that calls the real function.
-        seen = set()
-        for call in re.findall(r"([A-Za-z_][\w.:]*)\s*\(", body):
-            if call in seen or len(seen) >= 4 or "." not in call and ":" not in call:
-                continue
-            seen.add(call)
-            body += "\n" + _function_body(code, bare, call)
+    funcs = luau_scope.Scope(bare)
+    for at, remote, is_function, handler in traps.remote_handlers(code, bare, funcs):
+        args, body = None, ""
+        if handler is not None:
+            args = funcs.params(handler)[1:]
+            followed = {handler}
+            # Follow delegation one level: handlers are often one line that calls the real function.
+            for call in re.findall(r"([A-Za-z_][\w.:]*)\s*\(", funcs.body(handler)):
+                called = funcs.find(call)
+                if called is not None and len(followed) < 5:
+                    followed.add(called)
+            body = "\n".join(code[slice(*funcs.span(i))] for i in sorted(followed))
         guards = sorted(k for k, rx in _GUARDS.items() if rx.search(body))
-        args = (params or [])[1:] if params is not None else None
         missing = []
-        if args is None or args:
-            if "type" not in guards:
-                missing.append("type")
+        if (args is None or args) and "type" not in guards:
+            missing.append("type")
         if "rate" not in guards:
             missing.append("rate")
         rows.append({
-            "file": rel, "line": line_no,
-            "remote": re.sub(r"\s+", "", recv.group(1)).lstrip("(")[-60:],
-            "kind": "function" if "OnServerInvoke" in m.group(1) else "event",
+            "file": rel, "line": code.count("\n", 0, at) + 1,
+            "remote": remote[-60:],
+            "kind": "function" if is_function else "event",
             "args": args,
             "guards_seen": guards,
             "missing": missing,
-            "read_first": bool(missing and "type" in missing),
+            "read_first": "type" in missing,
         })
     return rows
 
@@ -149,8 +123,8 @@ def audit(path="."):
         if full not in keep:
             continue
         text = review_mod._read((rel, full))[1]
-        is_test = rel.startswith("tests/") or "/tests/" in rel or ".spec." in rel or rel.startswith("tools/")
-        code = luau_text.code_only(text, keep_strings=True, keep_lines=True)
+        is_test = project_mod.is_test(rel)
+        code = luau_text.masked(text, keep_strings=True)
         lines = text.count("\n") + 1
         scope = traps._scope(rel)
         files.append({"file": rel, "lines": lines, "scope": scope, "test": is_test})
@@ -185,8 +159,11 @@ def audit(path="."):
     for f in trap_findings:
         by_id.setdefault(f["id"], []).append(f)
 
+    ranked = set()
+
     def where(ids, limit=6):
         out = []
+        ranked.update(ids)
         for rid in ids:
             for f in by_id.get(rid, []):
                 out.append("%s:%d [%s]" % (f["file"], f["line"], rid))
@@ -228,8 +205,8 @@ def audit(path="."):
     sec = review_mod.security(path, sources=[(rel, full) for rel, full in sources if full in keep])
     client_auth = [f for f in sec["findings"] if f["severity"] == "high"]
     item("2 exploitable", "Client scripts that write authoritative-looking state",
-         "health, currency and teleports decided on the client are decided by the exploiter",
-         ["%s (%s)" % (f["file"], f["why"]) for f in client_auth[:6]], len(client_auth),
+         "health, damage and currency decided on the client are decided by the exploiter",
+         ["%s:%d (%s)" % (f["file"], f["line"], f["why"]) for f in client_auth[:6]], len(client_auth),
          REF + "architecture.md")
     if typed_text_sent and "FilterStringAsync" not in server_blob and "TextChatService" not in server_blob:
         item("2 exploitable", "Player-typed text is sent to the server and never filtered",
@@ -239,9 +216,11 @@ def audit(path="."):
              "skills/roblox-text-chat/SKILL.md")
 
     # 3 - breaks at runtime
-    locs, n = where(["T005", "T006", "T007", "T036", "T030", "T040", "T041", "T042", "T037"])
+    locs, n = where(["T005", "T006", "T007", "T036", "T030", "T040", "T041", "T042", "T037", "T045", "T022",
+                     "T023", "T003", "T014", "T047"])
     item("3 runtime faults", "Code that fails or misfires in a real session",
-         "server/client API mix-ups, missed players and characters, input that fires through chat",
+         "server/client API mix-ups, missed players and characters, input that fires through chat, parts and "
+         "screens that do not show where or when they should",
          locs, n, REF + "sharp-edges.md")
     item("3 runtime faults", "Per-player tables with no visible cleanup",
          "an entry per player that is never cleared grows for the life of the server",
@@ -312,9 +291,14 @@ def audit(path="."):
 
     # 7 - deprecations
     locs, n = where(["T001", "T002", "T008", "T009", "T017", "T020", "T021", "T026", "T028", "T029",
-                     "T034", "T035", "T010"])
+                     "T034", "T035", "T010", "T046"])
     item("7 deprecated", "Deprecated or legacy API calls", "they still run; replace them when you touch the file",
          locs, n, REF + "current-engine.md")
+
+    # Whatever no tier above asked for: a rule added to the lint is ranked last, never dropped.
+    locs, n = where(sorted({f["id"] for f in trap_findings if f["severity"] != "info"} - ranked))
+    item("8 other", "Other trap findings", "`rbforge review <dir> --kind traps` gives the reason and the fix of each",
+         locs, n, REF + "sharp-edges.md")
 
     return {
         "scope": root,

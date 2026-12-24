@@ -3682,7 +3682,7 @@ def _():
     from rbforge import check as check_mod
     from rbforge_cli import main as cli_main
 
-    def fake_run(root, scope=None, changed_only=False, base_ref="HEAD"):
+    def fake_run(root, scope=None, changed_only=False, base_ref="HEAD", full=False):
         # Shaped like the real report; `root` is the record of which project the CLI chose.
         return {"root": os.path.abspath(root), "status": "pass", "counts": {},
                 "rungs_run": ["static"], "rungs": [], "coverage": {}, "gate": "ok"}
@@ -4820,15 +4820,15 @@ def _():
     with tempdir() as root:
         os.makedirs(os.path.join(root, "src"))
         open(os.path.join(root, "src", "ui.client.luau"), "w").write(
-            "if hum.Health == 0 then end\nif coins == 5 then end\n")
+            "if hum.Health == 0 then end\nif coins.Value == 5 then end\n")
         res = review.security(path=root)
         high = [f for f in res["findings"] if f["severity"] == "high"]
         assert not high, high
-        open(os.path.join(root, "src", "cheat.client.luau"), "w").write("hum.Health = 0\ncoins += 5\n")
+        open(os.path.join(root, "src", "cheat.client.luau"), "w").write("hum.Health = 0\ncoins.Value += 5\n")
         res = review.security(path=root)
         whys = {f["why"] for f in res["findings"] if f["file"].endswith("cheat.client.luau")}
         assert "client code sets Humanoid.Health directly" in whys, whys
-        assert "client code writes a currency-like variable" in whys, whys
+        assert "client code writes a currency value" in whys, whys
 
 
 
