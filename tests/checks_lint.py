@@ -568,6 +568,9 @@ def _():
                            "sourcemap.json": '{"name":"g","className":"DataModel","filePaths":[],"children":[]}'})
         got = mod._luau_lsp_check(root)
         assert got["status"] == "pass" and "1 require(s) of an asset id" in got["detail"], got
+        _lint_write(root, {"src/a.server.luau": "--!strict\nlocal ADMIN_ID = 1234567 -- the admin module\n"
+                                                "local Admin = require(ADMIN_ID)\nAdmin.start()\n"})
+        assert mod._luau_lsp_check(root)["status"] == "pass", "the id in a constant is the same require"
         _lint_write(root, {"src/b.luau": "--!strict\nreturn require(script.Parent.Missing)\n"})
         got = mod._luau_lsp_check(root)
         assert got["status"] == "fail" and "src/b.luau" in got["detail"], got
@@ -579,6 +582,7 @@ def _():
     if os.name != "nt":
         return "skip: only Windows builds of luau-lsp have this"
     unknown = "src/a.luau(1,9): TypeError: Unknown require: c:\\p\\src\\B.lua"
+    unknown += "\nsrc/a.luau(3,1): TypeError: Type 'string' could not be converted into 'number'"
     for name, status in (("caf\u00e9", "skip"), ("plain name", "fail")):
         with tempdir() as base:
             root = os.path.join(base, name)
@@ -587,6 +591,7 @@ def _():
                 got = _gate_check(f.mod.rung_static(root), "luau-lsp")
         assert got["status"] == status, (name, got)
         assert (status == "skip") == ("outside ASCII" in got["detail"]), got
+        assert "src/a.luau(3,1)" in got["detail"], "what else it reported is not swallowed: %r" % got
 
 
 @check("check: an @lune/ require is no type error; an unknown module still is")

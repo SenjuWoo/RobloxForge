@@ -299,9 +299,9 @@ path and its sha256. Open the image; `--inspected` takes the sha256 of the image
   keystrokes. A stage is a fixture, never proof of the thing it shortcuts. Order matters inside a
   stage too: a reset that wipes the profile must run before the step that marks the tutorial skipped.
 
-## Thin QA: start with three checks
+## Thin QA: the checks that usually pay
 
-Live suites are slow and need upkeep. Start with three checks per phase and add one wherever it finds real
+Live suites are slow and need upkeep. These three usually pay; add more wherever they find real
 bugs (`rbforge templates qa-minimal`; the scaffold ships the manifest):
 
 1. pure rules as Lune specs (`rbforge check`, seconds, no Studio) - most bugs belong here;

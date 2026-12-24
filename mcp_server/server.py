@@ -127,8 +127,8 @@ def _project_analyze(a):
     "premise": {"type": "string", "description": "the user's words"},
     "change": {"type": "boolean", "default": False,
                "description": "it is one change"}}, "required": ["premise"]},
-      "The first playable loop for a game request, or, for one change to an "
-      "existing game, the guides to read. The genre is read from the request when omitted.")
+      "The first playable loop for a game, or the guides for one change to an existing game. "
+      "Answers kind=unclear when the words fit both: then pass genre or change.")
 def _slice_plan(a):
     from rbforge import planning
     return planning.plan(a["premise"], a.get("genre"), bool(a.get("change")))

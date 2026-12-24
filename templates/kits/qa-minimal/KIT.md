@@ -1,6 +1,6 @@
-# qa-minimal - three checks per phase: a server smoke run, pure rules under Lune, one client pilot
+# qa-minimal - a small live suite: a server smoke run, pure rules under Lune, one client pilot
 
-Live suites are slow and need upkeep. Start with three checks per phase and add one wherever it finds real
+Live suites are slow and need upkeep. These three usually pay; add more wherever they find real
 bugs:
 
 1. **Pure rules** (`tests/*.spec.luau`, offline): damage, prices, cooldowns, state machines. `rbforge check`

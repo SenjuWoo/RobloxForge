@@ -155,12 +155,37 @@ def _argv(entry):
     return [str(a) for a in [entry.get("command") or ""] + (args if isinstance(args, list) else [args])]
 
 
+def _gateway(servers):
+    """Name of a tool gateway among these entries, or None: one server that starts project tools when asked.
+
+    It is recognised by the ROBLOX_FORGE_ROOT it is given, or by launching a RobloxForge `mcp_server/server.py`.
+    Behind one, neither this forge's server nor Studio's costs anything in a chat that has no Roblox work.
+    """
+    for name, entry in servers.items():
+        if name == FORGE_SERVER or not isinstance(entry, dict):
+            continue
+        if "ROBLOX_FORGE_ROOT" in str(entry.get("env") or "") or "ROBLOX_FORGE_ROOT" in str(entry.get("command")) \
+                or "mcp_server/server.py" in " ".join(_argv(entry)).replace("\\", "/"):
+            return name
+    return None
+
+
 def _studio_mcp(servers):
     """Is Studio's official MCP server among these entries, judged by what they start?"""
     hits = [e for e in servers.values() if isinstance(e, dict) and studio.starts_official_mcp(_argv(e))]
     out = {"studio_mcp": bool(hits)}
     if hits and all(e.get("enabled") is False for e in hits):
         out["studio_mcp_note"] = "registered but disabled"
+    return _behind(out, _gateway(servers))
+
+
+def _behind(out, gateway):
+    """Mark what a gateway makes reachable. What it carries is in its own config, so Studio's server is not
+    claimed, and not reported as missing either."""
+    if gateway:
+        out["reachable_via"] = gateway
+        if out["studio_mcp"] is False:
+            out.update(studio_mcp=None, studio_mcp_note="on demand via %s" % gateway)
     return out
 
 
@@ -290,9 +315,7 @@ def _claude():
         if not out["configured"]:
             via = _claude_proxy(cfg_file)
             if via:
-                out["reachable_via"] = via
-                if out.get("studio_mcp") is False:  # a gateway can carry Studio's server too; its config is its own
-                    out.update(studio_mcp=None, studio_mcp_note="not registered itself, ask its gateway %s" % via)
+                _behind(out, via)
         return out
 
     def connect(_cfg=None):
@@ -371,24 +394,11 @@ def _yaml_servers(text):
 
 
 def _claude_proxy(cfg_file):
-    """Name of a Claude MCP server that launches RobloxForge on demand, or None.
-
-    A tool-gateway server (one MCP entry that starts project tools when asked) can expose the forge
-    without a `robloxforge` entry, so `claude mcp list` alone reported "not configured" while the
-    rb_* tools were reachable. Such a gateway is recognised by the ROBLOX_FORGE_ROOT it is given, or
-    by launching a RobloxForge `mcp_server/server.py`. Read-only: the config is never written here.
-    """
+    """Name of the tool gateway in Claude's user or project servers, or None. Read-only."""
     data = _claude_config(cfg_file)
     tables = [_table(data, "mcpServers")]
     tables += [_table(p, "mcpServers") for p in _table(data, "projects").values()]
-    for table in tables:
-        for name, cfg in table.items():
-            if name == FORGE_SERVER or not isinstance(cfg, dict):
-                continue
-            env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
-            if "ROBLOX_FORGE_ROOT" in env or "mcp_server/server.py" in " ".join(_argv(cfg)).replace("\\", "/"):
-                return name
-    return None
+    return next(filter(None, map(_gateway, tables)), None)
 
 
 def _claude_disable_everywhere(cfg_file):

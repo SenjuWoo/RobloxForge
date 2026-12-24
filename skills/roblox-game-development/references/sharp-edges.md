@@ -25,7 +25,11 @@ Flat walls or panels seen from one side, and openings in shells: `sightlines-and
   (15 of them and zero `Motor6D`s on a default avatar). Motor6D-only joint code silently does
   nothing; `C0`/`C1` are read-only there. Details: `animation.md`. (live 2026-11)
 - **Ragdoll swap leaves floating decals and lights** unless the hidden original's LayerCollectors,
-  Lights, ParticleEmitters and Highlights are disabled. (live 2026-11)
+  Lights, ParticleEmitters and Highlights are disabled. (live 2026-11) The same goes for any model hidden
+  through its parts' `Transparency`: its lights keep shining. (live 2026-12)
+- **`Clone()` copies tags.** A preview, corpse or shop copy of a tagged character is a second tagged actor:
+  every `GetTagged` loop and `GetInstanceAddedSignal` handler treats it as real. Call `RemoveTag` on the
+  clone and its descendants before you parent it. (live 2026-12)
 
 ## Instances and CFrames
 

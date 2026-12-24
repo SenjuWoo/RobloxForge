@@ -2,7 +2,8 @@
 
 A request for a game gets a first slice: a loop to prove, who owns what, a build order, a proof list. A
 request for one part of a game that exists gets the guides for that part and the questions that decide
-it, not a whole-game design. Deterministic templates, not a creative act: the request stays the scope.
+it, not a whole-game design. Words that fit both get the guides and the command for each reading.
+Deterministic templates, not a creative act: the request stays the scope.
 
 The genre slices live in templates/genre/<genre>.md, the one place they are written.
 """
@@ -102,37 +103,33 @@ def _word(phrases):
 
 _GUIDE_PATTERNS = [(guide, _word(words.split(", "))) for guide, words in _GUIDES]
 
-# How a request for one part of an existing game reads: a verb of change in front, a fault that is reported, the
-# caller's own game named, or a system as the thing asked for. Many games have a command for a title ("raise a
-# dragon", "find the markers"), so a verb that is also a title is not listed. No word list reads every request
-# right: the answer says how to get the other reading (`if_wrong`).
+# A request is read as one change, or as a whole game, only on words that say so. Many games have a command for a
+# title ("raise a dragon", "speed up your car") and many changes name no verb ("the doors stay open"), so no word
+# list decides every request, and a longer one only moves the mistakes. The rest is "unclear": the caller knows.
 _LEAD_IN = re.compile(r"^(?:(?:please|can|could|would|you|i|we|want|need|like|to|help|me|us|let|lets|now|just|also) )+")
-_CHANGE = re.compile(
-    r"^(?:add|fix|repair|debug|improve|optimi[sz]e|change|update|replace|remove|rework|refactor|polish|rebalance|"
-    r"convert|migrate|integrate|extend|why|implement|investigate|diagnose|tune|tweak|adjust|speed up|reduce|increase|"
-    r"decrease|set up|setup|hook up|prevent|secure|review|audit|enable|disable|rename|allow|explain|how (?:do|can)|"
-    r"profile|redesign|rewrite|redo|translate|locali[sz]e|support|handle|sync|moneti[sz]e|"
-    r"(?:make|give|upgrade|finish|stop|test|check|move|show|hide|balance) (?:the|my|our|it|sure|players?|enemies|"
-    r"npcs?|mobs?|bosses))\b")
+_CHANGE = re.compile(r"^(?:add|fix|debug|improve|optimi[sz]e|change|update|replace|remove|rework|refactor|polish|"
+                     r"rebalance|nerf|buff|migrate|integrate|why|implement|investigate|diagnose|tweak|adjust|redesign|"
+                     r"rewrite|audit|review|translate|locali[sz]e|moneti[sz]e)(?! your)\b")
 _COMPLAINT = re.compile(r"^(?:my|our)\b.*\b(?:not|isn t|aren t|doesn t|don t|won t|can t|broken|stopped|fails?|"
                         r"crash(?:es)?|lags?|resets?|disappears?)\b")
-_FAULT = re.compile(r"\b(?:fix (?:it|this|that)|(?:is|are|s) broken|glitch(?:y|ing)|buggy|memory leaks?|crash(?:es|ing)|lagg(?:y|ing)|fps drops?|"
+_FAULT = re.compile(r"\b(?:fix (?:it|this|that)|(?:is|are|s) broken|buggy|memory leaks?|fps drops?|"
                     r"(?:bugs?|glitch(?:es)?|errors?|exploits?) (?:in|with|when|where)|"
-                    r"(?:not|isn t|aren t|doesn t|don t|stopped|stops) (?:work|sav|load|show|appear|spawn|play|respond|open)"
-                    r"(?:ing|s)?|(?:keeps?|get|gets|getting) (?:falling|stuck|kicked|resetting|disappearing|crashing))\b")
+                    r"(?:not|isn t|aren t|doesn t|don t|stopped|stops) (?:working|saving|loading|showing|spawning|work|"
+                    r"save|load|show|spawn|respond))\b")
 _KIND = (r"(?:game|experience|simulator|sim|tycoon|obby|rpg|shooter|fps|tower defen[cs]e|battle royale|horror|survival|"
          r"parkour|mmo(?:rpg)?|clone)")
 _OWN_GAME = re.compile(r"\b(?:my|our) (?!own\b|first\b|next\b|new\b|dream\b)(?:\w+ )?(?:%s|place|project|map|lobby)\b|"
                        r"\b(?:this|existing|current) (?:%s|place|project)\b|\b(?:in|to|for|from) the game\b"
                        % (_KIND, _KIND))
-# "make a horror game ...", and a title with what it is: "debug the matrix, a puzzle game".
-_WHOLE = re.compile(r"^(?:(?:make|build|create|design|develop|prototype) )?(?:a|an|another|new|my (?:own|first|next|dream)) "
-                    r"(?:\w+ )*?(?<!mini )%s$" % _KIND)
-_TITLED = re.compile(r"[:,\u2013\u2014-]\s*an? (?:[\w'-]+ ){0,4}%s\b" % _KIND)
 _PART = re.compile(r"\b(?:system|feature|mechanic|leaderboard|leaderstats|inventory|menu|hud|gui|ui|screen|button|"
                    r"minimap|checkpoints?|keybinds?|game ?pass(?:es)?|badges?|daily rewards?|matchmaking|commands?|"
                    r"double jump|health bar|animations?)$")
 _CONNECTOR = re.compile(r"\b(?:with|where|that|which|for|in|on|to|so|when|about|and|of|from|like|using|inside)\b")
+# A whole game: "make a horror game ...", "anime tower defense ...", "a tycoon where you ...", "debug the matrix, a
+# puzzle game".
+_WHOLE = re.compile(r"^(?!(?:the|there|when|after|players?)\b)(?:\w+ )*?(?<!mini )%s$" % _KIND)
+_WHERE_YOU = re.compile(r"^(?:(?:make|build|create|design|develop) )?(?:a|an) (?:\w+ )+?where (?:you|players?|everyone)\b")
+_TITLED = re.compile(r"[:,\u2013\u2014-]\s*an? (?:[\w'-]+ ){0,4}%s\b" % _KIND)
 
 
 def _plain(request):
@@ -170,14 +167,18 @@ def read_genre(request):
     return genre, "none matched" if genre == "generic" else "read from the request"
 
 
-def one_change(request):
-    """True when the request asks for one part of a game that exists ("add a leaderboard"), not for a game."""
+def reading(request):
+    """"game", "feature" (one change to a game that exists) or "unclear", from the words of a request."""
     text = _LEAD_IN.sub("", _plain(request))
     asked_for = _CONNECTOR.split(text, maxsplit=1)[0].strip()
-    if _WHOLE.match(asked_for) or _TITLED.search((request or "").lower()):
-        return False
-    return bool(_CHANGE.match(text) or _COMPLAINT.match(text) or _FAULT.search(text) or _OWN_GAME.search(text)
-                or _PART.search(asked_for))
+    if _TITLED.search((request or "").lower()):
+        return "game"
+    if _CHANGE.match(text) or _COMPLAINT.match(text) or _FAULT.search(text) or _OWN_GAME.search(text):
+        return "feature"
+    named = any(re.search(r"\b%s\b" % phrase, asked_for) for phrase in _PHRASES)
+    if _WHOLE.match(asked_for) or _WHERE_YOU.match(text) or named:
+        return "game"
+    return "feature" if _PART.search(asked_for) else "unclear"
 
 
 def guides_for(request):
@@ -253,8 +254,7 @@ def vertical_slice(genre, premise, genre_source="named"):
 def feature_plan(request):
     """One part of a game that exists: where to read, what to decide, what to prove. No loop, no genre."""
     guides = guides_for(request)
-    note = ('Read as one change to a game that exists, so there is no game design here. For a whole game: '
-            'rbforge plan <genre> "<premise>" (%s).' % ", ".join(GENRES))
+    note = "One change to a game that exists, so there is no game design here."
     if not guides:
         note += (" No specialist guide is listed for these words; the table under \"Where the knowledge is\" in %s "
                  "names all of them." % os.path.join(paths.skills_source_dir(), "roblox-game-development", "SKILL.md"))
@@ -293,9 +293,17 @@ def plan(request, genre=None, change=False):
                          hint='rbforge plan --change "add a leaderboard"')
     if genre:
         return vertical_slice(genre, request)
-    if change or one_change(request):
+    if change:
         return feature_plan(request)
+    kind = reading(request)
     genre, source = read_genre(request)
-    out = vertical_slice(genre, request, source)
-    out["if_wrong"] = "read as a whole game; for one change to a game that exists: rbforge plan --change \"<request>\""
-    return out
+    as_game, as_change = 'rbforge plan %s "<request>"' % genre, 'rbforge plan --change "<request>"'
+    if kind == "unclear":
+        return {"kind": kind, "scope": request,
+                "note": "These words do not say whether this is a whole game or one change to a game that exists. You "
+                        "know which: ask again with that command (genres: %s)." % ", ".join(GENRES),
+                "whole_game": as_game, "one_change": as_change, "guides": guides_for(request)}
+    if kind == "feature":
+        return dict(feature_plan(request), if_wrong="read as one change; for a whole game: " + as_game)
+    return dict(vertical_slice(genre, request, source),
+                if_wrong="read as a whole game; for one change to a game that exists: " + as_change)

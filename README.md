@@ -122,7 +122,7 @@ on stdout with a non-zero exit code, including a mistyped command line.
 | Health report, each fact probed on its own | `rbforge doctor [--no-probe] [--json]` |
 | Honest capability matrix (probed, not assumed) | `rbforge capabilities` |
 | New project: starter kit + plan + next steps, in a new folder or one that holds no game yet | `rbforge new <path> --premise "..."` (`--genre <g>` to name the genre) · `scaffold` |
-| What to build first: a game's first slice, or the guides for one change | `rbforge plan "a tower defense with gacha units"` · `rbforge plan "add a leaderboard"` · `rbforge plan <genre> "<premise>"` · `--change` when it is one change and was read as a game |
+| What to build first: a game's first slice, or the guides for one change | `rbforge plan "a tower defense with gacha units"` · `rbforge plan "add a leaderboard"` · `rbforge plan <genre> "<premise>"` · `rbforge plan --change "<request>"`. Words that fit both answer `unclear` with the command for each |
 | Offline gate before Studio | `rbforge check [path] [--scope static unit structure] [--changed-only] [--full] [--json]` |
 | Existing project: ranked fix order, every remote handler | `rbforge audit [path]` · `review` · `project` |
 | Which optimization levels this project has earned | `rbforge optimize [--root] [--premise]` |
@@ -134,6 +134,7 @@ on stdout with a non-zero exit code, including a mistyped command line.
 | Copyable kits | `rbforge templates [name] [--to DIR]`: `qa-minimal`, `dev-bridge`, `balance`, `scale-yard`, `movement-guard` |
 | Live test in Play | `rbforge servertest <file> <attr> [--suite] [--repeat N --restart] [--dm Client]` |
 | Screenshots from named views; save the place when no test state is in it | `rbforge capture --views views.json --out DIR` · `rbforge save` |
+| Playtest `TELEMETRY` console lines to CSV | `rbforge telemetry` |
 | Live run history | `rbforge runs [--test] [--last N] [--text]` |
 | Evidence from Studio, then a receipt | `rbforge evidence [--test FILE [ATTR]] [--project] [--scenario] [--revision]` · `rbforge receipt "<task>" --observation ID --inspected SHA256` |
 | Optional plugins and their free alternatives | `rbforge plugins` |
@@ -181,8 +182,9 @@ keeps its children, and every file that did not land carries a `why`.
 There are two MCP servers. **Roblox Studio's own** gives an agent the open place: run Luau, playtest,
 screenshots. Turn it on in Studio: Assistant > ... > Manage MCP Servers > Enable Studio as MCP server, then
 Assistant Settings > MCP Servers > Quick connect for your agent. For an agent that list does not have (Hermes,
-Grok, Kimi), use the command in `skills/roblox-studio-mcp/references/client-setup.md`. `rbforge doctor` shows per
-agent whether it is registered. **The forge's own** (`rb_*` tools) is optional, because the CLI does the same work.
+Grok, Kimi), use the command in `skills/roblox-studio-mcp/references/client-setup.md`. A registered server loads its
+tools into every chat, Roblox or not: if your agent has a tool gateway that starts MCP servers on demand, put it there
+instead. `rbforge doctor` shows per agent whether it is registered or on demand. **The forge's own** (`rb_*` tools) is optional, because the CLI does the same work.
 
 The 19 `rb_*` MCP tools can be handy during Roblox work but waste context in every other
 session. `rbforge agent connect` therefore wires the forge's MCP server **disabled** into

@@ -459,9 +459,6 @@ def _dispatch(args):
     if args.cmd == "receipt":
         from rbforge import verification
 
-        if not args.task.strip():
-            raise ForgeError("RBF-ARG-001", "a receipt needs the task: what was built or fixed",
-                             hint='rbforge receipt "first loop works" --observation ID --inspected SHA256')
         rec = verification.receipt(
             args.task, checks=args.claim, observation_id=args.observation, inspected_sha256=args.inspected,
             limitations=args.limitation, project=args.project, scenario=args.scenario, revision=args.revision,
@@ -516,9 +513,12 @@ def _dispatch(args):
                                  hint="rbforge map prove <name|path.json> [--out report.json]")
             report = mapkit.prove(args.spec, out_path=args.out, res=args.res)
             if not report.get("ok") and not report.get("report"):  # it did not run: the CLI's error envelope
-                report["error"] = {"code": "RBF-TOOLS-003" if not report.get("available") else "RBF-ARG-002",
+                no_spec = str(report.get("reason")).startswith("no such spec")
+                report["error"] = {"code": "RBF-ARG-002" if no_spec else "RBF-TOOLS-003",
                                    "message": report.get("reason") or "the prover returned nothing",
-                                   "hint": "rbforge map status says what is missing"}
+                                   "hint": "rbforge map status"}
+                if no_spec:
+                    report.update(fix="name a spec the prover has, or give the path of a .json", next="rbforge map status")
             _emit(report)
             if not report.get("available"):
                 return ExitCode.DEPENDENCY       # external prover absent or unusable: incomplete, not a pass

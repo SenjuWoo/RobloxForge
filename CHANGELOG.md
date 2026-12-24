@@ -10,14 +10,14 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
 - `rbforge evidence` and `rbforge receipt`: the top proof level can be reached from the command line. You
   confirm the screenshot after looking at it, by its sha256. A blank screenshot does not count.
 - `rbforge plan "add a leaderboard"` answers as one change to an existing game: which guides to read, what
-  to decide, what to prove. It used to return a design for a whole game. `--change` says so when the words do not,
-  and every answer names the command for the other reading.
+  to decide, what to prove. It used to return a design for a whole game. When the words fit both a game and a
+  change, the answer is `unclear` with the command for each, not a guess.
 - Kit `movement-guard`: a server check for teleporting and speeding that puts a refused body back at its last
   clean position, with a spec that fails on the obvious version.
 - Probe `ui-audit` names borders that a `CanvasGroup` or a scrolling list cuts off.
 - Trap T047: a scripted camera that moves without `Camera.Focus`, so lamps far from the old focus go dark.
-- `rbforge doctor` shows per agent whether Studio's own MCP server is registered, and whether the Roblox type
-  definitions are ready.
+- `rbforge doctor` shows per agent whether Studio's own MCP server is registered or on demand behind a tool
+  gateway, and whether the Roblox type definitions are ready.
 - `rbforge docs read BasePart` takes a bare API name or a page URL, reads whole pages with `--max-chars` and
   `--offset`, and starts at a member's declaration with `--around`. `docs search` finds the class that declares
   an inherited member (`Part.Touched`), constructors and constants.
@@ -69,6 +69,9 @@ proven on doubles, under Lune and against real Rojo, not yet in a live Studio; t
 - MCP: compact results; `rb_vertical_slice_plan` needs only the request; `rb_docs_read` takes `offset`; the inputs
   `screenshots_inspected` (collect) and `screenshot_captured` (receipt) are gone.
 - Removed `templates/source-controlled/` and an outdated list of Roblox's built-in skills.
+- Scripts that import the forge's Python modules: `live.rojo_targets`, `live.script_name` and
+  `live.rojo_parent_classes` are gone. `rojo_tree.read(project_file).targets` maps each file to its parent, name and
+  class. The commands and their JSON are the interface that is kept stable, not the modules.
 
 ## 0.27.2 - 2026-12-23
 

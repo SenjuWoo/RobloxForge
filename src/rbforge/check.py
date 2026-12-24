@@ -414,10 +414,13 @@ def _requires_an_id(root, location):
         return False
     try:
         with open(os.path.join(root, m.group(1)), encoding="utf-8", errors="replace") as fh:
-            line = fh.read().splitlines()[int(m.group(2) or m.group(3)) - 1]
+            text = fh.read()
+        line = text.splitlines()[int(m.group(2) or m.group(3)) - 1]
     except (OSError, IndexError):
         return False
-    return re.search(r"\brequire\s*\(?\s*\d", line) is not None
+    what = re.search(r"\brequire\s*\(?\s*(?:(\d)|([A-Za-z_]\w*)\s*\))", line)
+    return what is not None and (what.group(1) is not None or re.search(  # a constant that holds the id
+        r"(?m)^\s*local\s+%s\s*(?::\s*number\s*)?=\s*\d+\s*(?:--.*)?$" % what.group(2), text) is not None)
 
 
 def _luau_lsp_check(root):
@@ -487,9 +490,12 @@ def _luau_lsp_check(root):
     # unknown to it. That says nothing about the project.
     unknown = [f for f in found if f[2].startswith("Unknown require")]
     if os.name == "nt" and not os.path.abspath(root).isascii() and (unknown or "path does not exist" in out):
+        other = [f for f in found if f not in unknown and f[1] in ("TypeError", "SyntaxError")]
         return {"id": "luau-lsp", "status": "skip",
                 "detail": "luau-lsp cannot follow requires below a folder whose name has letters outside ASCII (%s); "
-                          "check a copy under a plain path, or map one with `subst`" % os.path.abspath(root)}
+                          "check a copy under a plain path%s" % (os.path.abspath(root), "" if not other else
+                          ". It also reported %d other type error(s), which may follow from that: %s" % (
+                              len(other), "; ".join("%s %s" % (f[0], f[2]) for f in other[:3])))}
     blocking = [(loc, kind, msg) for loc, kind, msg in found if kind in ("TypeError", "SyntaxError")]
     lint = [(loc, kind, msg) for loc, kind, msg in found if kind not in ("TypeError", "SyntaxError")]
     if code is None:

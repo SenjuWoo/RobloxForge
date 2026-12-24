@@ -107,7 +107,7 @@ def _():
     for request, genre, source in (
             ("anime tower defense with gacha units", "towerdefense", "read from the request"),
             ("murder mystery style game", "round", "read from the request"),
-            ("a 1v1 sword fighting arena", "generic", "none matched")):
+            ("a 1v1 sword fighting game", "generic", "none matched")):
         plan = json.loads(_cli(["plan", request])[1])
         with tempdir() as d:
             root = os.path.join(d, "g")
@@ -136,7 +136,7 @@ def _():
             (["story", "a haunted school"], "horror", "a haunted school"),
             (["round", "last", "one", "standing"], "round", "last one standing"),
             (["story", "driven", "rpg"], "rpg", "story driven rpg"),
-            (["base", "decorating"], "generic", "base decorating"),
+            (["generic", "base decorating"], "generic", "base decorating"),
             (["tycoon"], "tycoon", "tycoon")):
         plan = json.loads(_cli(["plan"] + argv)[1])
         assert (plan["kind"], plan["genre"], plan["scope"]) == ("game", genre, scope), (argv, plan["genre"], plan["scope"])
@@ -163,14 +163,23 @@ def _():
         assert plan["verification"], request
     # Anything that could be a game stays one; the guides still name its systems.
     for request in ("a tycoon where you build a ramen shop with pets and daily rewards", "pet simulator with trading",
-                    "a cooking game with a shop system", "a hangout with voice chat", "cops and robbers",
-                    "the floor is lava: players can't touch the floor", "a ramen shop with pets",
-                    "i want to make a horror game in a mall", "a solar system exploration game", "raise a pet dragon",
+                    "a cooking game with a shop system", "murder mystery with 12 players",
+                    "i want to make a horror game in a mall", "a solar system exploration game",
                     "debug the matrix, a puzzle game", "add ice to snow: a game about freezing", "make my own obby",
-                    "save the princess from the tower", "broken bones simulator"):
+                    "a restaurant where players cook orders together", "broken bones simulator"):
         plan = planning.plan(request)
         assert plan["kind"] == "game" and "--change" in plan["if_wrong"], request
-    # Whoever knows better than the word list says so.
+    # Words that fit both are not guessed at: each reading has its command, and the guides come along.
+    for request in ("speed up your car and race your friends", "improve your kingdom", "the doors stay open after a round ends",
+                    "stop the zombies from reaching your base", "the timer is stuck at zero", "cops and robbers",
+                    "make players fight waves of slimes and level up", "let players drop items", "a ramen shop with pets",
+                    "the game freezes when a lot of zombies spawn", "raise a pet dragon", "a hangout with voice chat"):
+        got = planning.plan(request)
+        assert got["kind"] == "unclear" and "core_loop" not in got and "decide" not in got, (request, got["kind"])
+        assert "plan generic" in got["whole_game"] and "--change" in got["one_change"], got
+    assert planning.plan("a ramen shop with pets")["guides"], "the guides do not depend on the reading"
+    assert "plan rpg" in planning.plan("add bosses to my rpg")["if_wrong"]
+    # Whoever knows better than the words says so.
     code, out, _err = _cli(["plan", "--change", "raise a pet dragon"])
     assert code == 0 and json.loads(out)["kind"] == "feature", out
     assert _cli(["plan", "--change", "obby", "a second stage"])[0] == 0

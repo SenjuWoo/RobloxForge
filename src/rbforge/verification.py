@@ -198,6 +198,10 @@ def load_observation(obs_id, max_age=OBSERVATION_MAX_AGE):
         return None
     if time.time() - _recorded_at(record) > max_age:
         return None
+    rows = [record.get(field) or [] for field in ("tests", "screenshots")]
+    if not all(isinstance(r, list) and all(isinstance(row, dict) for row in r) for r in rows) \
+            or not isinstance(record.get("console_errors") or 0, int):
+        return None  # edited by hand: it verifies nothing
     return record
 
 
@@ -486,6 +490,9 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
     `provenance` and a caller-supplied `evidence` dict are recorded as
     claims; they can never promote a receipt beyond `playtest_claimed`, whatever they contain.
     """
+    if not str(task or "").strip():
+        raise ForgeError("RBF-ARG-001", "a receipt needs the task: what was built or fixed",
+                         hint='rbforge receipt "first loop works" --observation ID --inspected SHA256')
     evidence = evidence if isinstance(evidence, dict) else {}
     claimed_evidence = dict(evidence)
     claimed_evidence.pop("provenance", None)

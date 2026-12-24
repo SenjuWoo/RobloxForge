@@ -113,8 +113,16 @@ def _():
         report = doctor.collect(probe=False)
         _ct_write(os.path.join(home, ".claude.json"), json.dumps({"mcpServers": {
             "gw": {"command": "gw.exe", "env": {"ROBLOX_FORGE_ROOT": "x"}}}}))
-        behind = agents.status()["claude"]
-        assert behind["studio_mcp"] is None and "gateway gw" in behind["studio_mcp_note"], behind
+        _ct_write(os.path.join(home, ".grok", "config.toml"),
+                  "[mcp_servers.gw]\ncommand = 'gw.exe'\n[mcp_servers.gw.env]\nROBLOX_FORGE_ROOT = 'x'\n")
+        _ct_write(os.path.join(home, ".kimi-code", "mcp.json"), json.dumps({"mcpServers": {
+            "gw": {"command": "gw.exe", "env": {"ROBLOX_FORGE_ROOT": "x"}}}}))
+        _ct_write(os.path.join(home, ".hermes", "config.yaml"),
+                  "mcp_servers:\n  gw:\n    command: gw.exe\n    env:\n      ROBLOX_FORGE_ROOT: x\n")
+        for name, entry in agents.status(["claude", "grok", "kimi", "hermes"]).items():
+            assert entry["studio_mcp"] is None and entry["studio_mcp_note"] == "on demand via gw", (name, entry)
+            assert entry["reachable_via"] == "gw" and entry["configured"] is False, (name, entry)
+        assert not doctor.collect(probe=False)["studio_mcp_fix"], "on demand is the wanted wiring, not a fault"
     assert "Quick connect" in report["studio_mcp_fix"], report["studio_mcp_fix"]
     text = doctor.render(report)
     assert "grok not registered" in text and "codex registered" in text and "Quick connect" in text, text
@@ -620,3 +628,19 @@ def _():
             assert ran.returncode == 0 and ran.stdout.strip() == "rbforge %s" % __version__, (stubs, ran)
         ran = run()
         assert ran.returncode == 4 and json.loads(ran.stdout)["error"]["code"] == "RBF-TOOLS-001", ran
+
+
+@check("receipt: a hand-edited observation verifies nothing and crashes nothing")
+def _():
+    import time
+    from rbforge import verification
+    with _isolated_home():
+        path = verification._observations_path()
+        good = {"recorded_at": time.time(), "provenance": "tool", "studio_id": "s", "tests": [], "screenshots": []}
+        for field, bad in (("tests", 5), ("tests", ["x"]), ("screenshots", 5), ("screenshots", {"a": 1}),
+                           ("console_errors", "x"), ("recorded_at", "soon")):
+            _ct_write(path, json.dumps({"obs-x": dict(good, **{field: bad})}))
+            assert verification.load_observation("obs-x") is None, (field, bad)
+            verification.receipt("t", observation_id="obs-x", save=False)
+        _ct_write(path, json.dumps({"obs-x": good}))
+        assert verification.load_observation("obs-x"), "a sound record still loads"

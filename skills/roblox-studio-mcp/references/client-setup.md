@@ -12,6 +12,10 @@ Enable it first in Studio: **Assistant → … → Manage MCP Servers → Enable
 Claude Desktop, Codex CLI, Cursor, Gemini CLI and Visual Studio Code. The list shows the supported clients
 installed on this computer: when one is missing, install it and restart Studio. Restart the client afterwards.
 
+**On demand is better than always on.** A registered server puts all its tools into every chat, also the ones that
+have nothing to do with Roblox. If the client has a tool gateway (one server that lists, starts and calls other
+servers when asked), give this server to the gateway and do not register it a second time.
+
 The sections below are for other clients, and for writing the entry by hand. Client config formats change
 over time; if one doesn't load, check that client's MCP docs.
 
