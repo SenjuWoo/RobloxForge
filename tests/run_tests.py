@@ -55,7 +55,7 @@ def _sharded(jobs):
 
 
 if __name__ == "__main__" and not os.environ.get("RBFORGE_TEST_SHARD") and not os.environ.get("RBFORGE_TEST_ONLY"):
-    _jobs = int(os.environ.get("RBFORGE_TEST_JOBS") or min(4, os.cpu_count() or 1))
+    _jobs = int(os.environ.get("RBFORGE_TEST_JOBS") or min(8, os.cpu_count() or 1))
     if _jobs > 1:
         sys.exit(_sharded(_jobs))
 

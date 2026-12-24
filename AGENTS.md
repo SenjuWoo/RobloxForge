@@ -62,7 +62,7 @@ file list is `PATHS` in `scripts/build_release.py`; machine state lives in `RBFO
 ## The loop
 
 ```
-python tests/run_tests.py                             # the gate, 4 processes; ends with a FAILED list
+python tests/run_tests.py                             # the gate, up to 8 processes; ends with a FAILED list
 RBFORGE_TEST_ONLY="skills" python tests/run_tests.py  # only tests whose name contains the text
 python src/rbforge_cli.py doctor --no-probe --json    # health, no Studio needed
 python scripts/build_release.py HEAD --out dist       # the release build, twice, identical bytes

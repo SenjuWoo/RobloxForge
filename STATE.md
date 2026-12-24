@@ -27,7 +27,7 @@ NEXT ACTION: when Studio is free, run `rbforge capture` in Edit and in Play on a
 ## Build / run
 
 ```
-python tests/run_tests.py                     # the gate, 4 processes (RBFORGE_TEST_ONLY=<text> for a subset,
+python tests/run_tests.py                     # the gate, up to 8 processes (RBFORGE_TEST_ONLY=<text> for a subset,
                                               # RBFORGE_TEST_JOBS=1 for one process, RBFORGE_TEST_TIMES=1 for timings)
 python src/rbforge_cli.py doctor [--no-probe] [--json]
 python src/rbforge_cli.py check <project> [--json]
