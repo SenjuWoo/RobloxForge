@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.27.2
-Commit: 2e6c843ad19e
+Commit: f6433365c003
 Date: 2026-12-23
 Assessor: claude-opus-5-6, 0.27.2: guides only, each new fact checked against the creator docs at 09adc49 or marked as reported; scores carried from 0.27.1: every tool call the forge makes compared with the schemas Studio 0.751 serves; scores otherwise carried from the 0.27.0 fresh-agent pass: plan, new, check, capabilities, docs search and wrong calls run by hand, every guide searched for limits the engine does not have, suite and CI cut to checks that catch a break
 Verdict: usable-with-gaps

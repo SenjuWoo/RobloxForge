@@ -9,14 +9,14 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.27.2 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Release in progress.
+0.27.2 (pre-1.0; 1.0.0 is gated on the E2E weak-model benchmark). Released.
 
-Last release: v0.27.1 (2026-12-22).
+Last release: v0.27.2 (2026-12-23).
 
-- Commit `2e6c843ad19e857c7013dc62a66756607c69b425`; CI, CodeQL and Release green on it; 0 open Dependabot,
-  code-scanning and secret-scanning alerts (checked 2026-12-22).
-- Asset `RobloxForge-v0.27.1.zip`, 1,266,306 bytes, sha256
-  `4301ee52813a37d9fbbfaee0777baa1eafabfaf8af5302af868582185112949d` (the re-downloaded asset equals the
+- Commit `f6433365c00398d46dbff2145636d87215311be1`; CI, CodeQL and Release green on it; 0 open Dependabot,
+  code-scanning and secret-scanning alerts (checked 2026-12-23).
+- Asset `RobloxForge-v0.27.2.zip`, 1,270,048 bytes, sha256
+  `48606ab2afc9ffa7daa1d6b4474bf827134114ee20dee316a2ae28527d8d0f24` (the re-downloaded asset equals the
   published `.sha256`).
 - On this PC: `Update.ps1 -SkipPull` then `rbforge doctor`: every agent's skills `current`.
 - v0.25.2's tag was moved once. Never move a published tag again; a mistake gets a new patch version.
