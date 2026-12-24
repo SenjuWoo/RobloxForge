@@ -19,13 +19,15 @@ CALLS = {
     "get_studio_state": {"studio_id": None},
     "get_console_output": {"studio_id": None},
     "start_stop_play": {"is_start": None, "studio_id": None},
-    "execute_luau": {"code": None, "datamodel_type": _DM, "studio_id": None},
+    "execute_luau": {"code": None, "datamodel_type": _DM, "studio_id": None, "timeout": None},
     "screen_capture": {"capture_id": None, "datamodel_type": ("Edit", "Client"), "studio_id": None,
                        "camera_position": None, "look_at_position": None},
     "save_place": {"studio_id": None, "notes": None},
 }
 # Sent by some calls only, so Studio must not start requiring them.
 OPTIONAL = {"camera_position", "look_at_position", "notes"}
+# Sent whenever the installed Studio's schema has it (`offers`): an older build without it is not drift.
+IF_OFFERED = {"timeout"}
 
 
 def cache_path():
@@ -65,12 +67,19 @@ def drift(schemas):
                   for a in schemas[tool].get("required") or [] if a not in always]
         for name, values in args.items():
             if name not in props:
-                found.append("%s: argument %s is gone" % (tool, name))
+                if name not in IF_OFFERED:
+                    found.append("%s: argument %s is gone" % (tool, name))
                 continue
             allowed = props[name].get("enum")
             found += ["%s: %s no longer accepts %s" % (tool, name, v)
                       for v in values or () if allowed and v not in allowed]
     return found
+
+
+def offers(tool, argument, path=None):
+    """Does the installed Studio's schema for `tool` have `argument`? False when there is no readable cache."""
+    schema = (_schemas(path or cache_path()) or {}).get(tool) or {}
+    return argument in (schema.get("properties") or {})
 
 
 def status(path=None):

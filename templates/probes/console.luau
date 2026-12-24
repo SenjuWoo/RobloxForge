@@ -1,5 +1,6 @@
 -- probe: console
 -- datamodel: any
+-- play: Server, Client
 -- params: limit=30 include="error" since=0
 -- purpose: The output log, deduplicated and counted, newest last. include = "error" (errors only), "warn" (errors
 --   and warnings) or "all". since = only the last N seconds (0 = whole session) - use it right after a change so old

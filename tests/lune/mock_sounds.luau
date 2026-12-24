@@ -1,6 +1,7 @@
 --!nocheck
 -- Engine doubles for the sound-audit probe: a clock that task.wait advances, sounds that load after a delay.
--- `SOUNDS[id] = { after = seconds or nil, level = loudness }` is set by the test before the probe text.
+-- `SOUNDS[id] = { after = seconds or nil, level = loudness }` is set by the test before the probe text, and so are
+-- `SCRIPTS` (sources of scripts in the place) and `ASSETS` (asset id -> type id for the web lookup), both optional.
 local clock = 0
 local realOs = os
 os = setmetatable({ clock = function() return clock end }, { __index = realOs })
@@ -47,6 +48,11 @@ for id, spec in SOUNDS do
 		table.insert(place, inst(spec.at, if spec.at == "Sound" then { SoundId = id } else { Asset = id }))
 	end
 end
+for _, source in SCRIPTS or {} do
+	table.insert(place, inst("LuaSourceContainer", { Source = source }))
+end
+Enum = { AssetType = { Audio = { Value = 3 } } }
+LOOKUPS = 0
 local function container(list)
 	return { GetDescendants = function() return list end }
 end
@@ -56,6 +62,11 @@ game = { GetService = function(_, name)
 		return { GetLogHistory = function() return log end }
 	elseif name == "RunService" then
 		return { IsRunning = function() return not EDIT end }
+	elseif name == "MarketplaceService" then
+		return { GetProductInfoAsync = function(_, id)
+			LOOKUPS += 1
+			return { AssetTypeId = (ASSETS or {})[id] or error("no such asset") }
+		end }
 	end
 	return container({})
 end }

@@ -1,5 +1,6 @@
 -- probe: player-state
 -- datamodel: any
+-- play: Client
 -- params: name=""
 -- purpose: Where a player is and what state they are in: position, velocity, humanoid state and health, floor
 --   material, the player's and character's attributes. On the Client it reads the local player; on the Server pass

@@ -1,9 +1,9 @@
 -- probe: ray-all
 -- datamodel: any
 -- params: ox=0 oy=10 oz=0 tx=0 ty=10 tz=-100 root=workspace max=12
--- purpose: Everything a sight line passes through, INCLUDING parts workspace:Raycast skips (CanQuery = false,
---   transparent parts carrying SurfaceGuis/Decals). Sorted by distance. Use the capture camera position as the
---   origin and the pixel you are asking about as the target.
+-- purpose: Everything a sight line passes through, INCLUDING parts workspace:Raycast skips (CanQuery and CanCollide
+--   both false) and transparent parts carrying SurfaceGuis/Decals. Sorted by distance. Use the capture camera
+--   position as the origin and the pixel you are asking about as the target.
 local root = {{root}}
 local o, target = Vector3.new({{ox}}, {{oy}}, {{oz}}), Vector3.new({{tx}}, {{ty}}, {{tz}})
 local dir = (target - o).Unit
@@ -38,7 +38,7 @@ local out = { string.format("%d parts on the line (first %d):", #hits, math.min(
 for i = 1, math.min(#hits, {{max}}) do
 	local p = hits[i].p
 	local extras = {}
-	if not p.CanQuery then table.insert(extras, "CanQuery=false") end
+	if not p.CanQuery and not p.CanCollide then table.insert(extras, "CanQuery=false") end
 	if p.Transparency >= 0.95 then table.insert(extras, "invisible") end
 	if p:FindFirstChildWhichIsA("SurfaceGui") then table.insert(extras, "SurfaceGui") end
 	if p:FindFirstChildWhichIsA("Decal") or p:FindFirstChildWhichIsA("Texture") then table.insert(extras, "Decal") end

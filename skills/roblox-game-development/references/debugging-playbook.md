@@ -3,32 +3,34 @@
 For agents with a small context and few retries. Do not improvise inspection
 code: **`rbforge probe <name>`** (CLI) or the **`rb_studio_probe`** MCP tool
 returns a reviewed Luau snippet plus the datamodel to run it in; pass it to the
-Studio MCP's `execute_luau`. List them with `rbforge probe`.
+Studio MCP's `execute_luau`. List them with `rbforge probe`; `--run` runs one. During a playtest it
+reads the running game (`console` both sides, `perf` and `player-state` the client) and says so on
+stderr; `--dm Edit|Client|Server` chooses.
 
 | Probe | Answers |
 |---|---|
 | `console` (`since=60`) | Which errors are NEW since my change? (deduped, counted) |
 | `player-state` | "I fly / get launched": is the position actually changing, and did a viewmodel weld grab the assembly? |
 | `gui-overflow` | Is a SurfaceGui painting outside its part / an AlwaysOnTop gui not rendering? |
-| `ray-all` | What does this sight line pass through, including CanQuery=false and invisible parts? |
-| `box-scan` | Is this doorway / corridor / spawn really empty? (engine queries skip CanQuery=false) |
-| `hide` / `restore` | Bisect: is the artefact inside this model? |
+| `ray-all` | What does this sight line pass through, including invisible parts and the ones a ray skips? |
+| `box-scan` | Is this doorway / corridor / spawn really empty? Turned parts, terrain fill, and why an engine query misses a part |
+| `hide` / `restore` | Bisect: is the artefact inside this model? A save is refused until `restore` has run |
 | `camera-pin` / `camera-free` | Hold the Play camera still so before/after captures compare |
 | `scene-audit` | Loose parts, invisible walls, scripts in containers where they never run, light counts |
-| `ui-audit` | Text too small, off-screen elements, ResetOnSpawn guis, duplicated HUDs |
+| `ui-audit` | Text too small, elements off-screen or cut off, ResetOnSpawn guis, duplicated HUDs; open a menu to have it judged |
 | `player-state` | Position, velocity, humanoid state, floor, every attribute - instead of guessing from a picture |
 | `whereis` | Where is the instance called X, in which datamodel? |
 | `remotes` | Which remotes exist (compare to the names your code uses) |
 | `perf` | Frame time and the counts that explain a slow place |
 | `goto` | Put the character somewhere so that area streams in (a pinned camera alone shows an empty streamed world) |
-| `capture-quality` | Force full render quality for a capture and report the frame rate; restore with `level=0` |
-| `sound-audit` | Which sound ids fail to load (and why), which load but stay silent, which exist only in this Studio install. Run it in Play |
+| `capture-quality` | Force full render quality for a capture and report the frame rate; restore with `level=0` (after Stop also `restore=`, the first reply names the level) |
+| `sound-audit` | Which sound ids (instances, scripts, `extra=`) fail to load and why, which load but stay silent, which exist only in this Studio install. Run it in Play |
 | `walk-sweep` | Where can a character not stand: holes, steps too tall to walk up, too-steep ground (regions, largest first) |
-| `wall-sweep` | Which visible surfaces can a character walk through, and which colliders are thinner than a stud |
+| `wall-sweep` | Which visible surfaces can a character walk through, and which colliders are thinner than a stud (leaning parts are counted, not judged) |
 | `group-check` | Which visible parts can a gameplay ray not hit (collision group, CanQuery=false on a non-colliding part) |
 | `assembly-check` | Did welded gear become the character's assembly root; who owns each unanchored assembly |
 | `scale-check` | The avatar's real height, hip and jump height, and every tagged door/step/wall/creature against it |
-| `save-check` | Is test state in the place before a save (`rbforge save` runs it and refuses) |
+| `save-check` | Is test state, or a piece `hide` took out, in the place before a save (`rbforge save` runs it and refuses) |
 
 Static side: **`rbforge review --kind traps`** (MCP `rb_traps_review`) flags Luau
 that compiles but breaks in Roblox, with the line, the fix and a reference.
@@ -104,7 +106,7 @@ the camera, the height and the view before you touch code.
 | HUD vanishes or duplicates after death | `ResetOnSpawn = true`, or the builder script runs twice | `ui-audit` |
 | Image is blank | Wrong asset type (Decal id vs Image id), not loaded, or `ImageTransparency = 1` (never reports IsLoaded) | `ContentProvider:GetAssetFetchStatus(id)` |
 | SurfaceGui never shows | Wrong `Face`, `AlwaysOnTop = true`, gui under a part outside Workspace | `gui-overflow` (AlwaysOnTop count), check `Face` |
-| Raycast "misses" an obvious part | Part is `CanQuery = false`, or direction not multiplied by distance | `ray-all` |
+| Raycast "misses" an obvious part | `CanQuery` and `CanCollide` are both false (`CanQuery` does nothing on a part that collides), its collision group ignores the ray's, or direction not multiplied by distance | `ray-all`, `group-check` |
 | Edit DM tool fails with "not available in Play mode" | Studio is in Play (builds before 0.751) | `start_stop_play is_start=false`, then push |
 | An edit or push landed but the game behaves as before | It went into the Edit place while a playtest ran on the old sources | stop and start Play, then test |
 | A Studio tool answers "Missing required argument" | A Studio update changed its schema | `rbforge doctor --no-probe` (`studio_tools`), then the tool's schema in `tools/list` |

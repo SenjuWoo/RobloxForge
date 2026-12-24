@@ -1,5 +1,6 @@
 -- probe: perf
 -- datamodel: any
+-- play: Client
 -- params: seconds=3
 -- purpose: A quick performance snapshot: frame time over a short window, memory, and the instance counts that
 --   usually explain a slow place. Compare before and after a change; one snapshot alone means little.

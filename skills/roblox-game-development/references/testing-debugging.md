@@ -114,11 +114,12 @@ documented per-minute figure, and they change.
 Screenshots miss floating props and blocked doorways. Two cheap Luau checks
 catch them; templates live in `templates/studio/`.
 
-- **Connectivity (`connectivity.luau`)** - union-find over every queryable
-  part in a model, joining parts whose boxes touch within a small margin
+- **Connectivity (`connectivity.luau`)** - union-find over every part a query sees
+  in a model, joining parts whose boxes touch within a small margin
   (`GetPartBoundsInBox` with an include filter). Everything not in the largest
   component is "floating". Run it after every geometry change; target 0.
-  Mark invisible text carriers `CanQuery = false` so they are ignored.
+  Invisible text carriers are ignored when `CanCollide` and `CanQuery` are both
+  false: `CanQuery` does nothing on a part that collides.
 - **Route matrix (`route-matrix.luau`)** - `PathfindingService` from every
   entry point to every room/objective with the real agent size, from both
   approach directions. Report failures by label; target 0.
@@ -208,6 +209,9 @@ What the runner does (all verified live, 2026-11-16):
 - **Readiness.** `--ready "workspace.BootStage=players-wired"` waits until that attribute on that
   instance equals the value before the test starts, inside the same timeout. Not reached ->
   `NOT_READY ...`, a failure.
+- **Long tests.** Up to 240 s the run is one tool call. Above that one call starts the Script, short ones
+  ask for its result and the last destroys it, so `execute_luau`'s own limit cannot cut a run in half and
+  leave its Script behind (offline against a session double).
 - **Client tests.** `--dm Client` runs the file as a `LocalScript` in the local player's
   `PlayerScripts`.
 - **Cleanup kills deferred work.** The runner destroys the test Script once the result is set.
@@ -503,7 +507,7 @@ sandbox are invisible to the game. Two consequences:
 - Do not diagnose "the game is broken" from a sandbox read of module state. Cross-check with
   something the game writes: a `leaderstats` value, a workspace attribute, or the HUD text.
 - To read or set live module state without writing a test: `rbforge exec FILE --shared` (Play) runs the
-  file as a temporary Script inside the game and prints what it returns; or call the game's own dev
+  file as a temporary Script inside the game and prints what it returns (a table is written out); or call the game's own dev
   bridge from a plain exec (`ServerStorage.DevBridge:Invoke("get", "coins")`, kit `dev-bridge`). Live
   2026-12-02: the exec copy of a counter read 0 while the bridge, invoked from the same exec, read the
   game's 2. `rbforge exec` prints a note on stderr whenever the file calls `require`.

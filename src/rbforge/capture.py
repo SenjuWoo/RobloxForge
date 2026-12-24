@@ -187,7 +187,7 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                   forward=bring_studio_forward, sleep=time.sleep):
     """Capture every view to `<out_dir>/<name>.<ext>`. Returns the report; stops the batch at the first
     timeout (a timed-out capture can drop the connection for about 30 s)."""
-    from . import live, probes
+    from . import live, probes, studio
     os.makedirs(out_dir, exist_ok=True)
     report = {"out": os.path.abspath(out_dir), "views": [], "warnings": [], "settle": settle}
     factory = session_factory or (lambda: live.Session(studio_id, timeout=45))
@@ -202,7 +202,9 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                 "and the placement step moves nothing. Capture in Edit (Stop first), or pin the camera "
                 "with the camera-pin probe")
         if front:
-            report["foreground"] = forward(getattr(s, "studio_name", None))
+            # The session lists a cloud place as "Name (placeId: N)"; the window title has the name alone.
+            title = studio._PLACE_SUFFIX.sub("", getattr(s, "studio_name", None) or "")
+            report["foreground"] = forward(title or None)
             if report["foreground"].get("ok") is False:
                 report["warnings"].append("Studio may not be in front (%s): a covered or minimized viewport "
                                           "captures blank" % report["foreground"]["detail"])
@@ -261,7 +263,9 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                 try:
                     s.luau(undo, dm)
                 except ForgeError as exc:
-                    report["warnings"].append("could not restore: %s" % exc.message)
+                    # `quality` holds the level that was replaced and the command that puts it back.
+                    report["warnings"].append("could not restore: %s%s" % (
+                        exc.message, "" if undo == _RESTORE_CAMERA else " (see `quality` for the command)"))
     report["captured"] = sum(1 for v in report["views"] if v.get("file") and not v.get("error"))
     report["failed"] = len(report["views"]) - report["captured"]
     report["inspect"] = "a capture is evidence only once someone looked at it: open each file"

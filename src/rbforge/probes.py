@@ -7,6 +7,7 @@ your own whenever none fits:
 
     -- probe: <name>
     -- datamodel: Edit | Client | Server | any
+    -- play: Client                  (only with `any`: where it runs during a playtest; default Server)
     -- params: key=default key2="string default"
     -- purpose: one paragraph (continued on lines starting with "--   ")
 
@@ -21,7 +22,7 @@ import shlex
 from .errors import ForgeError
 from . import paths
 
-_HEADER = re.compile(r"^--\s*(probe|datamodel|params|purpose):\s*(.*)$")
+_HEADER = re.compile(r"^--\s*(probe|datamodel|play|params|purpose):\s*(.*)$")
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
@@ -30,7 +31,7 @@ def probes_dir():
 
 
 def _parse(path):
-    meta = {"name": None, "datamodel": "any", "params": {}, "purpose": ""}
+    meta = {"name": None, "datamodel": "any", "play": ["Server"], "params": {}, "purpose": ""}
     in_purpose = False
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
@@ -43,6 +44,8 @@ def _parse(path):
                 meta["name"] = val
             elif key == "datamodel":
                 meta["datamodel"] = val
+            elif key == "play":
+                meta["play"] = [dm.strip() for dm in val.split(",")]
             elif key == "params":
                 for tok in shlex.split(val, posix=False):
                     k, _, v = tok.partition("=")
@@ -110,10 +113,11 @@ def render(name, overrides=None):
     return {
         "probe": name,
         "datamodel": dm,
+        "play": meta["play"] if dm == "any" else None,
         "purpose": meta["purpose"],
         "params": values,
         "run": ("execute_luau with datamodel_type=%s" % dm) if dm != "any"
-               else "execute_luau with datamodel_type=Edit, Client or Server (whichever you are inspecting)",
+               else "execute_luau with datamodel_type=Edit, or during Play %s" % " and then ".join(meta["play"]),
         "code": code,
     }
 

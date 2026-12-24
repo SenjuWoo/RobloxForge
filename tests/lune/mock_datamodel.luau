@@ -2,7 +2,8 @@
 -- A minimal DataModel for running the Luau that `rbforge push` sends, under Lune.
 --
 -- It models only what that code touches: services, FindFirstChild, Instance.new, Name/Parent,
--- Source, Clone, Destroy, game.PlaceId/Name and HttpService JSON. The point is to execute the real
+-- Source (refused from 200000 characters on, as Studio does), RunContext, Clone, Destroy, game.PlaceId/Name and
+-- HttpService JSON. The point is to execute the real
 -- generated text and observe the place afterwards, which a parser cannot do.
 local serde = require("@lune/serde")
 
@@ -10,10 +11,18 @@ local children = setmetatable({}, { __mode = "k" })
 local dataOf = setmetatable({}, { __mode = "k" })
 local methods = {}
 
+Enum = { RunContext = {} }
+for _, name in { "Legacy", "Server", "Client", "Plugin" } do
+	Enum.RunContext[name] = "Enum.RunContext." .. name
+end
+
 local function new(className)
 	local data = { ClassName = className, Name = className, Archivable = true }
 	if className == "Script" or className == "ModuleScript" or className == "LocalScript" then
 		data.Source = ""
+	end
+	if className == "Script" then
+		data.RunContext = Enum.RunContext.Legacy
 	end
 	local obj
 	obj = setmetatable({}, {
@@ -25,6 +34,9 @@ local function new(className)
 			return data[key]
 		end,
 		__newindex = function(_, key, value)
+			if key == "Source" and #value >= 200000 then
+				error("Source is longer than 200000 characters")
+			end
 			if key == "Parent" then
 				local old = data.Parent
 				if old then

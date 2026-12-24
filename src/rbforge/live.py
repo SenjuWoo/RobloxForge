@@ -18,7 +18,7 @@ import threading
 import time
 import zlib
 
-from . import luau_text
+from . import contract, luau_text, rojo_tree
 from . import studio as studio_mod
 from .errors import ForgeError
 
@@ -39,12 +39,18 @@ def adler(text):
     return "%d:%d" % (len(raw), zlib.adler32(raw))
 
 
+# execute_luau's own `timeout` (tool schema): 300 s when it is not sent, 900 at most.
+LUAU_SECONDS, LUAU_MAX_SECONDS = 300, 900
+LUAU_MARGIN = 15  # Studio stops the code this long before the session stops waiting for it
+
+
 class Session:
     def __init__(self, studio_id=None, timeout=120.0):
         # A detached run owns the one Studio connection: a second StudioMCP would take it over mid-run.
         from . import jobs
         jobs.refuse_if_held()
         self.timeout = timeout
+        self.stops_code = contract.offers("execute_luau", "timeout")
         cmd = studio_mod.mcp_command()
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -97,7 +103,8 @@ class Session:
                              hint="run the launcher by hand to see its error; `rbforge doctor`")
         if msg is None:
             raise ForgeError("RBF-MCP-003", "no response to %s within %.0fs" % (method, self.timeout),
-                             hint="Studio may be busy (a long execute_luau) or closed; `rbforge doctor`")
+                             hint="Studio may be busy (a long execute_luau) or closed; code already sent can "
+                                  "still be running, so look before sending it again; `rbforge doctor`")
         if "error" in msg:
             raise ForgeError("RBF-MCP-004", "%s failed: %s" % (method, json.dumps(msg["error"])))
         return msg.get("result") or {}
@@ -159,7 +166,12 @@ class Session:
                          hint=listing)
 
     def luau(self, code, datamodel="Edit"):
-        return self.call("execute_luau", {"code": code, "datamodel_type": datamodel, "studio_id": self.studio_id})
+        args = {"code": code, "datamodel_type": datamodel, "studio_id": self.studio_id}
+        if self.stops_code:
+            # Studio stops the code before this side gives up: a "no response" that leaves a world build
+            # running gets the build run twice.
+            args["timeout"] = max(1, min(LUAU_MAX_SECONDS, int(self.timeout - LUAU_MARGIN)))
+        return self.call("execute_luau", args)
 
     def close(self):
         studio_mod._terminate(self.proc)
@@ -171,111 +183,7 @@ class Session:
         self.close()
 
 
-# ------------------------------------------------------------------ rojo mapping
-
-def rojo_targets(project_file, spellings=None, missing=None):
-    """file path (normcase) -> (dotted parent path in the DataModel, instance name, class).
-
-    `spellings`, when given, is filled with normcase path -> the path as spelled on disk, so reports
-    can name `src/Shop.luau` instead of the lowercased key. `missing`, when given, collects the
-    `$path` values that point at nothing (an `{"optional": ...}` path that is absent is not missing).
-    """
-    root = os.path.dirname(os.path.abspath(project_file))
-    try:
-        with open(project_file, encoding="utf-8") as fh:
-            tree = json.load(fh).get("tree")
-    except (OSError, ValueError, AttributeError) as exc:
-        raise ForgeError("RBF-ARG-002", "cannot read Rojo project %s: %s" % (project_file, exc),
-                         hint="run `rbforge check` on the project; it names the malformed field")
-    if not isinstance(tree, dict) or not tree:
-        raise ForgeError("RBF-ARG-002", "Rojo project %s has no 'tree' object" % project_file,
-                         hint="Rojo needs a non-empty tree; `rbforge check` validates the project")
-    out = {}
-
-    def put(path, value):
-        out[os.path.normcase(path)] = value
-        if spellings is not None:
-            spellings[os.path.normcase(path)] = path
-
-    def klass(fname):
-        if ".server." in fname:
-            return "Script"
-        if ".client." in fname:
-            return "LocalScript"
-        return "ModuleScript"
-
-    def walk(node, path):
-        p = node.get("$path")
-        optional = isinstance(p, dict)
-        if optional:
-            p = p.get("optional")
-        if isinstance(p, str) and p and path:
-            full = os.path.normpath(os.path.join(root, p))
-            if not os.path.exists(full):
-                # A typo'd path used to map nothing, and `push ALL` then reported 0 pushed, exit 0.
-                if missing is not None and not optional:
-                    missing.append(p)
-            elif os.path.isdir(full):
-                for dirpath, _dirs, files in os.walk(full):
-                    rel = os.path.relpath(dirpath, full)
-                    sub = [] if rel == "." else rel.replace("\\", "/").split("/")
-                    # Rojo turns a directory containing init.* into that script and nests its
-                    # children under it; skipping init files silently dropped whole modules.
-                    init = _init_file(files)
-                    if init:
-                        node_path = path + sub
-                        put(os.path.join(dirpath, init),
-                            (".".join(node_path[:-1]), node_path[-1], klass(init)))
-                    for f in files:
-                        if f.endswith((".luau", ".lua")) and not f.startswith("init."):
-                            put(os.path.join(dirpath, f),
-                                (".".join(path + sub), script_name(f), klass(f)))
-            elif full.endswith((".luau", ".lua")):
-                put(full, (".".join(path[:-1]), path[-1], klass(os.path.basename(full))))
-        for k, v in node.items():
-            if not k.startswith("$") and isinstance(v, dict):
-                walk(v, path + [k])
-
-    walk(tree, [])
-    return out
-
-
-_SCRIPT_SUFFIXES = (".server.luau", ".server.lua", ".client.luau", ".client.lua", ".luau", ".lua")
-
-
-def script_name(filename):
-    """The instance name Rojo gives a script file: the name minus its script suffix only.
-
-    `Foo.spec.luau` is the ModuleScript `Foo.spec`, not `Foo` - cutting at the first dot pushed a spec
-    file into its own module and made the two overwrite each other.
-    """
-    low = filename.lower()
-    for suffix in _SCRIPT_SUFFIXES:
-        if low.endswith(suffix):
-            return filename[:-len(suffix)]
-    return filename
-
-
-def rojo_parent_classes(project_file):
-    """Dotted path -> $className for every node that declares one (game excluded)."""
-    root = os.path.dirname(os.path.abspath(project_file))
-    with open(project_file, encoding="utf-8") as fh:
-        tree = json.load(fh).get("tree") or {}
-    classes = {}
-
-    def walk(node, path):
-        if not isinstance(node, dict):
-            return
-        cls = node.get("$className")
-        if isinstance(cls, str) and path:
-            classes[".".join(path)] = cls
-        for key, value in node.items():
-            if not key.startswith("$"):
-                walk(value, path + [key])
-
-    walk(tree, [])
-    return classes
-
+# ------------------------------------------------------------------ push
 
 def _project_place_ids(project_file):
     """`servePlaceIds` as ints, or None when the project does not constrain the place.
@@ -285,8 +193,7 @@ def _project_place_ids(project_file):
     list means "no restriction" and is returned as an empty list.
     """
     try:
-        with open(project_file, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = rojo_tree.load_json(project_file)
     except (OSError, ValueError):
         return None
     if "servePlaceIds" not in data:
@@ -317,64 +224,72 @@ def _rel(path, root):
         return os.path.abspath(path)
 
 
-def _init_file(files):
-    """The init script Rojo accepts for a directory, in its precedence order, or None."""
-    for candidate in ("init.luau", "init.lua", "init.server.luau", "init.server.lua",
-                      "init.client.luau", "init.client.lua"):
-        if candidate in files:
-            return candidate
-    return None
-
-
-def _push_code(parent, name, klass, text, parent_classes=None, expects=None, force=False):
+def _push_code(parent, name, klass, text, classes=None, expects=None, force=False, run_context=None):
     """Luau that applies one script and reports what actually happened.
 
     States: SYNCED, HIERARCHY, CONFLICT, BACKUP_FAILED, ROLLED_BACK, ROLLBACK_FAILED, MISMATCH,
     UNVERIFIED.
 
-    Every string is embedded with `long_string` (JSON escapes are not Luau escapes, and the class
-    map used to be pasted as JSON, which is not a table literal). A rollback is only reported as
-    ROLLED_BACK after the previous source, or the previous instance, has been read back and
-    compared - a successful `pcall` is not proof of restoration.
+    `parent` is the sequence of instance names from the service down (a name may hold a dot), `classes`
+    maps such a sequence to the class it must have. Every string is embedded with `long_string` (JSON
+    escapes are not Luau escapes, and the class map used to be pasted as JSON, which is not a table
+    literal). A rollback is only reported as ROLLED_BACK after the previous source, or the previous
+    instance, has been read back and compared - a successful `pcall` is not proof of restoration.
 
     `expects` maps a place key to the stamp this tool last wrote there. Studio picks its own key, so
     the guard needs no extra round trip: when the script's current Source is neither that stamp nor
     the new text, someone edited it in Studio since the last push and the write is refused
     (CONFLICT) unless `force`. Any overwrite of a Source this tool did not write - a first push, or a
     forced one - clones the Studio copy into ServerStorage.rbforge_backups before writing.
+
+    An instance of another class (a Folder that became `init.luau`) is replaced: once the new script holds
+    the source, the children move under it and only the old container stays in the backups.
     """
-    classes_json = json.dumps(parent_classes or {}, ensure_ascii=False)
+    steps = [{"name": n} for n in parent]
+    for i, step in enumerate(steps):
+        want = (classes or {}).get(tuple(parent[:i + 1]))
+        if want:
+            step["class"] = want
     expects_json = json.dumps(expects or {}, ensure_ascii=False)
-    instantiate = ("Instance.new('%s')" % klass if klass in ("ModuleScript", "Script", "LocalScript")
+    instantiate = ("Instance.new('%s')" % klass if klass in rojo_tree.SCRIPT_CLASSES
                    else "Instance.new(%s)" % long_string(klass))
     return (
         "local Http = game:GetService('HttpService')\n"
-        + "local parts = string.split(%s, '.')\n" % long_string(parent)
-        + "local classes = Http:JSONDecode(%s)\n" % long_string(classes_json)
-        + "local function stamp(s) local a,b=1,0 for i=1,#s do a=(a+string.byte(s,i))%%65521 "
-        "b=(b+a)%%65521 end return #s..':'..(b*65536+a) end\n"
-        "local node = game:GetService(parts[1])\n"
-        "for i = 2, #parts do\n"
-        "  local key = table.concat(parts, '.', 1, i)\n"
-        "  local want = classes[key]\n"
-        "  local nxt = node:FindFirstChild(parts[i])\n"
+        + "local steps = Http:JSONDecode(%s)\n" % long_string(json.dumps(steps, ensure_ascii=False))
+        + "local name = %s\n" % long_string(name)
+        + "local run = %s\n" % long_string(run_context or "")
+        + "local function stamp(s) local a,b=1,0 for i=1,#s do a=(a+string.byte(s,i))%65521 "
+        "b=(b+a)%65521 end return #s..':'..(b*65536+a) end\n"
+        + "-- A script that holds other scripts comes from an init file: it has to be pushed, not replaced by a Folder.\n"
+        "local function hint(cls)\n"
+        "  if cls == 'ModuleScript' or cls == 'Script' or cls == 'LocalScript' then return '; push its init file as well' end\n"
+        "  return '; create it or fix the project'\n"
+        "end\n"
+        "if #steps == 0 then return 'HIERARCHY ' .. name .. ' is a service: a service cannot be a script, "
+        "move the file into a folder below it' end\n"
+        "local node = game:GetService(steps[1].name)\n"
+        "local key = steps[1].name\n"
+        "for i = 2, #steps do\n"
+        "  local want = steps[i].class\n"
+        "  key = key .. '.' .. steps[i].name\n"
+        "  local nxt = node:FindFirstChild(steps[i].name)\n"
         "  if nxt then\n"
         "    -- Compare every declared class, including Folder: an existing Model must not satisfy a\n"
         "    -- project that declares a Folder, and nothing is converted silently.\n"
         "    if want and nxt.ClassName ~= want then\n"
-        "      return 'HIERARCHY ' .. key .. ' is ' .. nxt.ClassName .. ', the project expects ' .. want\n"
+        "      return 'HIERARCHY ' .. key .. ' is ' .. nxt.ClassName .. ', the project expects ' .. want .. hint(want)\n"
         "    end\n"
         "  else\n"
         "    local cls = want or 'Folder'\n"
         "    if cls ~= 'Folder' and cls ~= 'Model' and cls ~= 'Configuration' then\n"
-        "      return 'HIERARCHY ' .. key .. ' must be a ' .. cls .. '; create it or fix the project'\n"
+        "      return 'HIERARCHY ' .. key .. ' must be a ' .. cls .. hint(cls)\n"
         "    end\n"
-        "    nxt = Instance.new(cls) nxt.Name = parts[i] nxt.Parent = node\n"
+        "    nxt = Instance.new(cls) nxt.Name = steps[i].name nxt.Parent = node\n"
         "  end\n"
         "  node = nxt\n"
         "end\n"
-        "local target = node:FindFirstChild(%s)\n" % long_string(name)
-        + "local backup, backupName, created, copied = nil, nil, nil, nil\n"
+        "local target = node:FindFirstChild(name)\n"
+        "local backup, backupName, created, copied = nil, nil, nil, nil\n"
         "if target and target.ClassName ~= %s then\n" % long_string(klass)
         + "  local store = game:GetService('ServerStorage')\n"
         "  local backups = store:FindFirstChild('rbforge_backups')\n"
@@ -386,10 +301,12 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         "  copied = target.Name\n"
         "  target = nil\n"
         "end\n"
-        "if not target then target = %s target.Name = %s target.Parent = node created = target end\n"
-        % (instantiate, long_string(name))
+        "if not target then target = %s target.Name = name target.Parent = node created = target end\n"
+        % instantiate
         + "local okPrev, prev = pcall(function() return target.Source end)\n"
         "if not okPrev or type(prev) ~= 'string' then prev = nil end\n"
+        "local prevRun = nil\n"
+        "if run ~= '' and not created then prevRun = target.RunContext end\n"
         "local src = %s\n" % long_string(text)
         + "local placeKey = game.PlaceId ~= 0 and tostring(game.PlaceId) or ('0:' .. game.Name)\n"
         "local expect = Http:JSONDecode(%s)[placeKey] or ''\n" % long_string(expects_json)
@@ -432,6 +349,7 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         "    if created.Parent == nil then return 'ROLLED_BACK ' .. reason .. ' (new script removed)' end\n"
         "    return 'ROLLBACK_FAILED ' .. reason .. ' (new script could not be removed)'\n"
         "  end\n"
+        "  if prevRun then pcall(function() target.RunContext = prevRun end) end\n"
         "  if prev ~= nil then\n"
         "    local set = pcall(function() target.Source = prev end)\n"
         "    local okRead, now = pcall(function() return target.Source end)\n"
@@ -440,12 +358,22 @@ def _push_code(parent, name, klass, text, parent_classes=None, expects=None, for
         "  end\n"
         "  return 'ROLLBACK_FAILED ' .. reason .. ' (nothing to restore)'\n"
         "end\n"
-        "local wrote = pcall(function() target.Source = src end)\n"
-        "if not wrote then return restore('write failed') end\n"
+        "local wrote, why = pcall(function()\n"
+        "  if run ~= '' and target.RunContext ~= Enum.RunContext[run] then target.RunContext = Enum.RunContext[run] end\n"
+        "  target.Source = src\n"
+        "end)\n"
+        "if not wrote then return restore('write failed: ' .. tostring(why)) end\n"
         "local ok, got = pcall(function() return target.Source end)\n"
-        "if not ok or type(got) ~= 'string' then return restore('source unreadable') end\n"
+        "if not ok or type(got) ~= 'string' then return restore('source unreadable: ' .. tostring(got)) end\n"
         "if got ~= src then return restore('readback mismatch ' .. stamp(got)) end\n"
-        "return 'SYNCED ' .. stamp(got) .. ' ' .. Http:JSONEncode({place = placeKey, backup = copied})"
+        "local moved, stuck = nil, nil\n"
+        "if backup then\n"
+        "  -- Last, once nothing can roll back any more: what sat in the old container belongs to the new script.\n"
+        "  for _, child in backup:GetChildren() do\n"
+        "    if pcall(function() child.Parent = target end) then moved = (moved or 0) + 1 else stuck = (stuck or 0) + 1 end\n"
+        "  end\n"
+        "end\n"
+        "return 'SYNCED ' .. stamp(got) .. ' ' .. Http:JSONEncode({place = placeKey, backup = copied, moved = moved, stuck = stuck})"
     )
 
 
@@ -524,16 +452,16 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     if not os.path.isfile(project_file):
         raise ForgeError("RBF-ARG-001", "no Rojo project file at %s" % project_file,
                          hint="run from the project root or pass --project")
-    spelled, missing = {}, []
-    targets = rojo_targets(project_file, spelled, missing)
+    tree = rojo_tree.read(project_file)
     project_root = os.path.dirname(os.path.abspath(project_file))
     project_key = os.path.normcase(os.path.abspath(project_file))
-    parent_classes = rojo_parent_classes(project_file)
+    spelled = dict(tree.spelled)
     if paths == ["ALL"]:
-        files = list(targets)
+        files = list(tree.targets)
         if not files:
             raise ForgeError("RBF-ARG-001", "%s maps no script files%s" % (
-                project_file, "; these $path entries do not exist: %s" % ", ".join(missing) if missing else ""),
+                project_file, "; these $path entries do not exist: %s" % ", ".join(tree.missing)
+                if tree.missing else ""),
                 hint="fix the $path entries (they are relative to the project file), or use "
                      "{\"optional\": \"dir\"} for a folder that may be absent")
     else:
@@ -547,6 +475,9 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
         # Keys are normcased for matching; reports use the on-disk spelling.
         return _rel(spelled.get(f, f), project_root)
 
+    # Parents first: a folder's init script must stand before what goes under it.
+    jobs = sorted(((f, target) for f in files for target in tree.targets.get(f) or [None]),
+                  key=lambda job: len(job[1].parent) if job[1] else 0)
     allowed_places = _project_place_ids(project_file)
     ledger = _ledger_load()
     updates = []
@@ -554,9 +485,8 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     seen = {"playing": False}
     ledger_error = None
     try:
-        stop_reason = _push_files(studio_id, allowed_places, files, targets, show,
-                                  project_file, parent_classes, ledger, project_key, force,
-                                  results, updates, seen)
+        stop_reason = _push_files(studio_id, allowed_places, jobs, show, project_file, tree.classes, ledger,
+                                  project_key, force, results, updates, seen)
     finally:
         # Persist what landed even when a later file raised (Studio entered Play, pipe closed). A failed
         # write (Windows refuses os.replace while another handle has the file open; the lock times out)
@@ -566,14 +496,11 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
         except (OSError, ForgeError) as exc:
             ledger_error = "push ledger not saved: %s: %s" % (type(exc).__name__, exc)
     if stop_reason:
-        attempted = {r["file"] for r in results}
-        for f in files:
-            name = show(f)
-            if name not in attempted:
-                results.append({"file": name, "target": None, "state": "not_attempted",
-                                "ok": False, "got": None, "want": None, "why": stop_reason})
+        for f, target in jobs[len(results):]:  # every attempted job left exactly one row
+            results.append({"file": show(f), "target": _dotted(target), "state": "not_attempted",
+                            "ok": False, "got": None, "want": None, "why": stop_reason})
     synced = [r for r in results if r["state"] == "synced"]
-    out = {"pushed": len(synced), "failed": len(results) - len(synced)}
+    out = {"pushed": len(synced), "failed": len(results) - len(synced), "mapped_by": tree.source}
     for key, state in (("mismatched", "mismatch"), ("unverified", "unverified"),
                        ("unmapped", "unmapped"), ("unreadable", "unreadable"),
                        ("hierarchy", "hierarchy"), ("conflicts", "conflict"),
@@ -584,6 +511,8 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     out["backed_up"] = [{"file": r["file"], "backup": "ServerStorage.rbforge_backups." + r["backup"]}
                         for r in results if r.get("backup")]
     out["results"] = results
+    if tree.missing:
+        out["missing_paths"] = tree.missing  # $path entries that point at nothing: nothing under them was pushed
     if ledger_error:
         out["ledger_error"] = ledger_error
     out["playtest_running"] = seen["playing"]
@@ -597,8 +526,13 @@ def push(paths, project_file="default.project.json", studio_id=None, force=False
     return out
 
 
-def _push_files(studio_id, allowed_places, files, targets, show, project_file,
-                parent_classes, ledger, project_key, force, results, updates, seen):
+def _dotted(target):
+    """How a target is shown and keyed in the ledger. Never split again: a name may hold a dot."""
+    return ".".join(target.parent + (target.name,)) if target else None
+
+
+def _push_files(studio_id, allowed_places, jobs, show, project_file, classes, ledger, project_key, force,
+                results, updates, seen):
     """The Studio half of `push`; fills `results`, `updates` and `seen`, returns a stop reason or None."""
     with Session(studio_id) as s:
         seen["playing"] = is_playing(preflight_edit(s))
@@ -614,31 +548,30 @@ def _push_files(studio_id, allowed_places, files, targets, show, project_file,
                     "Studio is on place %s but the project serves %s"
                     % (place_id or "unknown", ", ".join(str(i) for i in allowed_places)),
                     hint="open the intended place, or remove servePlaceIds from the project")
-        for f in files:
-            if f not in targets:
+        for f, to in jobs:
+            if to is None:
                 # Every result carries the same keys: an unmapped path used to produce a row without
                 # "state", and the aggregation below then raised KeyError on a mixed batch.
                 results.append({"file": show(f), "target": None,
                                 "state": "unmapped", "ok": False, "got": None, "want": None,
                                 "why": "not mapped by %s" % project_file})
                 continue
-            parent, name, klass = targets[f]
+            target = _dotted(to)
             try:
                 # utf-8-sig: a BOM read as utf-8 became U+FEFF at the start of Source, which Luau
                 # refuses to parse ("got Unicode character U+feff").
                 with open(f, encoding="utf-8-sig") as fh:
                     text = fh.read().replace("\r\n", "\n")
             except (OSError, UnicodeDecodeError) as exc:
-                results.append({"file": show(f), "target": None,
+                results.append({"file": show(f), "target": target,
                                 "state": "unreadable", "ok": False, "got": None, "want": None,
                                 "why": str(exc)})
                 continue
             want = adler(text)
-            target = "%s.%s" % (parent, name)
             expects = _ledger_expects(ledger, project_key, target)
             try:
-                got = s.luau(_push_code(parent, name, klass, text, parent_classes,
-                                        expects=expects, force=force)).strip()
+                got = s.luau(_push_code(to.parent, to.name, to.klass, text, classes, expects=expects,
+                                        force=force, run_context=to.run_context)).strip()
             except ForgeError as exc:
                 # A timeout or a closed pipe on file N used to escape with the rows of files 1..N-1,
                 # so the JSON never said which scripts had already landed in Studio.
@@ -657,12 +590,16 @@ def _push_files(studio_id, allowed_places, files, targets, show, project_file,
                      "rollback_failed" if word == "ROLLBACK_FAILED" else "unverified")
             row = {"file": show(f), "target": target,
                    "state": state, "ok": state == "synced", "got": got, "want": want,
-                   "why": got if state in ("hierarchy", "rollback_failed", "backup_failed") else None}
+                   "why": None if state == "synced" else got or "Studio answered with no text"}
             if state == "conflict":
                 row["why"] = ("Studio copy (%s) differs from the last push (%s) and from the file; "
                               "it was edited in Studio" % (stamp, meta.get("expect") or "?"))
             if meta.get("backup"):
                 row["backup"] = str(meta["backup"])
+            if meta.get("moved"):
+                row["children_moved"] = meta["moved"]  # from the container this script replaced
+            if meta.get("stuck"):
+                row["children_left"] = meta["stuck"]  # still in the backup: Studio refused to move them
             results.append(row)
             if state == "synced" and isinstance(meta.get("place"), str):
                 updates.append((meta["place"], target, want, row["file"]))
@@ -684,9 +621,16 @@ def _read_source(path, what):
                          hint="pass the path of an existing UTF-8 .luau file")
 
 
-def run_file(path, datamodel="Edit", studio_id=None):
+def run_file(path, datamodel="Edit", studio_id=None, timeout=LUAU_SECONDS):
+    """Run a Luau file as one execute_luau call and return its answer. `timeout` stops the code in Studio
+    (a build whose schema has no such argument keeps its own limit)."""
+    if timeout > LUAU_MAX_SECONDS:
+        raise ForgeError("RBF-ARG-002", "Studio stops one execute_luau after at most %d s, not %d"
+                         % (LUAU_MAX_SECONDS, timeout),
+                         hint="split the work over several files, or run it inside Play with --shared, which has "
+                              "no such limit")
     code = _read_source(path, "Luau file")
-    with Session(studio_id) as s:
+    with Session(studio_id, timeout=timeout + LUAU_MARGIN) as s:
         return s.luau(code, datamodel)
 
 
@@ -701,14 +645,54 @@ def requires_modules(src):
 SHARED_ATTR = "RbforgeExec"
 
 
+# Prints what a --shared file returns. A table is written out (its address says nothing): Instances by path,
+# other Roblox values with their type, keys of any kind. The reply holds 2000 entries over all tables and
+# says per table how many it left out, so a whole registry cannot flood it.
+_SHOW = r"""local rbfLeft = 2000
+local function rbfShow(v, depth, open)
+  local kind = typeof(v)
+  if kind == 'Instance' then return v:GetFullName() .. ' (' .. v.ClassName .. ')' end
+  if kind == 'string' then return if depth == 0 then v else string.format('%q', v) end
+  if kind == 'number' or kind == 'boolean' or kind == 'nil' then return tostring(v) end
+  if kind ~= 'table' then return kind .. '(' .. tostring(v) .. ')' end
+  if open[v] then return '<a table it is inside of>' end
+  if next(v) == nil then return '{}' end
+  open[v] = true
+  local rows, cut, listed, named = {}, 0, 0, {}
+  local function add(key, item)
+    if rbfLeft <= 0 then cut = cut + 1 return end
+    rbfLeft = rbfLeft - 1
+    table.insert(rows, key .. rbfShow(item, depth + 1, open))
+  end
+  for i, item in ipairs(v) do
+    listed = i
+    add('', item)
+  end
+  for k, item in next, v do
+    if not (type(k) == 'number' and k % 1 == 0 and k >= 1 and k <= listed) then
+      table.insert(named, { if type(k) == 'string' then k else '[' .. rbfShow(k, depth + 1, open) .. ']', item })
+    end
+  end
+  table.sort(named, function(a, b) return a[1] < b[1] end)
+  for _, pair in named do add(pair[1] .. ' = ', pair[2]) end
+  if cut > 0 then table.insert(rows, '... ' .. cut .. ' more') end
+  open[v] = nil
+  local pad = string.rep('  ', depth + 1)
+  return '{\n' .. pad .. table.concat(rows, ',\n' .. pad) .. '\n' .. string.rep('  ', depth) .. '}'
+end
+"""
+
+
 def _shared_source(src):
-    """The file's text as the body of a function, run under pcall, its first return value written to the
-    host Script's attribute: "OK <value>" or "ERR <message>"."""
+    """The file's text as the body of a function, run under pcall, what it returns written to the host
+    Script's attribute: "OK <value>" (one line or table per value) or "ERR <message>"."""
     body = src.replace("\r\n", "\n")
-    return ("local function rbfMain(...)\n%s\nend\n"
-            "local rbfOk, rbfValue = pcall(rbfMain)\n"
-            "script:SetAttribute(%s, (if rbfOk then 'OK ' else 'ERR ') .. tostring(rbfValue))\n"
-            % (body, _quote(SHARED_ATTR)))
+    return ("local function rbfMain(...)\n%s\nend\n%s"
+            "local rbfOut = table.pack(pcall(rbfMain))\n"
+            "local rbfText = {}\n"
+            "for i = 2, math.max(rbfOut.n, 2) do table.insert(rbfText, rbfShow(rbfOut[i], 0, {})) end\n"
+            "script:SetAttribute(%s, (if rbfOut[1] then 'OK ' else 'ERR ') .. table.concat(rbfText, '\\n'))\n"
+            % (body, _SHOW, _quote(SHARED_ATTR)))
 
 
 def run_shared(path, datamodel="Server", studio_id=None, timeout=60):
@@ -722,10 +706,10 @@ def run_shared(path, datamodel="Server", studio_id=None, timeout=60):
     if datamodel not in _TEST_HOSTS:
         raise ForgeError("RBF-ARG-002", "--shared runs in Server or Client, not %s" % datamodel,
                          hint="the Edit datamodel has no running game to share")
-    code = _server_test_code(_shared_source(_read_source(path, "Luau file")), SHARED_ATTR, timeout, datamodel)
-    with Session(studio_id, timeout=timeout + 30) as s:
+    source = _shared_source(_read_source(path, "Luau file"))
+    with Session(studio_id, timeout=_session_seconds(timeout)) as s:
         preflight_play(s, (datamodel,))
-        out = s.luau(code, datamodel)
+        out = _run_hosted(s, source, SHARED_ATTR, timeout, datamodel)
     out = "" if out is None else str(out)
     if out.startswith("OK "):
         return out[3:]
@@ -736,12 +720,19 @@ def run_shared(path, datamodel="Server", studio_id=None, timeout=60):
 
 
 SAVE_CHECK_LINE = re.compile(r"safe to save_place:\s*(yes|no)\b\s*-?\s*(.*)$", re.M)
+# save_place's own statuses that did not write the place -> what to do (Saved and NotNeeded are fine).
+_NOT_SAVED = {
+    "NeedsUserAction": "Studio needs the owner: File > Save once by hand, then rbforge save works",
+    "Busy": "a playtest, a save or a publish is running: retry when it has ended",
+    "Failed": "nothing was written: fix what the message names, then rbforge save again",
+}
 
 
 def save_place(studio_id=None, overrides=None, override_reason=None, notes=None):
-    """`save_place` behind the save-check probe: refused while a test attribute or a stage's marker is in the
-    Edit place or a playtest runs, with one message. `override_reason` saves anyway and records why: a gate
-    asks for evidence, it never forbids the owner's call."""
+    """`save_place` behind the save-check probe: refused while a test attribute, a stage's marker or a piece
+    the hide probe took out is in the Edit place or a playtest runs, with one message. `override_reason`
+    saves anyway and records why: a gate asks for evidence, it never forbids the owner's call. An answer
+    that does not say the place was written is an error, whatever its wording."""
     from . import probes
     code = probes.render("save-check", overrides)["code"]
     with Session(studio_id) as s:
@@ -757,7 +748,7 @@ def save_place(studio_id=None, overrides=None, override_reason=None, notes=None)
         found = [ln.strip() for ln in report.splitlines()[1:] if ln.startswith("  ")]
         if m.group(1) != "yes" and not override_reason:
             raise ForgeError("RBF-SAVE-001", "not saved: %s" % (m.group(2).strip() or "save-check said no"),
-                             hint="clear them in Edit (or stop the stage), then rbforge save; "
+                             hint="clear what is listed in Edit (or stop the stage), then rbforge save; "
                                   "--override REASON saves anyway and records why", found=found)
         args = {"studio_id": s.studio_id}
         if notes:
@@ -770,15 +761,44 @@ def save_place(studio_id=None, overrides=None, override_reason=None, notes=None)
     out = {"saved": parsed, "check": "yes" if m.group(1) == "yes" else "no", "found": found}
     if override_reason and m.group(1) != "yes":
         out["override"] = override_reason
-    return out
+    status = parsed.get("status") if isinstance(parsed, dict) else None
+    if status in ("Saved", "NotNeeded"):
+        return out
+    if status in _NOT_SAVED:
+        raise ForgeError("RBF-SAVE-004", "not saved: %s: %s" % (status, parsed.get("message") or "no message"),
+                         hint=_NOT_SAVED[status], **out)
+    raise ForgeError("RBF-SAVE-005", "not proven saved: Studio's answer has no status this version knows",
+                     hint="read `saved` in the details and look at the title bar in Studio", **out)
 
 
 def run_probe(name, overrides=None, datamodel=None, studio_id=None):
+    """Run a probe where the thing it inspects lives and say where that was.
+
+    A probe for any datamodel runs in Edit, and during a playtest in the one its header names (`play:`).
+    Studio 0.751 answers Edit during Play too: the console, the player or the frame time read there were
+    the editor's, with nothing in the reply to show it.
+    """
     from . import probes
     r = probes.render(name, overrides)
-    dm = datamodel or (r["datamodel"] if r["datamodel"] != "any" else "Edit")
-    with Session(studio_id) as s:
-        return {"probe": name, "datamodel": dm, "output": s.luau(r["code"], dm)}
+    with Session(studio_id, timeout=LUAU_SECONDS + LUAU_MARGIN) as s:
+        have = _modes(s)
+        playing = None if have is None else is_playing(have)
+        if datamodel or r["datamodel"] != "any":
+            dms = [datamodel or r["datamodel"]]
+        elif playing:
+            dms = [dm for dm in r["play"] if dm in have] or sorted(have & _PLAY_DMS, reverse=True)[:1]
+        else:
+            dms = ["Edit"]
+        if have is not None and dms[0] not in have:
+            wants_play = dms[0] in _PLAY_DMS
+            raise ForgeError("RBF-PLAY-001" if wants_play else "RBF-PLAY-002",
+                             "probe %s reads the %s datamodel, which is not available now (available: %s)"
+                             % (name, dms[0], ", ".join(sorted(have)) or "none"),
+                             hint="start Play first: start_stop_play(is_start=true)" if wants_play else
+                                  "stop Play first: start_stop_play(is_start=false)")
+        parts = [(dm, s.luau(r["code"], dm)) for dm in dms]
+    output = parts[0][1] if len(parts) == 1 else "\n\n".join("== %s ==\n%s" % part for part in parts)
+    return {"probe": name, "datamodel": ", ".join(dms), "playing": playing, "output": output}
 
 
 def _quote(name):
@@ -894,48 +914,73 @@ _TEST_HOSTS = {
 }
 
 
-def _server_test_code(src, attr, timeout, datamodel="Server", ready=None, grace=0.0, keep=False, marker=None):
+# One execute_luau call may hold a test this long. A longer wait is many short calls (_run_polled): a 300 s
+# call came back as a request timeout (live 2026-11-25), and a call Studio cuts never reaches its Destroy.
+ONE_CALL_SECONDS = 240
+POLL_SECONDS = 20
+
+
+def _session_seconds(seconds):
+    """The Session timeout for a hosted run that may take `seconds`."""
+    return min(seconds, ONE_CALL_SECONDS) + 30
+
+
+def _begin_code(attr, marker):
+    # The console has no timestamps and outlives runs; the marker is where this run's output begins,
+    # so a failure keeps only what the run printed (console_since).
+    return (("print(%s)\n" % long_string(marker) if marker else "")
+            + "workspace:SetAttribute(%s, nil)\nlocal t0 = os.clock()\n" % _quote(attr))
+
+
+def _ready_code(ready, seconds):
+    rpath, rattr, rvalue = ready
+    return (
+        "local function rbfReadyTarget()\n"
+        "  local inst = game\n"
+        "  for _, n in {%s} do\n"
+        "    if inst == game and n == 'workspace' then inst = workspace\n"
+        "    elseif inst then inst = inst:FindFirstChild(n) end\n"
+        "  end\n"
+        "  return inst\n"
+        "end\n"
+        "local rbfWant = %s\n"
+        "local function rbfReady()\n"
+        "  local inst = rbfReadyTarget()\n"
+        "  return inst ~= nil and tostring(inst:GetAttribute(%s)) == rbfWant\n"
+        "end\n"
+        "while not rbfReady() and os.clock() - t0 < %d do task.wait(0.25) end\n"
+        "if not rbfReady() then return 'NOT_READY ' .. %s end\n"
+        % (", ".join(_quote(x) for x in rpath), long_string(rvalue), _quote(rattr), seconds,
+           _quote(".".join(rpath + [rattr]) + " never became the expected value"))
+    )
+
+
+def _host_code(src, datamodel, tag=None):
     klass, parent = _TEST_HOSTS[datamodel]
-    a = _quote(attr)
-    code = ""
-    if marker:
-        # The console has no timestamps and outlives runs; this line is where this run's output begins,
-        # so a failure keeps only what the run printed (console_since).
-        code += "print(%s)\n" % long_string(marker)
-    code += "workspace:SetAttribute(%s, nil)\nlocal t0 = os.clock()\n" % a
-    if ready:
-        rpath, rattr, rvalue = ready
-        segs = ", ".join(_quote(x) for x in rpath)
-        code += (
-            "local function rbfReadyTarget()\n"
-            "  local inst = game\n"
-            "  for _, n in {%s} do\n"
-            "    if inst == game and n == 'workspace' then inst = workspace\n"
-            "    elseif inst then inst = inst:FindFirstChild(n) end\n"
-            "  end\n"
-            "  return inst\n"
-            "end\n"
-            "local rbfWant = %s\n"
-            "local function rbfReady()\n"
-            "  local inst = rbfReadyTarget()\n"
-            "  return inst ~= nil and tostring(inst:GetAttribute(%s)) == rbfWant\n"
-            "end\n"
-            "while not rbfReady() and os.clock() - t0 < %d do task.wait(0.25) end\n"
-            "if not rbfReady() then return 'NOT_READY ' .. %s end\n"
-            % (segs, long_string(rvalue), _quote(rattr), timeout,
-               _quote(".".join(rpath + [rattr]) + " never became the expected value"))
-        )
-    code += (
+    return (
         "local s = Instance.new('%s')\n" % klass
         + "s.Name = 'RbforgeServerTest'\n"
         "s.Source = %s\n" % long_string(src)
+        + ("s:SetAttribute('RbforgeRun', %s)\n" % tag if tag else "")
         + "s.Parent = %s\n" % parent
-        # The test may report on workspace or on its own Script (script:SetAttribute), as many
-        # existing suites do; both count.
-        + "local function rbfResult() return workspace:GetAttribute(%s) or s:GetAttribute(%s) end\n" % (a, a)
-        + "while rbfResult() == nil and os.clock() - t0 < %d do task.wait(0.5) end\n" % timeout
-        + "local rbfOut = rbfResult()\n"
     )
+
+
+def _wait_code(attr, seconds):
+    # The test may report on workspace or on its own Script (script:SetAttribute), as many existing
+    # suites do; both count. `s` is the test Script.
+    a = _quote(attr)
+    return ("local function rbfResult() return workspace:GetAttribute(%s) or s:GetAttribute(%s) end\n" % (a, a)
+            + "while rbfResult() == nil and os.clock() - t0 < %d do task.wait(0.5) end\n" % seconds
+            + "local rbfOut = rbfResult()\n")
+
+
+def _server_test_code(src, attr, timeout, datamodel="Server", ready=None, grace=0.0, keep=False, marker=None):
+    """The whole run as one execute_luau call."""
+    code = _begin_code(attr, marker)
+    if ready:
+        code += _ready_code(ready, timeout)
+    code += _host_code(src, datamodel) + _wait_code(attr, timeout)
     if grace and grace > 0:
         # Destroying the Script kills every thread it started (so do Parent = nil and Disabled),
         # including task.delay work the test triggered inside game code, such as a delayed body
@@ -945,6 +990,58 @@ def _server_test_code(src, attr, timeout, datamodel="Server", ready=None, grace=
         code += "s:Destroy()\n"
     code += "return tostring(rbfOut or 'TIMEOUT')\n"
     return code
+
+
+def _run_polled(s, src, attr, timeout, datamodel, ready, grace, keep, marker):
+    """The same run as many short calls: one starts the test Script, short ones wait for its result and the
+    last destroys it, also when a wait failed. Works on every Studio build and has no upper limit."""
+    tag = _quote(_run_id())
+    find = ("local s = nil\nfor _, c in (%s):GetChildren() do\n"
+            "  if c:GetAttribute('RbforgeRun') == %s then s = c end\nend\n" % (_TEST_HOSTS[datamodel][1], tag))
+    deadline = time.time() + timeout
+
+    def slice_seconds():
+        return max(1, min(POLL_SECONDS, int(deadline - time.time())))
+
+    begin = _begin_code(attr, marker)
+    while ready:
+        out = str(s.luau(begin + _ready_code(ready, slice_seconds()) + "return 'READY'\n", datamodel) or "")
+        begin = "local t0 = os.clock()\n"  # the marker and the cleared attribute belong to the first call
+        if out.startswith("READY"):
+            break
+        if not out.startswith("NOT_READY") or time.time() >= deadline:
+            return out
+    try:
+        out = str(s.luau(begin + _host_code(src, datamodel, tag) + "return 'STARTED'\n", datamodel) or "")
+        wait = (find + "if not s then\n  local early = workspace:GetAttribute(%s)\n"
+                "  return if early ~= nil then 'DONE ' .. tostring(early) else 'GONE'\nend\n"
+                "local t0 = os.clock()\n" % _quote(attr))
+        while out.startswith(("STARTED", "WAIT")):
+            if time.time() >= deadline:
+                return "TIMEOUT"
+            out = str(s.luau(wait + _wait_code(attr, slice_seconds())
+                             + "return if rbfOut ~= nil then 'DONE ' .. tostring(rbfOut) else 'WAIT'\n",
+                             datamodel) or "")
+        if out.startswith("DONE "):
+            if grace:
+                time.sleep(float(grace))  # deferred work the test started, see _server_test_code
+            return out[5:]
+        if out.startswith("GONE"):
+            return "TIMEOUT: the test Script is gone (destroyed, or Play restarted) and never reported"
+        return out  # Studio's own words: an error is the result, never a reason to ask again
+    finally:
+        if not keep:
+            try:
+                s.luau(find + "if s then s:Destroy() end\nreturn 'OK'\n", datamodel)
+            except ForgeError:
+                pass  # Play or the connection ended, and the Script with it; the run's own answer matters
+
+
+def _run_hosted(s, src, attr, timeout, datamodel, ready=None, grace=0.0, keep=False, marker=None):
+    """Run `src` as a temporary Script in the game and return what it reported, as text."""
+    if timeout + grace > ONE_CALL_SECONDS:
+        return _run_polled(s, src, attr, timeout, datamodel, ready, grace, keep, marker)
+    return s.luau(_server_test_code(src, attr, timeout, datamodel, ready, grace, keep, marker), datamodel)
 
 
 def _classify(out):
@@ -1042,11 +1139,10 @@ def server_test(path, attr, timeout=120, studio_id=None, datamodel="Server", rea
         }
     run_id = _run_id()
     marker = "[rbforge] run %s begins: %s" % (run_id, os.path.basename(path)) if forensics else None
-    code = _server_test_code(src, attr, timeout, datamodel, ready_spec, float(grace), keep, marker)
 
     def go(s):
         try:
-            out = s.luau(code, datamodel)
+            out = _run_hosted(s, src, attr, timeout, datamodel, ready_spec, float(grace), keep, marker)
         except ForgeError as exc:
             if not forensics:
                 raise
@@ -1064,7 +1160,7 @@ def server_test(path, attr, timeout=120, studio_id=None, datamodel="Server", rea
 
     if session is not None:
         return go(session)
-    with Session(studio_id, timeout=timeout + float(grace) + 30) as s:
+    with Session(studio_id, timeout=_session_seconds(timeout + float(grace))) as s:
         preflight_play(s, (datamodel,))
         return go(s)
 
@@ -1074,7 +1170,7 @@ def _entry_keys(entry):
     script suffix (`Combat.server.luau` -> `Combat`)."""
     base = os.path.basename(entry["file"])
     keys = {entry["name"], base}
-    for suffix in _SCRIPT_SUFFIXES:
+    for suffix in rojo_tree.SCRIPT_SUFFIXES:
         if base.endswith(suffix):
             keys.add(base[: -len(suffix)])
             break
@@ -1220,7 +1316,7 @@ def run_suite(manifest, studio_id=None, report=None, forensics=False, only=None,
     `only` keeps the named suites; `suites` passes entries already loaded (and snapshotted)."""
     suites = suites if suites is not None else load_suite(manifest, only)
     longest = max(s["timeout"] + s["grace"] for s in suites)
-    with Session(studio_id, timeout=longest + 30) as sess:
+    with Session(studio_id, timeout=_session_seconds(longest)) as sess:
         preflight_play(sess, sorted({s["datamodel"] for s in suites}))
         results = _run_entries(sess, suites, forensics, report)
     failed = sum(1 for r in results if not r["passed"])
@@ -1299,7 +1395,7 @@ def run_streak(entries, repeat, restart=False, keep_going=False, studio_id=None,
     longest = max(e["timeout"] + e["grace"] for e in entries)
     batch = _run_id()
     runs = []
-    with Session(studio_id, timeout=max(longest, play_timeout) + 30) as sess:
+    with Session(studio_id, timeout=max(_session_seconds(longest), play_timeout + 30)) as sess:
         if not restart:
             preflight_play(sess, dms)
         for i in range(1, repeat + 1):

@@ -4,10 +4,11 @@
 -- purpose: Placement audit of a built world: anchored pieces with nothing under or beside them (floating), pieces
 --   whose parts stand inside another piece's parts (a tent in a tower, stones through a wagon), and attachments
 --   far from their part (set by world position before they had a parent). A piece is a direct child of root, or
---   of a Folder under it. Every line names the piece and a position; every line is a lead, not a verdict. Names
---   in skip (Luau patterns) are left out of the floating check and every one is listed with the pattern that
---   matched, so a skip never hides silently. max caps the lines per section (0 = no cap); a capped section
---   says "N of M shown". Run after every world rebuild, then still look at a capture.
+--   of a Folder under it; an invisible part that does not collide (a trigger volume) is no piece and no support.
+--   Every line names the piece and a position; every line is a lead, not a verdict. Names in skip (Luau patterns)
+--   are left out of the floating check and every one is listed with the pattern that matched, so a skip never
+--   hides silently. max caps the lines per section (0 = no cap); a capped section says "N of M shown". Run after
+--   every world rebuild, then still look at a capture.
 local root = {{root}}
 local GAP, OVERLAP, REACH, MAX = {{gap}}, {{overlap}}, {{reach}}, {{max}}
 local SKIP = {{skip}}
@@ -48,7 +49,7 @@ collect(root)
 
 local function partsOf(piece)
 	local list = {}
-	if piece:IsA("BasePart") then
+	if piece:IsA("BasePart") and piece.Transparency < 1 then
 		table.insert(list, piece)
 	end
 	for _, d in piece:GetDescendants() do
@@ -86,6 +87,18 @@ local function shown(n)
 end
 
 -- 1. Floating: no ray below the footprint meets anything within GAP, and nothing touches the box ----
+local function ghost(part)
+	return part.Transparency >= 1 and not part.CanCollide -- a trigger volume holds nothing up
+end
+local function below(from, reach, params, ignored)
+	local hit = workspace:Raycast(from, Vector3.new(0, -reach, 0), params)
+	while hit and ghost(hit.Instance) do
+		table.insert(ignored, hit.Instance)
+		params.FilterDescendantsInstances = ignored
+		hit = workspace:Raycast(from, Vector3.new(0, -reach, 0), params)
+	end
+	return hit
+end
 local floating, skippedNames = {}, {}
 for _, piece in pieces do
 	breathe()
@@ -98,13 +111,14 @@ for _, piece in pieces do
 			local cf, size = boxOf(piece)
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = { piece }
+			local ignored = { piece }
+			params.FilterDescendantsInstances = ignored
 			local bottom = cf.Position - Vector3.new(0, size.Y / 2, 0)
 			local hx, hz = size.X * 0.4, size.Z * 0.4
 			local held = false
 			for _, o in { Vector3.zero, cf.RightVector * hx, -cf.RightVector * hx, cf.LookVector * hz, -cf.LookVector * hz } do
 				local from = bottom + Vector3.new(o.X, 0.5, o.Z)
-				if workspace:Raycast(from, Vector3.new(0, -(GAP + 0.5), 0), params) then
+				if below(from, GAP + 0.5, params, ignored) then
 					held = true
 					break
 				end
@@ -114,10 +128,12 @@ for _, piece in pieces do
 				local overlapParams = OverlapParams.new()
 				overlapParams.FilterType = Enum.RaycastFilterType.Exclude
 				overlapParams.FilterDescendantsInstances = { piece }
-				held = #workspace:GetPartBoundsInBox(cf, size + Vector3.new(GAP, GAP, GAP) * 2, overlapParams) > 0
+				for _, near in workspace:GetPartBoundsInBox(cf, size + Vector3.new(GAP, GAP, GAP) * 2, overlapParams) do
+					held = held or not ghost(near)
+				end
 			end
 			if not held then
-				local hit = workspace:Raycast(bottom, Vector3.new(0, -2000, 0), params)
+				local hit = below(bottom, 2000, params, ignored)
 				local drop = hit and (bottom.Y - hit.Position.Y) or math.huge
 				table.insert(floating, { piece = piece, at = bottom, drop = drop })
 			end

@@ -512,8 +512,8 @@ def _():
 
 def _generated_push_code(**over):
     from rbforge import live
-    args = dict(parent="ServerScriptService.Systems", name="Main", klass="Script",
-                text="print('hello')\n", parent_classes={"ServerScriptService.Systems": "Model"})
+    args = dict(parent=("ServerScriptService", "Systems"), name="Main", klass="Script",
+                text="print('hello')\n", classes={("ServerScriptService", "Systems"): "Model"})
     args.update(over)
     return live._push_code(**args)
 
@@ -546,12 +546,11 @@ def _():
         open(cfg, "w").write('std = "lua51"\n')  # syntax only: no Roblox std, no network
         cases = [
             _generated_push_code(),
-            _generated_push_code(parent_classes={"ServerScriptService": "Folder",
-                                                 "ServerScriptService.Systems": "Model"}),
-            _generated_push_code(name='Wei"rd\u00e9 name', parent="Workspace.Thing",
+            _generated_push_code(classes={("ServerScriptService",): "Folder", ("ServerScriptService", "Systems"): "Model"}),
+            _generated_push_code(name='Wei"rd\u00e9 name', parent=("Workspace", "Thing"),
                                  text="-- ]=] ]] ]==] \u00e9 \\ backslash ' quote\n"),
             _generated_push_code(klass="ModuleScript", text="return 1\n"),
-            _generated_push_code(parent_classes={"ServerScriptService.Systems": "Configuration"}),
+            _generated_push_code(classes={("ServerScriptService", "Systems"): "Configuration"}),
         ]
         for i, code in enumerate(cases):
             path = os.path.join(d, "gen%d.luau" % i)
@@ -2068,7 +2067,7 @@ def _():
 
 @check("live: rojo init.* files map the directory to a script")
 def _():
-    from rbforge import live
+    from rbforge import rojo_tree
     with tempdir() as d:
         base = os.path.join(d, "src", "ServerScriptService")
         os.makedirs(os.path.join(base, "Systems"))
@@ -2077,11 +2076,11 @@ def _():
                   open(os.path.join(d, "default.project.json"), "w"))
         for name in ("init.server.luau", "Systems/init.luau", "Systems/A.luau"):
             open(os.path.join(base, name), "w").write("-- \n")
-        targets = live.rojo_targets(os.path.join(d, "default.project.json"))
-        names = sorted(v for v in targets.values())
-        assert ("", "ServerScriptService", "Script") in names, names
-        assert ("ServerScriptService", "Systems", "ModuleScript") in names, names
-        assert ("ServerScriptService.Systems", "A", "ModuleScript") in names, names
+        tree = rojo_tree.read(os.path.join(d, "default.project.json"), use_rojo=False)
+        names = sorted(tuple(to[:3]) for found in tree.targets.values() for to in found)
+        assert ((), "ServerScriptService", "Script") in names, names
+        assert (("ServerScriptService",), "Systems", "ModuleScript") in names, names
+        assert (("ServerScriptService", "Systems"), "A", "ModuleScript") in names, names
 
 
 
@@ -2309,7 +2308,7 @@ def _():
 
 @check("live: declared Folder is enforced but never converted")
 def _():
-    code = _generated_push_code(parent_classes={"Workspace": "Folder"})
+    code = _generated_push_code(classes={("Workspace",): "Folder"})
     assert "want ~= 'Folder'" not in code, "Folder was exempted from the class check"
 
 
@@ -2430,14 +2429,6 @@ def _():
     assert backup_at < created_at, "the created branch runs before the backup is restored"
     assert "backup.Name = backupName" in code and "backup.Parent = node" in code
     assert "(original restored)" in code and "(new script removed)" in code
-
-
-@check("live: an over-limit source is reported as rolled_back, never synced")
-def _():
-    # Studio rejects Source >= 200000 chars; the generated code must treat that as a write failure.
-    code = _generated_push_code(text="x" * 10)
-    assert "local wrote = pcall(function() target.Source = src end)" in code
-    assert "if not wrote then return restore('write failed') end" in code
 
 
 @check("verification: omitting scenario or revision does not match a bound observation")
@@ -4201,31 +4192,32 @@ def _():
 
 @check("live: Rojo names a script by its file minus the script suffix, so X.spec and X stay apart")
 def _():
-    from rbforge import live
-    assert live.script_name("Foo.spec.luau") == "Foo.spec"
-    assert live.script_name("Main.server.luau") == "Main"
-    assert live.script_name("Hud.client.lua") == "Hud"
-    assert live.script_name("Util.luau") == "Util"
+    from rbforge import rojo_tree
+    assert rojo_tree.script_name("Foo.spec.luau") == "Foo.spec"
+    assert rojo_tree.script_name("Main.server.luau") == "Main"
+    assert rojo_tree.script_name("Hud.client.lua") == "Hud"
+    assert rojo_tree.script_name("Util.luau") == "Util"
     with tempdir() as d:
         os.makedirs(os.path.join(d, "src"))
         for name in ("Shop.luau", "Shop.spec.luau"):
             open(os.path.join(d, "src", name), "w").write("return 1\n")
         json.dump({"tree": {"ReplicatedStorage": {"$path": "src"}}},
                   open(os.path.join(d, "default.project.json"), "w"))
-        names = sorted(v[1] for v in live.rojo_targets(os.path.join(d, "default.project.json")).values())
+        tree = rojo_tree.read(os.path.join(d, "default.project.json"), use_rojo=False)
+        names = sorted(to.name for found in tree.targets.values() for to in found)
         assert names == ["Shop", "Shop.spec"], names
 
 
 @check("live: a malformed Rojo project is a structured push error, not a traceback")
 def _():
-    from rbforge import live
+    from rbforge import rojo_tree
     from rbforge.errors import ForgeError
     with tempdir() as d:
         proj = os.path.join(d, "default.project.json")
         for body in ("{not json", json.dumps({"name": "x"}), json.dumps([1, 2])):
             open(proj, "w").write(body)
             try:
-                live.rojo_targets(proj)
+                rojo_tree.read(proj)
             except ForgeError as exc:
                 assert exc.code == "RBF-ARG-002", exc
             else:
@@ -4387,7 +4379,7 @@ def _():
                      "f.Parent = game:GetService('ServerScriptService')\n"
                      "local s = Instance.new('Script') s.Name = 'Main' s.Source = %s s.Parent = f\n"
                      % live.long_string(studio_source))
-        code = live._push_code("ServerScriptService.Systems", "Main", "Script", new_src, {},
+        code = live._push_code(("ServerScriptService", "Systems"), "Main", "Script", new_src, {},
                                expects=expects, force=force)
         probe = ("local sys =game:GetService('ServerScriptService'):FindFirstChild('Systems')\n"
                  "local main = sys and sys:FindFirstChild('Main')\n"

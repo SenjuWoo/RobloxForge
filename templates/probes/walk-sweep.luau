@@ -4,8 +4,10 @@
 -- purpose: Walkability sweep of an area: a grid of downward rays (every step studs over size, from top above center)
 --   that see what a character stands on (CanCollide respected, the collision group a character's ray uses). Reports,
 --   largest first: HOLES (no ground within depth), STEPS (neighbouring ground differs by more than stepLimit and at
---   most wall studs: too high to walk up, too low to be a deliberate wall), and STEEP ground (normal over the slope
---   limit; slope=0 reads StarterPlayer.CharacterMaxSlopeAngle, the value Humanoid.MaxSlopeAngle starts from).
+--   most wall studs after the slope between the two points is taken off: too high to walk up, too low to be a
+--   deliberate wall), and STEEP ground (normal over the slope limit; slope=0 reads
+--   StarterPlayer.CharacterMaxSlopeAngle, the value Humanoid.MaxSlopeAngle starts from). A smooth slope, however
+--   high, is judged by STEEP only. Water is looked through to the ground under it, and those points are counted.
 --   Height differences over wall are counted as walls, not listed. Set stepLimit to what your character climbs;
 --   the engine documents no step height. Every line is a lead with a position: look at it before you change it.
 local Players = game:GetService("Players")
@@ -37,23 +39,31 @@ params.FilterType = Enum.RaycastFilterType.Exclude
 params.FilterDescendantsInstances = exclude
 params.RespectCanCollide = true
 params.CollisionGroup = GROUP
+params.IgnoreWater = false
 
 local nx = math.max(1, math.floor(SIZE.X / STEP) + 1)
 local nz = math.max(1, math.floor(SIZE.Z / STEP) + 1)
 local x0, z0 = CENTER.X - SIZE.X / 2, CENTER.Z - SIZE.Z / 2
-local height, angle = {}, {}
+local height, angle, normal = {}, {}, {}
 local function key(i, j)
 	return i * 100000 + j
 end
-local hits = 0
+local hits, wet = 0, 0
 for i = 0, nx - 1 do
 	for j = 0, nz - 1 do
 		breathe()
 		local origin = Vector3.new(x0 + i * STEP, CENTER.Y + TOP, z0 + j * STEP)
 		local r = workspace:Raycast(origin, Vector3.new(0, -DEPTH, 0), params)
+		if r and r.Material == Enum.Material.Water then
+			wet += 1
+			params.IgnoreWater = true
+			r = workspace:Raycast(origin, Vector3.new(0, -DEPTH, 0), params)
+			params.IgnoreWater = false
+		end
 		if r then
 			hits += 1
 			height[key(i, j)] = r.Position.Y
+			normal[key(i, j)] = r.Normal
 			angle[key(i, j)] = math.deg(math.acos(math.clamp(r.Normal.Y, -1, 1)))
 		end
 	end
@@ -76,7 +86,12 @@ for i = 0, nx - 1 do
 				local i2, j2 = i + d[1], j + d[2]
 				local h2 = (i2 < nx and j2 < nz) and height[key(i2, j2)] or nil
 				if h2 ~= nil then
-					local dy = math.abs(h2 - h)
+					-- The height change the surface itself does not explain, by the slope at either point: a 45
+					-- degree hill rises a full STEP between two samples and is no step.
+					local function rest(n)
+						return math.abs(h2 - h + (n.X * d[1] + n.Z * d[2]) / math.max(n.Y, 0.02) * STEP)
+					end
+					local dy = math.min(rest(normal[k]), rest(normal[key(i2, j2)]))
 					if dy > WALL then
 						walls += 1
 					elseif dy > STEP_LIMIT then
@@ -133,7 +148,7 @@ end
 
 local out = {
 	string.format(
-		"WALK-SWEEP %gx%g studs at (%.0f, %.0f, %.0f), step %g, group %s: %d points, %d with ground (%.0f%%); slope limit %.0f, step limit %g, wall %g",
+		"WALK-SWEEP %gx%g studs at (%.0f, %.0f, %.0f), step %g, group %s: %d points, %d with ground (%.0f%%), %d under water; slope limit %.0f, step limit %g, wall %g",
 		SIZE.X,
 		SIZE.Z,
 		CENTER.X,
@@ -144,6 +159,7 @@ local out = {
 		nx * nz,
 		hits,
 		100 * hits / (nx * nz),
+		wet,
 		SLOPE,
 		STEP_LIMIT,
 		WALL

@@ -2,7 +2,8 @@
 -- Floating-geometry proof. Paste into execute_luau (Edit or Server) or run from a test Script.
 -- Union-find over every queryable BasePart in ROOT: parts whose boxes touch within MARGIN join one component.
 -- Anything outside the component that contains ANCHOR is floating. Target: floating == 0.
--- Mark invisible carriers (SurfaceGui text planes, trigger volumes) CanQuery = false so they are ignored.
+-- Invisible carriers (SurfaceGui text planes, trigger volumes) are ignored when CanCollide and CanQuery are both
+-- false; CanQuery = false alone changes nothing on a part that collides.
 local ROOT_NAME = "POI_Name" -- model to check
 local ANCHOR_NAME: string? = nil -- part that is "the ground" (defaults to the model's PrimaryPart)
 local MARGIN = 0.25
@@ -11,7 +12,7 @@ local root = assert(workspace:FindFirstChild(ROOT_NAME, true), ROOT_NAME .. " mi
 local parts: { BasePart } = {}
 local index: { [BasePart]: number } = {}
 for _, d in root:GetDescendants() do
-	if d:IsA("BasePart") and d.CanQuery then
+	if d:IsA("BasePart") and (d.CanCollide or d.CanQuery) then
 		table.insert(parts, d)
 		index[d] = #parts
 	end

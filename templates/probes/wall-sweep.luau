@@ -6,7 +6,9 @@
 --   each side toward its middle, respecting CanCollide and the collision group a character uses. WALK-THROUGH: a
 --   visible surface where those rays pass with nothing blocking (no collider of its own and no invisible collider
 --   around it). THIN: colliders thinner than thin studs across a body-height face (fast movers and ragdolls tunnel
---   through them). Ranked by face area. skip takes Luau name patterns (foliage, VFX); every skip is counted.
+--   through them). Ranked by face area. Height is measured along the world's up axis whichever way the part is
+--   turned; a part that leans more than about 18 degrees (a roof, a ramp) is not judged, only counted. skip takes
+--   Luau name patterns (foliage, VFX); every skip is counted.
 local Players = game:GetService("Players")
 local root = {{root}}
 local HEIGHTS, THIN, MIN = {{heights}}, {{thin}}, {{minSize}}
@@ -53,21 +55,33 @@ params.FilterDescendantsInstances = exclude
 params.RespectCanCollide = true
 params.CollisionGroup = GROUP
 
-local through, thin, checked, skips = {}, {}, 0, 0
+local through, thin, checked, skips, leaning = {}, {}, 0, 0, 0
 for _, part in root:GetDescendants() do
 	if part:IsA("BasePart") and not part:IsA("Terrain") and part.Transparency < 1 and not moving(part) then
-		local s = part.Size
+		local cf = part.CFrame
+		local axes = { { cf.RightVector, part.Size.X }, { cf.UpVector, part.Size.Y }, { cf.LookVector, part.Size.Z } }
+		table.sort(axes, function(a, b)
+			return math.abs(a[1].Y) > math.abs(b[1].Y)
+		end)
+		local up, side, front = axes[1], axes[2], axes[3]
+		local tall = 0
+		for _, axis in axes do
+			tall += math.abs(axis[1].Y) * axis[2]
+		end
+		-- s: the part as it stands, Y up
+		local s = Vector3.new(side[2], tall, front[2])
 		if s.Y >= MIN and math.max(s.X, s.Z) >= MIN then
 			if skipped(part.Name) then
 				skips += 1
+			elseif math.abs(up[1].Y) < 0.95 then
+				leaning += 1 -- level rays run along it or pass under it: they prove nothing here
 			else
 				checked += 1
 				breathe()
-				local cf = part.CFrame
 				local bottom = part.Position.Y - s.Y / 2
 				local passed, total = 0, 0
-				for _, axis in { { cf.RightVector, s.X, s.Z }, { cf.LookVector, s.Z, s.X } } do
-					local dir, depth, width = axis[1], axis[2], axis[3]
+				for _, axis in { { side[1], s.X, s.Z }, { front[1], s.Z, s.X } } do
+					local dir, depth, width = (axis[1] * Vector3.new(1, 0, 1)).Unit, axis[2], axis[3]
 					-- only faces wide enough to be walked into
 					if width >= MIN then
 						for _, sign in { 1, -1 } do
@@ -105,12 +119,13 @@ end)
 
 local out = {
 	string.format(
-		"WALL-SWEEP under %s, group %s, heights %s: %d surfaces checked, %d skipped by name; %d walk-through, %d thin",
+		"WALL-SWEEP under %s, group %s, heights %s: %d surfaces checked, %d skipped by name, %d leaning not judged; %d walk-through, %d thin",
 		root:GetFullName(),
 		GROUP,
 		table.concat(HEIGHTS, "/"),
 		checked,
 		skips,
+		leaning,
 		#through,
 		#thin
 	),

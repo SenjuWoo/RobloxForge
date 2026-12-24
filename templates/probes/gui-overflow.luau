@@ -1,5 +1,6 @@
 -- probe: gui-overflow
 -- datamodel: any
+-- play: Client
 -- params: root=workspace
 -- purpose: Find SurfaceGui/BillboardGui content drawn outside its canvas (ClipsDescendants is false by default, so
 --   oversized children paint in mid-air, one-sided) and AlwaysOnTop SurfaceGuis (did not render in testing).

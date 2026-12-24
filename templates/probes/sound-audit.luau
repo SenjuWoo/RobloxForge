@@ -1,20 +1,24 @@
 -- probe: sound-audit
 -- datamodel: Client
--- params: seconds=30 listen=2 extra=""
--- purpose: Which sounds will actually play? Collects every sound id the place refers to (Sound and AudioPlayer
---   instances, rbxasset:// files named in script sources, and `extra`: a comma-separated string or a table of ids,
---   e.g. extra=require(game.ReplicatedStorage.Shared.Ids).Audio), waits up to `seconds` for them to load, plays each
---   very quietly for `listen` seconds and reports the ones that never load, with the engine's reason, and the ones
---   that load but give no sound. A missing sound raises no error in the game - it is just silent - and an upload can
---   be refused by moderation hours after it succeeded, so run this in Play before every release: uploaded sounds do
---   not load in Edit. It also flags rbxasset:// files that are not stock Roblox content: those live in the versioned
---   Studio install folder, vanish on every Studio update and never exist for real players.
+-- params: seconds=30 listen=2 extra="" lookups=60
+-- purpose: Which sounds will actually play? Collects the sound ids the place refers to: Sound and AudioPlayer
+--   instances, rbxasset:// files and rbxassetid:// ids written in scripts, and `extra` (a comma-separated string or
+--   a table of ids, e.g. extra=require(game.ReplicatedStorage.Shared.Ids).Audio; bare numbers in a config are only
+--   found this way). An id in a script can be any asset, so each is looked up once on the web, lines that mention
+--   sound first, at most `lookups` of them; the rest is counted as not classified. The probe waits up to `seconds`
+--   for the sounds to load, plays each very quietly for `listen` seconds and reports the ones that never load, with
+--   the engine's reason, and the ones that load but give no sound. A missing sound raises no error in the game - it
+--   is just silent - and an upload can be refused by moderation hours after it succeeded, so run this in Play before
+--   every release: uploaded sounds do not load in Edit. It also flags rbxasset:// files that are not stock Roblox
+--   content: those live in the versioned Studio install folder, vanish on every Studio update and never exist for
+--   real players.
 local SoundService = game:GetService("SoundService")
 local LogService = game:GetService("LogService")
 local running = game:GetService("RunService"):IsRunning()
 local EXTRA = {{extra}}
 local ids, order = {}, {}
-local function add(id)
+local from = { instances = 0, scripts = 0, extra = 0 }
+local function add(id, source)
 	if type(id) == "number" then
 		id = "rbxassetid://" .. string.format("%.0f", id)
 	end
@@ -28,16 +32,18 @@ local function add(id)
 	if id ~= "" and not ids[id] then
 		ids[id] = true
 		order[#order + 1] = id
+		from[source] += 1
 	end
 end
+local likely, other, noted = {}, {}, {} -- rbxassetid:// ids written in scripts
 local roots = { workspace, SoundService, game:GetService("ReplicatedStorage"), game:GetService("ReplicatedFirst"),
 	game:GetService("StarterGui"), game:GetService("StarterPack"), game:GetService("StarterPlayer") }
 for _, root in roots do
 	for _, d in root:GetDescendants() do
 		if d:IsA("Sound") then
-			add(d.SoundId)
+			add(d.SoundId, "instances")
 		elseif d:IsA("AudioPlayer") then
-			add(d.Asset)
+			add(d.Asset, "instances")
 		elseif d:IsA("LuaSourceContainer") then
 			local ok, src = pcall(function()
 				return d.Source
@@ -45,7 +51,17 @@ for _, root in roots do
 			if ok and type(src) == "string" then
 				for _, ext in { "wav", "mp3", "ogg" } do
 					for id in src:gmatch("rbxasset://[%w_/%.%- ]+%." .. ext) do
-						add(id)
+						add(id, "scripts")
+					end
+				end
+				for line in src:gmatch("[^\n]+") do
+					local words = line:lower()
+					local sounds = words:find("sound") or words:find("audio") or words:find("music") or words:find("sfx")
+					for id in line:gmatch("rbxassetid://%d+") do
+						if not noted[id] then
+							noted[id] = true
+							table.insert(if sounds then likely else other, id)
+						end
 					end
 				end
 			end
@@ -54,12 +70,39 @@ for _, root in roots do
 end
 if type(EXTRA) == "table" then
 	for _, id in EXTRA do
-		add(id)
+		add(id, "extra")
 	end
 else
 	for id in string.gmatch(EXTRA, "[^,]+") do
-		add(id)
+		add(id, "extra")
 	end
+end
+local asked, unsure = 0, 0
+for _, list in { likely, other } do
+	for _, id in list do
+		if ids[id] then
+			continue
+		end
+		local ok, info = false, nil
+		if asked < {{lookups}} then
+			asked += 1
+			ok, info = pcall(function()
+				return game:GetService("MarketplaceService"):GetProductInfoAsync(tonumber(id:match("%d+")))
+			end)
+		end
+		if not ok then
+			unsure += 1
+		elseif info.AssetTypeId == Enum.AssetType.Audio.Value then
+			add(id, "scripts")
+		end
+	end
+end
+local unclassified = string.format(
+	"%d id(s) in scripts not classified (over lookups={{lookups}}, or the lookup failed): raise lookups or pass the sounds in extra",
+	unsure)
+if #order == 0 then
+	return "NO SOUND IDS FOUND, so nothing was checked: run where the sounds exist, or pass them, e.g. extra=require(path.to.config).Audio"
+		.. (if unsure > 0 then "\n" .. unclassified else "")
 end
 
 local probes, loudest = {}, {}
@@ -140,6 +183,10 @@ for _, id in order do
 	probes[id]:Destroy()
 end
 local out = { string.format("%d sound ids after %.1f s: %d load, %d do NOT load, %d heard", #order, took, count, #missing, heard) }
+out[#out + 1] = string.format("found on Sound/AudioPlayer instances %d, in scripts %d, in extra %d", from.instances, from.scripts, from.extra)
+if unsure > 0 then
+	out[#out + 1] = unclassified
+end
 if not running then
 	out[#out + 1] = "NOT IN PLAY: uploaded sounds do not load in Edit, so nothing below proves one is broken. Start Play and run this on the Client."
 end

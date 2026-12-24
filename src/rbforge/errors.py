@@ -12,7 +12,7 @@ Codes are stable strings; agents may branch on them.
     RBF-TYPES-*    Roblox type definitions for luau-lsp (download / digest)
     RBF-VERIFY-*   verification contract / receipts
     RBF-AGENT-*    agent config + skill installation
-    RBF-SAVE-*     save refused: the place holds test state (save-check)
+    RBF-SAVE-*     not saved: test state in the place (save-check), a playtest, or Studio's own answer
     RBF-CAPTURE-*  screen capture failed or looked blank
     RBF-ARG-*      caller supplied bad input
 """

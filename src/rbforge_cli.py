@@ -206,7 +206,9 @@ def build_parser():
     p_probe.add_argument("--full", action="store_true",
                          help="list: every probe with its parameters and full purpose (default: brief)")
     p_probe.add_argument("--run", action="store_true", help="run it in Studio now (official MCP) and print the result")
-    p_probe.add_argument("--dm", choices=["Edit", "Client", "Server"], help="datamodel for --run (default: the probe's)")
+    p_probe.add_argument("--dm", choices=["Edit", "Client", "Server"],
+                         help="datamodel for --run (default: the probe's own; one that runs anywhere takes Edit, and "
+                              "during a playtest the running game: Server or Client, named on stderr)")
     p_probe.add_argument("--studio", help="Studio id for --run (auto when one Studio is open)")
 
     p_push = sub.add_parser("push", help="set Studio script sources from disk via the official MCP, checksum-verified")
@@ -225,7 +227,9 @@ def build_parser():
     p_exec.add_argument("--shared", action="store_true",
                         help="run inside the running game (Play), sharing its module cache, so require() "
                              "returns the game's own module state; --dm Server (default) or Client")
-    p_exec.add_argument("--timeout", type=int, default=60, help="with --shared: seconds to wait for the value")
+    p_exec.add_argument("--timeout", type=int, default=None,
+                        help="seconds before the code is stopped: default 300, at most 900 (Studio's limit for one "
+                             "call); with --shared default 60, no upper limit")
 
     p_cap = sub.add_parser("capture", help="capture named views of the Studio viewport to files: brings Studio "
                                            "forward, places the camera, waits, captures, flags blank frames")
@@ -623,6 +627,9 @@ def _dispatch(args):
         if args.run:
             from rbforge import live
             out = live.run_probe(args.name, probes.parse_sets(args.set), args.dm, args.studio)
+            state = {True: "a playtest is running; --dm Edit|Client|Server chooses another", False: "no playtest",
+                     None: "Studio did not say whether a playtest runs"}[out["playing"]]
+            print("ran in %s (%s)" % (out["datamodel"], state), file=sys.stderr)
             print(out["output"])
             return ExitCode.OK
         res = probes.render(args.name, probes.parse_sets(args.set))
@@ -641,9 +648,11 @@ def _dispatch(args):
 
     if args.cmd == "exec":
         from rbforge import live
+        if args.timeout is not None and args.timeout <= 0:
+            raise ForgeError("RBF-ARG-002", "--timeout %d is not a positive number of seconds" % args.timeout)
         if args.shared:
             print(live.run_shared(args.file, "Server" if args.dm == "Edit" else args.dm, args.studio,
-                                  args.timeout))
+                                  args.timeout or 60))
             return ExitCode.OK
         try:
             src = live._read_source(args.file, "Luau file")
@@ -654,7 +663,7 @@ def _dispatch(args):
                   "module, not the running game's state. For the game's own state use `rbforge exec FILE "
                   "--shared` (in Play), or a Studio-only dev bridge (`rbforge templates dev-bridge`).",
                   file=sys.stderr)
-        out = live.run_file(args.file, args.dm, args.studio)
+        out = live.run_file(args.file, args.dm, args.studio, args.timeout or live.LUAU_SECONDS)
         if out is not None and str(out) != "":
             print(out)
         # A script with no `return` comes back as "nil" (Studio, 2026-11-26) or as nothing: stdout keeps what

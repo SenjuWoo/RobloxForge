@@ -65,7 +65,7 @@ def _live_scripted_session(answers):
 
 @check("live: push ALL whose $path does not exist is an error naming it, not 0 pushed / exit 0")
 def _():
-    from rbforge import live
+    from rbforge import live, rojo_tree
     orig = live.Session
     live.Session = _fake_session("UNVERIFIED", _EDIT_STATE)  # never reached by the fixed code
     try:
@@ -80,8 +80,9 @@ def _():
             # The {"optional": dir} form maps when present and is skipped quietly when absent.
             proj = _live_project(d, {"ServerScriptService": {"$path": {"optional": "source"}},
                                      "ReplicatedStorage": {"$path": {"optional": "nowhere"}}}, {})
-            targets = live.rojo_targets(proj)
-            assert [v[1] for v in targets.values()] == ["A"], targets
+            for use_rojo in (False, True):
+                targets = rojo_tree.read(proj, use_rojo).targets
+                assert [to.name for found in targets.values() for to in found] == ["A"], targets
     finally:
         live.Session = orig
 
@@ -314,7 +315,7 @@ def _():
                  "f.Parent = game:GetService('ServerScriptService')\n"
                  "local old = Instance.new('%s') old.Name = 'Main' old.Parent = f\n"
                  "local kid = Instance.new('Folder') kid.Name = 'Kid' kid.Parent = old\n" % old_class)
-        code = live._push_code("ServerScriptService.Systems", "Main", "Script", "return 2\n", {})
+        code = live._push_code(("ServerScriptService", "Systems"), "Main", "Script", "return 2\n", {})
         probe = ("local b = game:GetService('ServerStorage'):FindFirstChild('rbforge_backups')\n"
                  "local kept = {}\n"
                  "if b then for _, c in b:GetChildren() do table.insert(kept, c.Name .. '|' .. c.ClassName) end end\n"

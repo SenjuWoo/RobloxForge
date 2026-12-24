@@ -113,6 +113,8 @@ publishes, so players see nothing until the owner publishes.
 | `Busy` | a playtest, save or publish is running; retry after it ends (stop the playtest first) |
 | `Failed` | `message` says why |
 
+A reply is not a save: only the first two leave the place written. `rbforge save` exits 5 on the others.
+
 Call it when the owner asks to save, or at the end of a change they asked to
 have saved. Not after every edit: each cloud save adds a version. `notes` labels
 the version only when asked; `notesSaved: false` does not mean the save failed,
@@ -167,6 +169,14 @@ without it the selected rig is used, or a default rig is inserted.
 - **`execute_luau` returns only the script's return value.** A script with no `return` comes back as
   the text `nil`, and `print()` output goes to Studio's console, not to the caller (live 2026-11-26).
   End a diagnostic with `return <value>`; `rbforge exec` notes a missing return on stderr.
+- **`execute_luau` stops its code after 300 s unless `timeout` says otherwise, and 900 s is the most it
+  takes** (tool schema). A client that gives up earlier leaves the code running in Studio: look at the place
+  before you send the same build again. `rbforge exec` sends the limit itself (`--timeout`, default 300) and
+  waits a little longer than Studio does. Longer work: several files, or a Script in Play that many short
+  calls ask about, which is what `rbforge servertest` and `rbforge exec --shared` do above 240 s.
+- **During a playtest, `Edit` answers with the editor's own state.** Its frame time, player list and
+  interface are not the running game's. Read those in `Client` or `Server`; `rbforge probe NAME --run` picks
+  the running game during Play and names the datamodel it used on stderr.
 - **`PivotTo` takes a CFrame**, not a Vector3:
   `part:PivotTo(CFrame.new(Vector3.new(x, y, z)))`.
 - **`multi_edit` with a nonexistent path CREATES the script**; pass `className`
