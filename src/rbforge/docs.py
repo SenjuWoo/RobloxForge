@@ -341,7 +341,7 @@ def _content_root():
 
 def _iter_doc_files():
     root = _content_root()
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in paths.walk(root):
         dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
         for name in filenames:
             if name.lower().endswith(_MD_EXT):

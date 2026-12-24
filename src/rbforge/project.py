@@ -7,6 +7,7 @@ official MCP instead of pretending.
 import os
 import re
 
+from . import paths
 from .errors import ForgeError
 
 _LUAU_EXTS = (".lua", ".luau")
@@ -19,7 +20,7 @@ def detect(path):
                          hint="pass the project root, the folder with default.project.json: rbforge audit <dir>")
     rojo = os.path.join(path, "default.project.json")
     if not os.path.isfile(rojo):
-        rojo = next((os.path.join(path, name) for name in os.listdir(path)
+        rojo = next((os.path.join(path, name) for name in sorted(os.listdir(path))
                      if name.endswith(".project.json")), None)
     style = "rojo" if rojo else "studio-native"
     return {"path": os.path.abspath(path), "style": style,
@@ -139,7 +140,7 @@ def shipped_sources(root, files=None):
 
 
 def _walk_sources(path):
-    for dirpath, dirnames, filenames in os.walk(path):
+    for dirpath, dirnames, filenames in paths.walk(path):
         dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
         for name in filenames:
             if name.lower().endswith(_LUAU_EXTS) or name.endswith((".server.lua",
@@ -204,7 +205,7 @@ def analyze(path=None):
 
 
 def _has_tests(det):
-    for dirpath, dirnames, filenames in os.walk(det["path"]):
+    for dirpath, dirnames, filenames in paths.walk(det["path"]):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for name in filenames:
             if "test" in name.lower() and (name.endswith(".lua") or

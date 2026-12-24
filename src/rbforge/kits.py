@@ -19,7 +19,7 @@ def kits_dir():
 
 def _files(root):
     out = []
-    for base, dirs, files in os.walk(root):
+    for base, dirs, files in paths.walk(root):
         dirs.sort()
         for f in sorted(files):
             full = os.path.join(base, f)

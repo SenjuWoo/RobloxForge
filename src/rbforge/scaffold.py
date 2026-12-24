@@ -175,7 +175,7 @@ def _starter_files():
     """(relative path, text) for every file of the starter kit."""
     root = starter_dir()
     out = []
-    for base, _dirs, names in os.walk(root):
+    for base, _dirs, names in paths.walk(root):
         for name in sorted(names):
             full = os.path.join(base, name)
             with open(full, encoding="utf-8") as fh:
@@ -212,7 +212,7 @@ _GAME_FILES = (".project.json", ".luau", ".lua", ".rbxl", ".rbxlx")
 def _game_file(path):
     """The first file that shows a game lives in `path`, else None. Folders whose name starts with a dot
     (.git, .claude, .vscode) are tool state: an agent's installed skills hold .luau files too."""
-    for base, dirs, names in os.walk(path):
+    for base, dirs, names in paths.walk(path):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         for name in sorted(names):
             if name.lower().endswith(_GAME_FILES):

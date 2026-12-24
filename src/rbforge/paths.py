@@ -116,6 +116,14 @@ def replace(src, dst, attempts=10, pause=0.1):
             time.sleep(pause)
 
 
+def walk(top):
+    """os.walk in name order. The disk's own order differs between systems, and so would every report."""
+    for base, dirs, files in os.walk(top):
+        dirs.sort()
+        files.sort()
+        yield base, dirs, files
+
+
 def which(exe):
     """shutil.which, but also honours PATHEXT quirks and returns None quietly."""
     import shutil

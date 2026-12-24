@@ -25,6 +25,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import luau_text
+from . import paths
 from . import project as project_mod
 from . import rojo_tree
 from . import traps
@@ -91,7 +92,7 @@ def _run(argv, cwd, timeout=180):
 
 def _luau_files(root):
     out = []
-    for base, dirs, files in os.walk(root):
+    for base, dirs, files in paths.walk(root):
         dirs[:] = [d for d in dirs if d not in {".git", "Packages", "ServerPackages",
                                                 "node_modules", "DevPackages"}]
         for name in files:
@@ -109,7 +110,7 @@ def _skipped_dirs(root):
     """
     out = []
     root_abs = os.path.abspath(root)
-    for base, dirs, _files in os.walk(root_abs):
+    for base, dirs, _files in paths.walk(root_abs):
         keep = []
         for d in dirs:
             if d in (".git", "node_modules"):
@@ -652,7 +653,7 @@ def _anchor_leads(code, bare):
 
 def _mapped_paths(root):
     """Every `$path` of the Rojo projects at the root, or None when there is no project file."""
-    found, projects = [], [n for n in os.listdir(root) if n.endswith(".project.json")]
+    found, projects = [], sorted(n for n in os.listdir(root) if n.endswith(".project.json"))
 
     def walk(node):
         if isinstance(node, dict):

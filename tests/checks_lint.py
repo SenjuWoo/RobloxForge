@@ -346,6 +346,31 @@ def _():
         assert review.architecture(root)["findings"] == []
 
 
+@check("audit: the report is the same whatever order the disk lists files in")
+def _():
+    from rbforge import audit
+    real = os.walk
+
+    def backwards(top, *args, **kwargs):
+        for base, dirs, files in real(top, *args, **kwargs):
+            dirs.sort(reverse=True)
+            files.sort(reverse=True)
+            yield base, dirs, files
+    with tempdir() as root:
+        for folder in ("a", "b"):
+            for name in ("One", "Two"):
+                path = os.path.join(root, "src", "server", folder, name + ".server.luau")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write("--!strict\nR.OnServerEvent:Connect(function(player, damage)\n\thit(damage)\nend)\n")
+        want = json.dumps(audit.audit(root))
+        os.walk = backwards
+        try:
+            assert json.dumps(audit.audit(root)) == want
+        finally:
+            os.walk = real
+
+
 @check("audit: a named or invoked handler shows its arguments, and a guard in the function it calls counts")
 def _():
     from rbforge import audit

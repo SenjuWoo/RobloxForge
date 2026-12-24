@@ -9,6 +9,8 @@ automatic. Nothing here claims a project is optimized; level C always requires a
 import os
 import re
 
+from . import paths
+
 # Each rule: id, level, premise words, source patterns, and why it fires.
 _RULES = (
     ("streaming", "B", ("large", "open world", "cities", "city", "districts", "district", "maps", "map", "island", "world"),
@@ -74,7 +76,7 @@ def _strip_comments(source):
 def _source_text(root):
     # All of it: a scan cut at a size limit read the first files only and still reported "scanned".
     chunks = []
-    for base, dirs, files in os.walk(root):
+    for base, dirs, files in paths.walk(root):
         dirs[:] = [d for d in dirs if d not in {".git", "Packages", "node_modules", "artifacts",
                                                 "backups", "DevPackages", "ServerPackages"}]
         for name in files:
