@@ -131,7 +131,7 @@ and `roblox-physics`.
 
 ```luau
 --!strict
--- Client: stream aim direction at most 20 times per second.
+-- Client: stream aim direction. 20 Hz is a starting point; raise it if the aim looks steppy to others.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -161,7 +161,7 @@ end)
 ```
 
 - Each message must make sense on its own (full value, not a delta), since earlier ones may be lost.
-- Keep payloads far below 1000 bytes.
+- A payload over 1000 bytes is dropped.
 
 ## Schema-driven networking (Zap / Blink style)
 

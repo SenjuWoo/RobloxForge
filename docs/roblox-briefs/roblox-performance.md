@@ -38,10 +38,17 @@ end)
 
 ## Targets
 
-- Client: 60 FPS on mid-range phones (≈16.6 ms/frame); many players are on low-end Android.
-- Server: heartbeat near 60 Hz; `Stats` (`workspace:GetRealPhysicsFPS()`, Dev Console Server Stats).
-- Memory: mobile clients crash from OOM first. Keep client memory well under ~1–1.5 GB on low-end
-  devices; watch `PlaceMemory`, `LuaHeap`, `GraphicsTexture`, `Sounds`, `Animation` categories.
+Pick the weakest device the game should support and measure there: the engine numbers below are caps, not goals.
+
+- Client: the default cap is 60 FPS (16.67 ms per frame); players on Windows can raise it to 240. Studio skews
+  the numbers, so read them in the client.
+- Server: heartbeat is capped at 60 Hz, so a lower one is a server that cannot keep up (Dev Console → Server Jobs
+  → Heartbeat, or `workspace:GetRealPhysicsFPS()`). When it stays low after you cut the work, Extended Services for
+  Compute (paid) more than doubles the CPU per player; heavy server physics and server authority are the usual cases.
+- Server memory: 6.25 GiB + 100 MiB × the most players connected so far. Roblox advises staying below 50% of it.
+- Client memory: there is no published limit; mobile devices run out first. Look into it when a device you support
+  crashes or the crash rate passes 2–3% in the Performance dashboard. Watch the `PlaceMemory`, `LuaHeap`,
+  `GraphicsTexture`, `Sounds` and `Animation` categories.
 - Server OOM: `game.ServerLowMemoryWarning` fires (server only, live servers and Team Test, not Studio
   playtests) when memory leaves normal levels, then every 60 s while it stays high. Use it to free memory
   fast (destroy debris/effects, pause spawning, unload empty map areas) and log it; it frees nothing itself.
@@ -86,8 +93,8 @@ end)
 - Textures/images: reuse aggressively and size by measurement, not by rule - record memory and frame
   time at the resolution you ship, on the device tier you target (a 1024² texture is fine on desktop
   and wrong for a mobile crowd scene; 2048² can be right for one hero asset). `SurfaceAppearance` sparingly.
-- Enable streaming (`roblox-architecture`), `Model.LevelOfDetail = SLIM` for static models, and let
-  `StreamOutBehavior = Opportunistic` free memory.
+- Enable streaming, `Model.LevelOfDetail = SLIM` for anchored models that exist at edit time (conditions:
+  `roblox-architecture`, `references/streaming.md`), and let `StreamOutBehavior = Opportunistic` free memory.
 
 ## Physics
 

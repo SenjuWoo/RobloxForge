@@ -69,7 +69,7 @@ end)
 
 For per-frame visual changes, prefer computing `ClockTime` on each client from
 `workspace:GetServerTimeNow()` (no replication traffic, perfectly smooth). Local lights: `PointLight`,
-`SpotLight`, `SurfaceLight` — few with `Shadows = true`.
+`SpotLight`, `SurfaceLight`; the ones with `Shadows = true` cost the most.
 
 ## Terrain
 
@@ -95,6 +95,11 @@ terrain:FillCylinder(CFrame.new(-40, 5, 0), 20, 8, Enum.Material.Rock)
   for deterministic worlds; generate on the server or use Parallel Luau for heavy math.
 
 ## In-game solid modeling and destruction (GeometryService)
+
+Union, subtract and intersect on `Part` and `PartOperation` work in live games. With a `MeshPart` as input,
+and for sweep and fragment on anything, the docs still ask for the Studio beta **Solid Modeling On Meshes**
+(docs of 2026-12-24; the class page does not mention it), so check the current state before a design depends
+on it. What works without it: `SubtractAsync` on Parts, or a model broken into pieces in advance and swapped in.
 
 ```luau
 --!strict
@@ -128,6 +133,8 @@ return carve
 - `UnionAsync`, `IntersectAsync`, `SubtractAsync` return new unparented parts; `FragmentAsync(part, sites)`
   shatters a part (Voronoi) using points from `GenerateFragmentSites`; `SweepPartAsync` extrudes a part
   along CFrames; `CalculateConstraintsToPreserve` keeps welds/constraints when replacing parts.
+- A mesh has to be watertight: closed, every edge shared by exactly two triangles, no self-intersection.
+  Otherwise the call usually fails. A mesh that looks different with `DoubleSided` on and off is only a shell.
 - Operations are expensive: run on the server, rate-limit, and pool/clean up fragments.
 
 ## ProceduralModel (parameter-driven models)
@@ -140,9 +147,10 @@ Creator Store procedural models are sandboxed automatically.
 ## Runtime meshes and images
 
 `AssetService:CreateEditableMesh()` / `CreateEditableMeshAsync(content)` and `CreateEditableImage` enable
-runtime geometry and pixel editing (deformable terrain chunks, painting, custom avatars). Published games
-require the owner to be ID + 13+ verified and **Enable Mesh / Image APIs** in Creator Dashboard; strict
-client memory budgets apply; only assets owned by/shared with the game owner can be loaded. Display via
+runtime geometry and pixel editing (deformable terrain chunks, painting, custom avatars). In published games they
+fail until **Enable Mesh / Image APIs** is on (Creator Dashboard → Configure → Settings, or Studio → Experience
+Settings → Security); strict client memory budgets apply; only assets owned by/shared with the game owner can be
+loaded. Display via
 `AssetService:CreateMeshPartAsync(Content.fromObject(editableMesh))`. For many vertices/faces use the
 EditableMesh **batch APIs** and parallel queries (released for live games) instead of per-element calls.
 Players can publish an `EditableImage` to their inventory from the server with

@@ -106,6 +106,13 @@ Standalone Luau runtime for scripts outside Roblox: build steps, place file mani
 (`@lune/roblox` reads/writes `.rbxl`/`.rbxm`), asset pipelines, running pure-Luau unit tests, calling
 Open Cloud with `@lune/net`. `lune run scripts/build`.
 
+## Studio from the command line
+
+`RobloxStudioBeta.exe` (Windows) and `RobloxStudio` (macOS) take documented arguments: `--task EditFile
+--localPlaceFile <file>` opens a place, `--task RunScript --runScriptFile <absolute path>` runs a script (see
+`roblox-testing`), and `--fullApi <file>` writes the full API surface as JSON and exits (`--api` and `--apiV2`
+for the other formats). Each call starts a Studio process of its own. Docs: `studio/cli.md`.
+
 ## roblox-ts
 
 If the repo has `tsconfig.json`, `package.json` with `roblox-ts` and `@rbxts/types`, write TypeScript:

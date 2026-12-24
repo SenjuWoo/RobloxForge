@@ -132,6 +132,7 @@ return publish
 
 | | DataStore | MemoryStore |
 | --- | --- | --- |
-| Durability | Persistent, versioned | Expires (≤ 45 days); evicted at quota |
+| Durability | Persistent, versioned | Every item expires (≤ 45 days) and only then goes away |
+| At the limit | Requests queue, then fail (errors 301-306) | Writes that grow memory fail until items expire or are removed |
 | Latency | Higher | Low |
 | Use | Player progress, purchases, anything valuable | Queues, live rankings, sessions, locks, caches |

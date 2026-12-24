@@ -1,14 +1,17 @@
 ---
 name: roblox-code-review
-description: Review Roblox/Luau code for exploits, data loss, memory leaks, performance problems, lifecycle bugs, policy issues, and deprecated or superseded APIs, using a severity-ranked checklist and the full 2026 deprecation map. Use when reviewing a PR or script, auditing a game before launch, modernizing legacy code, or asked what is wrong with some Roblox code.
+description: Review Roblox/Luau code for exploits, data loss, memory leaks, performance problems, lifecycle bugs, policy issues, and deprecated or superseded APIs, using a severity-ranked checklist and a deprecation map checked against the engine reference. Use when reviewing a PR or script, auditing a game before launch, modernizing legacy code, or asked what is wrong with some Roblox code.
 ---
 
 # Roblox code review
 
-Review in severity order. Report each finding with **file:line, severity, what breaks, and the fix**.
-Verify claims against the code (and the engine reference when unsure) — don't pattern-match blindly.
+A finding is useful when it says **file:line, severity, what breaks, and the fix**. Check it against the code
+(and the engine reference when unsure): the same pattern can be a bug in one place and harmless in another. The
+checklist below is where Roblox games usually break, not the edge of the review.
 
 ## Severity guide
+
+Typical levels; judge by what the defect does in this game.
 
 | Severity | Examples |
 | --- | --- |
@@ -45,7 +48,7 @@ Verify claims against the code (and the engine reference when unsure) — don't 
 - Client code streaming-safe (`WaitForChild`/nil checks for `Workspace` content).
 
 **Performance** (`roblox-performance`)
-- No per-frame `FindFirstChild`/`GetDescendants`/`Instance.new`; params objects reused.
+- No `FindFirstChild`/`GetDescendants`/`Instance.new` in hot per-frame code; params objects reused there.
 - Event-driven instead of polling; think loops throttled and staggered.
 - Tweens and cosmetic effects on clients; remotes batched/throttled; payloads minimal.
 - Connections disconnected / instances destroyed; no unbounded caches.
@@ -57,13 +60,15 @@ Verify claims against the code (and the engine reference when unsure) — don't 
 **Modern API usage**
 - `task.*`, `*Async` variants, `Raycast`, mover constraints, `PivotTo`, `Animator:LoadAnimation`,
   `TextChatService`, `UIDragDetector`, `workspace` collision-group APIs, `CreatePath`+`ComputeAsync`.
-- Full map of deprecated and superseded members: [references/deprecated-apis.md](references/deprecated-apis.md).
+- Map of deprecated and superseded members: [references/deprecated-apis.md](references/deprecated-apis.md).
 
 **Code quality** (`roblox-luau`)
 - `--!strict` with typed public APIs; services via `GetService`; no `_G`/`shared`.
 - Clear module boundaries; config separated from logic; tests for pure logic (`roblox-testing`).
 
-## Output format
+## Report shape
+
+An example; follow the format you were asked for when there is one.
 
 ```text
 ## Summary

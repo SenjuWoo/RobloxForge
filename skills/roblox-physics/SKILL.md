@@ -10,8 +10,7 @@ description: Physics and spatial queries - Raycast/Blockcast/Spherecast, overlap
 ```luau
 --!strict
 local params = RaycastParams.new()
-params.FilterType = Enum.RaycastFilterType.Exclude
-params.FilterDescendantsInstances = {} -- e.g. { character } of the shooter
+params.ExcludeInstances = {} -- e.g. { character } of the shooter
 params.IgnoreWater = true
 
 local function castRay(origin: Vector3, direction: Vector3): RaycastResult?
@@ -30,17 +29,16 @@ local boxHit = workspace:Blockcast(CFrame.new(0, 10, 0), Vector3.new(4, 4, 4), V
 
 -- Volume overlap: explosions, hitboxes, zone checks.
 local overlap = OverlapParams.new()
-overlap.FilterType = Enum.RaycastFilterType.Exclude
 overlap.MaxParts = 50
 local partsInBox = workspace:GetPartBoundsInBox(CFrame.new(0, 5, 0), Vector3.new(10, 10, 10), overlap)
 local partsInSphere = workspace:GetPartBoundsInRadius(Vector3.zero, 15, overlap)
 print(sphereHit, boxHit, #partsInBox, #partsInSphere)
 ```
 
-- **Reuse** params objects; update `FilterDescendantsInstances` (or `params:AddToFilter(instance)`) instead
-  of allocating per call.
-- Newer filters: `params.ExcludeInstances` / `IncludeInstances` (can be combined; exclude wins) supersede
-  `FilterType` + `FilterDescendantsInstances` for new code.
+- **Reuse** params objects in hot code; assign a new filter list instead of allocating params per call.
+- `ExcludeInstances` and `IncludeInstances` cover the listed instances and their descendants and can be set
+  together (exclude wins). `IncludeInstances = nil` finds everything, `{}` finds nothing. They supersede
+  `FilterType`, `FilterDescendantsInstances` and `AddToFilter`.
 - `RespectCanCollide = true` to ignore non-collidable parts; `CollisionGroup = "Name"` to query as a group.
   Parts whose group does not collide with it (`Default` when unset) are skipped, include list or not.
 - Shapecasts (October 2026): `params.Margin` inflates/rounds the cast shape (a `Raycast` with a margin acts

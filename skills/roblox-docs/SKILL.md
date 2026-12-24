@@ -5,9 +5,8 @@ description: Use when needing CURRENT Roblox API facts, Luau syntax, service beh
 
 # Roblox docs (RobloxForge current-knowledge system)
 
-Roblox ships engine changes continuously. Model memory of the Roblox API is
-stale by construction, and a wrong method signature or a wrong DataStore limit
-does not fail loudly -- it fails in production, on someone else's experience.
+Roblox changes the engine every week, so anything remembered can be out of date,
+and a wrong method signature or DataStore limit often fails only in production.
 
 This skill reads the official `Roblox/creator-docs` corpus from a local cache,
 so the answer comes from the documentation rather than from recall.
@@ -18,8 +17,8 @@ so the answer comes from the documentation rather than from recall.
 observed runtime  >  current official docs  >  verified community practice  >  model memory
 ```
 
-Never stop at the last one. If the docs do not state it, verify it in Studio
-through the Roblox Studio MCP before writing it down as fact.
+If the docs do not state something, try it in Studio through the Roblox Studio MCP
+before writing it down as fact, and mark what stayed unproven.
 
 ## Use it
 
@@ -41,12 +40,12 @@ rbforge docs update
 ```
 
 `rbforge docs status` reports cache freshness honestly, including when the cache
-is absent or stale. **A stale cache is still evidence, an absent one is not** --
-if the cache is missing, say so rather than answering from memory.
+is absent or stale. A stale cache is still evidence; with no cache, mark the answer
+as unchecked.
 
 ## What to look up rather than recall
 
-These change, and they are the ones that get invented:
+These change, or are easy to misremember:
 
 - `DataStoreService` request budgets, throttling, and `UpdateAsync` semantics
 - `ProcessReceipt` idempotency requirements and correct return values
@@ -56,9 +55,10 @@ These change, and they are the ones that get invented:
 - `task.*` scheduling versus the deprecated `wait` / `spawn`
 - Instance, string, and network limits
 
-## Non-negotiable
+## Making the answer checkable
 
-- Never invent a class, property, method, enum, event, or limit.
+- A name that is in neither the engine reference nor the running engine errors when the code runs, so look up
+  each class, member, enum and limit you are not sure of.
 - Quote the doc path you took a fact from, so it can be re-checked.
-- A search result is not a read: open the page before asserting what it says.
-- If search returns nothing, report that. Silence is not confirmation.
+- A search result is only a snippet: open the page before saying what it states.
+- If search returns nothing, report that. It does not mean the API does not exist.

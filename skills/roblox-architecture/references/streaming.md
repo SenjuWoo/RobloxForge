@@ -22,8 +22,15 @@ Source: Roblox "Instance streaming" and "Techniques and conversion" docs (2026).
     model exists. Instances added later are not atomic.
   - `Persistent` — always present on every client, never streams out. Use sparingly (memory).
   - `PersistentPerPlayer` — persistent only for players added via `Model:AddPersistentPlayer(player)`.
-- `Model.LevelOfDetail = SLIM` for static models: distant models render as optimized composite meshes.
-  Not for animated or runtime-modified models.
+- `Model.LevelOfDetail = SLIM`: distant models render as optimized composite meshes that stay visible after the
+  model streams out.
+  - Needs streaming, a place saved to Roblox (not a local file) and Team Create. The cloud builds the meshes
+    after a publish or playtest: wait a minute or two and rejoin before judging the result.
+  - Works on models that exist at edit time with every part anchored. The root model may be moved with
+    `PivotTo` or `MoveTo`; a model that is generated, changed, animated or simulated at run time, holds a
+    `Humanoid`, or has `Scale` 0 is left out. Its particles do not render while it is streamed out.
+  - A SLIM root groups all its descendants and ignores their own setting. Put one root over props that stand
+    close together: thousands of separate SLIM models, or one that spans far-apart props, cost performance.
 - Keep models spatially compact (≈64 studs extents); split huge "container" models; flatten nesting
   (a persistent model inside an atomic one forces the parent persistent).
 

@@ -117,7 +117,9 @@ Full validation toolkit (NaN/inf checks, instance ownership, distance and cooldo
 ## Bandwidth and CPU
 
 - Send **changes**, not full state (item added, not the whole inventory). Send on change, not per frame.
-- Throttle input-driven sends on the client (e.g. aim at most 20 Hz) and still rate-limit on the server.
+- Clients can send about 500 requests per second, shared by all remotes of the same type; excess `RemoteEvent`s
+  queue (latency), excess `UnreliableRemoteEvent`s are dropped. Send input-driven data at the rate the feature
+  needs (aim often looks the same at 20 Hz as at 60), and still rate-limit on the server.
 - Send IDs/enums as small numbers; quantize floats; pack hot, high-frequency data into a `buffer`.
 - Batch many small messages into one per frame (queue in a table, flush on `Heartbeat`).
 - Server-side `TweenService` replicates every frame and looks jittery: tween on clients instead.
@@ -311,7 +313,7 @@ and `roblox-physics`.
 
 ```luau
 --!strict
--- Client: stream aim direction at most 20 times per second.
+-- Client: stream aim direction. 20 Hz is a starting point; raise it if the aim looks steppy to others.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -341,7 +343,7 @@ end)
 ```
 
 - Each message must make sense on its own (full value, not a delta), since earlier ones may be lost.
-- Keep payloads far below 1000 bytes.
+- A payload over 1000 bytes is dropped.
 
 ## Schema-driven networking (Zap / Blink style)
 

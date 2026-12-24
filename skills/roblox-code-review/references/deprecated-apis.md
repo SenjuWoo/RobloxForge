@@ -1,8 +1,12 @@
-# Deprecated and superseded Roblox APIs (engine reference, Studio 0.740, September 2026)
+# Deprecated and superseded Roblox APIs
 
-"Superseded" members still work but have a documented replacement — treat them as deprecated in new
-code. Search this file for the member you're looking at. Camel-case aliases (`:findFirstChild`,
-`:remove`, `.className`, ...) are all deprecated in favor of their PascalCase versions.
+Compared by script with the engine reference in creator-docs `83b1fed` (2026-12-24), for the classes game and
+plugin code uses. Members nobody meets any more (gear, sets, points, old terrain cells) are left out, so a name
+that is missing here can still be deprecated: `rbforge docs search <name>` shows its page.
+
+"Superseded" members still work and carry no deprecation tag, but their page names a replacement for new work.
+Camel-case aliases (`:findFirstChild`, `:remove`, `.className`, `Vector3.magnitude`, `CFrame:inverse`,
+`Color3:lerp`, ...) are all deprecated in favor of their PascalCase versions; `CFrame.p` is `Position`.
 
 ## Globals and libraries
 
@@ -11,9 +15,13 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `wait()` / `spawn()` / `delay()` | `task.wait()` / `task.spawn()` / `task.delay()` |
 | `ypcall`, `elapsedTime`, `version`, `printidentity`, `stats()` | `pcall`, `os.clock`/`time()`, — , — , `game:GetService("Stats")` |
 | `getfenv` / `setfenv` | nothing (disables optimizations) |
+| `collectgarbage("count")` | `gcinfo()` |
+| `tick()` (not deprecated, but off by up to a second and time-zone dependent) | `os.clock()`, `workspace:GetServerTimeNow()`, `os.time()` |
+| `RunService.RenderStepped` / `RunService.Stepped` (superseded) | `RunService.PreRender` / `RunService.PreSimulation` |
 | `table.getn`, `table.foreach`, `table.foreachi` | `#t`, `for k, v in t do` |
 | `Ray.new` + `FindPartOnRay*` | `workspace:Raycast(origin, direction, RaycastParams)` |
 | `Region3` + `FindPartsInRegion3*`, `IsRegion3Empty*` | `workspace:GetPartBoundsInBox(cframe, size, OverlapParams)` |
+| `RaycastParams` / `OverlapParams`: `FilterType`, `FilterDescendantsInstances`, `AddToFilter` (superseded) | `ExcludeInstances` / `IncludeInstances` (can be combined, exclude wins) |
 
 ## Players and characters
 
@@ -31,7 +39,8 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `Players.NumPlayers` | `#Players:GetPlayers()` |
 | `Players:GetHumanoidDescriptionFromUserId/OutfitId()` | `...Async()` variants |
 | `Players:CreateHumanoidModelFromDescription/UserId()` | `...Async()` variants |
-| `Humanoid:LoadAnimation()`, `AnimationController:LoadAnimation()` | `Animator:LoadAnimation()` |
+| `Humanoid` and `AnimationController`: `LoadAnimation()`, `GetPlayingAnimationTracks()`, `AnimationPlayed` | the same members on `Animator` |
+| `Motor6D` in avatar rigs (superseded) | `AnimationConstraint`, which upgraded R15 avatars spawn with; `Motor6D` stays right for doors, turrets and vehicles |
 | `Humanoid:ApplyDescription()` / `ApplyDescriptionReset()` / `PlayEmote()` | `...Async()` variants |
 | `Humanoid:*Status*` (RbxStatus), `Humanoid.Torso/LeftLeg/RightLeg` (R6-only) | attributes/tags; R15 body parts |
 | `AnimationTrack.KeyframeReached` | `AnimationTrack:GetMarkerReachedSignal(name)` |
@@ -45,15 +54,17 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `BodyVelocity`, `BodyPosition`, `BodyGyro`, `BodyForce`, `BodyThrust`, `BodyAngularVelocity`, `RocketPropulsion` | `LinearVelocity`, `AlignPosition`, `AlignOrientation`, `VectorForce`, `AngularVelocity`, `LineForce` |
 | `BasePart.Velocity` / `RotVelocity` | `AssemblyLinearVelocity` / `AssemblyAngularVelocity` (or `ApplyImpulse`) |
 | `BasePart.Friction/Elasticity/SpecificGravity` | `CustomPhysicalProperties` |
-| `BasePart:MakeJoints/BreakJoints`, `Model:MakeJoints`, surface joints (`Glue`, `Snap`, `Rotate*`, `Motor`, `ManualWeld`), `JointsService` | `WeldConstraint`, `HingeConstraint`, `GetJoints()` + `Destroy()` |
+| `BasePart:MakeJoints/BreakJoints`, `Model:MakeJoints`, surface joints (`Glue`, `Snap`, `Rotate*`, `ManualWeld`), `JointsService` | `WeldConstraint`, `HingeConstraint`, `GetJoints()` + `Destroy()` |
 | `BasePart:GetRenderCFrame()` | `BasePart.CFrame` |
+| `BasePart:GetRootPart()` | `BasePart.AssemblyRootPart` |
 | `BasePart.StoppedTouching`, `LocalSimulationTouched` | `TouchEnded`, `Touched` |
 | `PhysicsService:CreateCollisionGroup/RemoveCollisionGroup/GetCollisionGroups` | `workspace:RegisterCollisionGroup/UnregisterCollisionGroup/GetRegisteredCollisionGroups` |
 | `PhysicsService:RegisterCollisionGroup`, `CollisionGroupSetCollidable`, `CollisionGroupsAreCollidable`, `IsCollisionGroupRegistered`, `RenameCollisionGroup`, `UnregisterCollisionGroup`, `GetMaxCollisionGroups` (superseded) | same methods on `workspace` (WorldRoot) |
 | `PhysicsService:SetPartCollisionGroup`, `GetCollisionGroupId/Name`, `CollisionGroupContainsPart`, `BasePart.CollisionGroupId` | `BasePart.CollisionGroup` (string) |
 | `Model:SetPrimaryPartCFrame()` / `GetPrimaryPartCFrame()` | `Model:PivotTo()` / `Model:GetPivot()` |
 | `Model:GetModelCFrame()` / `GetModelSize()` | `GetPivot()`/`GetBoundingBox()` / `GetExtentsSize()` |
-| `AlignOrientation.PrimaryAxisOnly` | `AlignOrientation.AlignType` |
+| `AlignOrientation.PrimaryAxisOnly`; `Enum.AlignType.Parallel` / `Perpendicular` | `AlignOrientation.AlignType`; `PrimaryAxisParallel` / `PrimaryAxisPerpendicular` |
+| `Model:SetIdentityOrientation()` / `ResetOrientationToIdentity()` (do nothing) | `Model.WorldPivot` / `Model:PivotTo()` |
 | `Attachment.Rotation/WorldRotation`, `Get/SetAxis`, `Get/SetSecondaryAxis` | `Orientation`/`WorldOrientation`, `Axis`/`SecondaryAxis` properties / `CFrame` |
 | `TorsionSpringConstraint.LimitEnabled` | `LimitsEnabled` |
 | `VehicleSeat.Steer` / `Throttle` | `SteerFloat` / `ThrottleFloat` |
@@ -85,7 +96,7 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `Instance.RobloxLocked` | nothing |
 | `DataModel.OnClose` | `game:BindToClose()` |
 | `DataModel.VIPServerId/VIPServerOwnerId` | `PrivateServerId` / `PrivateServerOwnerId` |
-| `Workspace.AvatarUnificationMode` (deprecation planned Dec 1, 2026) | remove dependencies on it |
+| `Workspace.AvatarUnificationMode` (no longer in the engine reference) | remove dependencies on it |
 | `DataModel:GetRemoteBuildMode()` | `RunService:IsServer()` |
 | `DataModel.ItemChanged` | `Instance.Changed` / `GetPropertyChangedSignal` |
 | `BaseScript.LinkedSource`, `ModuleScript.LinkedSource` | Packages |
@@ -103,11 +114,14 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `GuiService:IsTenFootInterface()` (superseded) | `GuiService.ViewportDisplaySize` |
 | `GuiService.IsModalDialog`, `IsWindows`, `AddSelectionParent/Tuple`, `RemoveSelectionGroup` | `SelectionGroup`, `UserInputService.PreferredInput` |
 | `UIGridStyleLayout:SetCustomSortFunction` | `SortOrder = LayoutOrder`/`Name` |
-| `Mouse.KeyDown/KeyUp` | `UserInputService` / Input Action System |
+| `Mouse.KeyDown/KeyUp`; `Mouse` and `PlayerMouse` as a whole (superseded) | `UserInputService` / Input Action System |
+| `HapticService` (superseded) | `HapticEffect` |
+| `StarterPlayer.EnableMouseLockOption` (shift-lock APIs are on their way out) | `UserInputService.MouseBehavior` |
+| `Enum.DevTouchMovementMode.Thumbstick` / `DPad` / `Thumbpad` | `DynamicThumbstick` |
 | `UserInputService.ModalEnabled` | `GuiService.TouchControlsEnabled` |
 | `UserInputService.VREnabled`, `UserHeadCFrame`, `GetUserCFrame`, `UserCFrameChanged` | `VRService` equivalents |
 | `ContextActionService:BindActionToInputTypes` | `BindAction` (or Input Action System) |
-| `InputAction:Fire()` | `InputBinding:Fire()` |
+| `InputAction:Fire()` | `InputBinding:Fire()` on a binding with `Type = Enum.InputBindingType.Scriptable`; it throws on an `Automatic` one |
 | `UserGameSettings.ControlMode` | `UserInputService.MouseBehavior` for shift-lock style control |
 
 ## Services
@@ -119,6 +133,10 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `MarketplaceService:PromptPremiumPurchase()` | `PromptRobloxSubscriptionPurchase()` |
 | `GamePassService:PlayerHasPass()` | `MarketplaceService:UserOwnsGamePassAsync()` |
 | `BadgeService:AwardBadge()` / `UserHasBadge()` / `IsDisabled()` / `IsLegal()` | `AwardBadgeAsync()` / `UserHasBadgeAsync()` / `GetBadgeInfoAsync().IsEnabled` / — |
+| `BadgeService:CheckUserBadgesAsync()` | `GetUserBadgesAsync()` (also returns when each badge was awarded) |
+| `CommerceService:PromptRealWorldCommerceBrowser()` / `UserEligibleForRealWorldCommerceAsync()` (superseded) | `PromptCommerceProductPurchase()` / `PolicyService:GetPolicyInfoForPlayerAsync()` |
+| `AvatarEditorService`: `GetInventory`, `GetOutfits`, `GetItemDetails`, `SearchCatalog`, `GetRecommendedAssets`, ... | `...Async()` variants |
+| `CaptureService.CaptureSaved` | `UserCaptureSaved` |
 | `TeleportService:Teleport`, `TeleportToPlaceInstance`, `TeleportToPrivateServer`, `TeleportPartyAsync`, `TeleportToSpawnByName` | `TeleportService:TeleportAsync()` + `TeleportOptions` |
 | `TeleportService:ReserveServer()` / `ReserveServerAsync()`, `TeleportOptions.ShouldReserveServer` / `ReservedServerAccessCode` | `TeleportOptions.ReservedServerId = HttpService:GenerateGUID(false)` |
 | `AssetService:PromptCreateAssetAsync()` (removed) | `PromptCreatePlatformContentAsync()` |
@@ -140,8 +158,17 @@ code. Search this file for the member you're looking at. Camel-case aliases (`:f
 | `OpenCloudService`, `OpenCloudApiV1` | `HttpService:RequestAsync` with an API key secret |
 | `ContentProvider:Preload()` | `PreloadAsync()` |
 | `Stats.HeartbeatTimeMs/PhysicsStepTimeMs` | `HeartbeatTime`/`PhysicsStepTime` |
-| `TestService:Run()`, `FunctionalTest` | `TestService:RunAsync()` / a test framework (Jest Lua) |
+| `TestService:Run()`, `FunctionalTest` | `TestService:RegisterTest()` + `RunTestsAsync()` / a test framework (Jest Lua) |
 | `Teams:RebalanceTeams()`, `Team.Score`, `Team.AutoColorCharacters` | custom logic |
 | `PointsService` | badges / your own progression |
 | `AdService:ShowVideoAd`, `AdGui.OnAdEvent` | Rewarded video via `AdService:ShowRewardedVideoAdAsync` |
 | `GenerationService:GenerateMeshAsync` (scheduled for deprecation) | `GenerateModelAsync` |
+
+## Plugins
+
+| Deprecated | Use |
+| --- | --- |
+| `Plugin:OpenScript()` | `ScriptEditorService:OpenScriptDocumentAsync()` |
+| `Plugin:CreateDockWidgetPluginGui()` / `PromptSaveSelection()` / `ImportFbxRig()` | `...Async()` variants |
+| `PluginManager():CreatePlugin()` | the `plugin` global |
+| `ChangeHistoryService:SetWaypoint()` (to be deprecated) | `TryBeginRecording()` / `FinishRecording()` |

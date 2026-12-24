@@ -5,17 +5,24 @@ enabled: true
 ---
 # Chat and text safety
 
-## Non-negotiable rules (Roblox Community Standards)
+## What Roblox requires
 
-1. Player-to-player conversation must go through **TextChatService** `TextChannel`s (handles filtering,
-   privacy/parental settings, and abuse reporting). The legacy `Chat` service/`ChatService` Lua modules
-   are gone — `TextChatService` is the only chat system.
-2. **Any text authored by one player and shown to another** (pet names, signs, guild names, trade notes,
-   custom UI) must be filtered with `TextService:FilterStringAsync` on the server before display — and
-   re-filtered when loaded from a DataStore later.
-3. Editable text others can see (signs, bulletin boards) needs a rate limit of at least 1 minute.
-4. Respect privacy settings with `CanUserChatAsync`/`CanUsersChatAsync`/`CanUsersDirectChatAsync` and mark
-   direct-message channels with `TextChannel:SetDirectChatRequester()`.
+These are platform rules; a game that breaks them gets its text limited or is taken down.
+
+- Player-to-player conversation (anything that allows a back-and-forth in under 60 seconds) goes through
+  **TextChatService** `TextChannel`s, which handle filtering, privacy/parental settings, and abuse reporting.
+  The legacy `Chat` service/`ChatService` Lua modules are gone.
+- **Any text authored by one player and shown to another** (pet names, signs, guild names, trade notes,
+  custom UI) is filtered with `TextService:FilterStringAsync` on the server before display, and filtered
+  again when it is loaded from a DataStore later.
+- **Every player-editable text others can see** (signs, boards, pet and item names, name fields, trade windows,
+  comments) takes at most one submission per player per 60 seconds, enforced on the server. Comments have no
+  reply feature: replies are a conversation.
+- When Roblox detects conversation outside `TextChatService`, it limits **all** filtered text in the game to one
+  submission per player per 60 seconds (more shows as ⏱️⏱️⏱️) for at least 24 hours. The limit goes only after
+  the surface is fixed and a new version of the root place is published; the owner gets an email and a banner.
+- Respect privacy settings with `CanUserChatAsync`/`CanUsersChatAsync`/`CanUsersDirectChatAsync` and mark
+  direct-message channels with `TextChannel:SetDirectChatRequester()`.
 
 Not chat (no filtering needed): your own UI text, game status messages, admin announcements you write.
 
@@ -46,7 +53,8 @@ end
 return { forEveryone = filterForEveryone, forUser = filterForUser }
 ```
 
-- Filter on the **server**, after the player submits (not per keystroke); rate-limit and length-cap first.
+- Filter on the **server**, after the player submits (not per keystroke). Check the 60-second cooldown and the
+  length first: the bulletin board in [references/chat-recipes.md](#reference-references-chat-recipes-md) shows both.
 - On failure, **fail closed** (show nothing / a placeholder), never the raw text.
 - Store the raw text if you must, but always filter at display time (filters and viewer settings change).
 - Numbers-only or short strings can still be filtered (hashtags `###`); design UI for that.
@@ -124,8 +132,9 @@ More: proximity chat, team channels, custom UI, and migrating from legacy chat:
 [references/chat-recipes.md](#reference-references-chat-recipes-md).
 
 **Quick Words** (preset safe phrases for all ages, for coordinating where free chat is limited): add game-specific
-ones in Creator Hub → game → Configure → Chat → Quick Words — up to 3 categories of 3–10 phrases, in English
-(auto-translated), reviewed before going live. They replace the default categories; General stays.
+ones in Creator Hub → game → Configure → Chat → Quick Words — up to 4 categories of 3–12 phrases, each under 25
+characters, in English (auto-translated), reviewed before going live. They replace the default categories;
+General stays. Your own preset-phrase system has to move to Quick Words by May 2027.
 
 ## PolicyService (per-user restrictions)
 

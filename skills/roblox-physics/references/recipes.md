@@ -110,10 +110,8 @@ return makeFollower
 ```luau
 --!strict
 local function blast(center: Vector3, radius: number, maxDamage: number)
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local hitHumanoids: { [Humanoid]: boolean } = {}
-	for _, part in workspace:GetPartBoundsInRadius(center, radius, params) do
+	for _, part in workspace:GetPartBoundsInRadius(center, radius) do
 		local model = part:FindFirstAncestorOfClass("Model")
 		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 		if humanoid and not hitHumanoids[humanoid] then

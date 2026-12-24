@@ -92,8 +92,11 @@ common features (global updates, `MessageAsync`, mock stores for Studio).
   2–5 minutes with random jitter), on leave, at checkpoints (purchases), and in `game:BindToClose`.
 - **`UpdateAsync` over `SetAsync`** whenever the write depends on the old value or multiple servers may
   write the key. The transform function must be pure and fast (no yields); return `nil` to cancel.
-- **Retry transient errors** with exponential backoff + jitter, capped attempts; process retries for
-  a key in order (an old retry must not overwrite newer data). Treat a failed write as "outcome unknown".
+- **Retry transient errors** with exponential backoff + jitter, capped attempts. A late retry must not
+  overwrite newer data: let the transform check that the record still carries this session's lock. Treat a
+  failed write as "outcome unknown".
+- **Return the user IDs from every `UpdateAsync` transform**, the one that only takes the lock too: a write
+  without them clears the IDs the key had.
 - Never save `Instance`s, `Vector3`, `CFrame`, functions, or mixed/sparse tables: store plain tables,
   numbers, strings, booleans, and `buffer`s. Serialize datatypes (`{ x, y, z }`). Validate UTF-8 strings.
 - Keys and data store names ≤ 50 characters; value ≤ 4,194,304 characters after JSON encoding.
@@ -120,6 +123,9 @@ Complete raw implementation (session lock, autosave, BindToClose, retries):
   bulk work; tune per-server limits once at startup with `SetRateLimitForRequestType`.
 - Don't pre-compress data; Roblox compresses automatically. Shard only genuinely hot keys.
 - Use versions (`ListVersionsAsync`, `GetVersionAtTimeAsync`) to restore data instead of writing backup keys.
+- Still over the limits after batching and caching? **Extended Services** (Creator Hub) sells data store and
+  memory store usage, speech and more server CPU beyond the defaults, against a monthly budget. The account
+  must be ID-verified, 18+ and in a supported country; for a group game that is the group owner.
 
 ## Schema versioning and migrations
 
@@ -178,7 +184,11 @@ print(migrate({ gold = 5, inventory = { "Sword", "Sword" } }))
 - `MemoryStoreQueue`: matchmaking/work queues (`AddAsync`, `ReadAsync` + `RemoveAsync` with the returned id
   after successful processing, invisibility timeout for crash safety).
 - `MemoryStoreHashMap`: high-volume key-value without sorting (`SetAsync`, `GetAsync`, `UpdateAsync`, `ListItemsAsync`).
-- Always set expirations; handle throttling (`pcall` + retry); keep items small.
+- Values are up to 32 KB. Set the shortest expiration that works: at the memory quota every write that grows
+  memory fails until items expire or are removed. Handle throttling (`pcall` + retry).
+- One queue or sorted map sits on a single partition and holds at most 1,000,000 items or 100 MB. A hash map
+  spreads its keys over partitions, so it is the structure for high request rates.
+- Studio has its own memory stores, separate from the live game's (data stores are shared with it).
 
 ## MessagingService essentials
 

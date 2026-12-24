@@ -66,11 +66,13 @@ the API.
   memory-heavy, so read the limits first. `AssetService:CreateEditableMeshAsync` loads only assets the
   owner or the player owns, and fails by default in a published game until it is enabled in
   Experience Settings: that switch is an owner step, so plan a fallback.
-- **SLIM level of detail** - `Model.LevelOfDetail = Enum.ModelLevelOfDetail.SLIM` on a static model
-  keeps an engine stand-in visible after the model streams out and merges draw calls up close. It
-  needs streaming, a place saved to Roblox and Team Create; not for models that move, animate or hold
-  a `Humanoid`. SLIM avatars (`Workspace.EnableSLIMAvatars`) cover player characters on a standard
-  or advanced R15 rig, including a `StarterCharacter`; NPCs (even on an R15 rig) and R6 are excluded.
+- **SLIM level of detail** - `Model.LevelOfDetail = Enum.ModelLevelOfDetail.SLIM` on a model that
+  exists at edit time, with every part anchored, keeps an engine stand-in visible after the model
+  streams out and merges draw calls up close. It needs streaming, a place saved to Roblox and Team
+  Create. The root model may be moved with `PivotTo`; models that are built, changed, animated or
+  simulated at run time, or hold a `Humanoid`, are excluded. SLIM avatars
+  (`Workspace.EnableSLIMAvatars`) cover player characters on a standard or advanced R15 rig,
+  including a `StarterCharacter`; NPCs (even on an R15 rig) and R6 are excluded.
   `rb_docs_read workspace/streaming/slim.md`.
 - **AnalyticsService `Log*` methods** - custom, economy, progression and funnel events. Limits from
   the docs: 100 custom event names an experience, three custom fields an event

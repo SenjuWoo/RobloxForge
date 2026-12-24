@@ -10,8 +10,7 @@ enabled: true
 ```luau
 --!strict
 local params = RaycastParams.new()
-params.FilterType = Enum.RaycastFilterType.Exclude
-params.FilterDescendantsInstances = {} -- e.g. { character } of the shooter
+params.ExcludeInstances = {} -- e.g. { character } of the shooter
 params.IgnoreWater = true
 
 local function castRay(origin: Vector3, direction: Vector3): RaycastResult?
@@ -30,17 +29,16 @@ local boxHit = workspace:Blockcast(CFrame.new(0, 10, 0), Vector3.new(4, 4, 4), V
 
 -- Volume overlap: explosions, hitboxes, zone checks.
 local overlap = OverlapParams.new()
-overlap.FilterType = Enum.RaycastFilterType.Exclude
 overlap.MaxParts = 50
 local partsInBox = workspace:GetPartBoundsInBox(CFrame.new(0, 5, 0), Vector3.new(10, 10, 10), overlap)
 local partsInSphere = workspace:GetPartBoundsInRadius(Vector3.zero, 15, overlap)
 print(sphereHit, boxHit, #partsInBox, #partsInSphere)
 ```
 
-- **Reuse** params objects; update `FilterDescendantsInstances` (or `params:AddToFilter(instance)`) instead
-  of allocating per call.
-- Newer filters: `params.ExcludeInstances` / `IncludeInstances` (can be combined; exclude wins) supersede
-  `FilterType` + `FilterDescendantsInstances` for new code.
+- **Reuse** params objects in hot code; assign a new filter list instead of allocating params per call.
+- `ExcludeInstances` and `IncludeInstances` cover the listed instances and their descendants and can be set
+  together (exclude wins). `IncludeInstances = nil` finds everything, `{}` finds nothing. They supersede
+  `FilterType`, `FilterDescendantsInstances` and `AddToFilter`.
 - `RespectCanCollide = true` to ignore non-collidable parts; `CollisionGroup = "Name"` to query as a group.
   Parts whose group does not collide with it (`Default` when unset) are skipped, include list or not.
 - Shapecasts (October 2026): `params.Margin` inflates/rounds the cast shape (a `Raycast` with a margin acts
@@ -323,10 +321,8 @@ return makeFollower
 ```luau
 --!strict
 local function blast(center: Vector3, radius: number, maxDamage: number)
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local hitHumanoids: { [Humanoid]: boolean } = {}
-	for _, part in workspace:GetPartBoundsInRadius(center, radius, params) do
+	for _, part in workspace:GetPartBoundsInRadius(center, radius) do
 		local model = part:FindFirstAncestorOfClass("Model")
 		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 		if humanoid and not hitHumanoids[humanoid] then
@@ -388,8 +384,16 @@ clients never report positions.
 7. **Camera**: read a player's camera on the server with `player:GetCameraState()` (table with `CFrame`,
    `FieldOfView`, `ViewportSize`). Camera `InputAction` replication (`CameraContext.CameraAction`) no longer
    syncs since the full release.
-
-Known limits at full release: 8 playing animation tracks per `Animator`; Backpacks and Tools are supported.
+8. **Time**: use `time()` in bound functions. It is shared by client and server, advances in fixed steps and
+   rewinds on rollback; `tick()`, `os.time()` and `os.clock()` read the local machine and do none of that.
+9. **Removing**: `Destroy()`, and changing the `Parent` of an instance that is already in the DataModel, error
+   in a bound function. Set an attribute there and remove the instance from a server
+   `RunService.PostSimulation` handler.
+10. **Tools** are not fully supported yet: `Humanoid:EquipTool()` and `UnequipTools()` have no simulation
+    access. For an equippable, clone a `Model` inside the simulation, weld it to the character and keep the
+    equipped state in an attribute (welded parts are predicted with the character).
+11. **VR**: set `VRService.AvatarGestures = false`. Gestures need client network ownership, which this model
+    does not give.
 
 ```luau
 --!strict
@@ -427,10 +431,11 @@ return Simulation
   copy that follows it with `TweenService:SmoothDamp` to hide correction snaps.
 - **Animations**: don't cache `AnimationTrack`s (rollback invalidates them); each step, get the live
   track with `Animator:GetTrackByAnimationId(id)` or load it, and mirror animation logic on both sides.
-- **Sounds/VFX**: play effects from predicted state carefully — they may need to be cancelled if the
-  prediction is rolled back; trigger irreversible effects from confirmed (server) state.
+- **Sounds/VFX**: keep a small state machine in attributes inside the simulation and play effects from a
+  `PreRender` handler that reads it, not from the bound function. A predicted event may never happen on the
+  server, so the handler has to be able to stop or hide what it started.
 - **Other players' inputs** can't be known in advance; design mechanics tolerant of small corrections
   (wind-ups, telegraphed attacks) and use smoothing.
-- Debug with the **server authority visualizer** and tune the simulation radius.
+- Debug with the **server authority visualizer** (Ctrl+Shift+F6) and tune the simulation radius.
 
 Official templates: Racing, Soccer, and Laser Tag "Server Authority Template" games on Roblox.

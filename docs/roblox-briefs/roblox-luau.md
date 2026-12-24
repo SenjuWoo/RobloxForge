@@ -5,23 +5,26 @@ enabled: true
 ---
 # Modern Luau for Roblox
 
-Luau is Roblox's gradually-typed Lua 5.1 derivative. Engine and language move fast; many
-patterns from older tutorials (and older training data) are deprecated. Apply these defaults
-to **every** script you write unless the project clearly uses another convention.
+Luau is Roblox's gradually-typed Lua 5.1 derivative. Engine and language move fast, and many
+patterns from older tutorials are deprecated.
 
-## Defaults for all generated code
+## What current code looks like
 
-1. `--!strict` at the top of new ModuleScripts (and Scripts when practical). Type public functions.
-2. Get services with `game:GetService("Name")` at the top of the file, never `game.Name`.
-3. Use the `task` library: `task.wait`, `task.spawn`, `task.defer`, `task.delay`, `task.cancel`.
-   Never `wait`, `spawn`, `delay` (deprecated, throttled, imprecise).
-4. Yielding engine calls that can fail (DataStore, HTTP, Marketplace, Teleport, `*Async`) go inside `pcall`.
-5. Prefer the `*Async` variants of APIs; Roblox renamed most yielding methods
-   (`LoadCharacterAsync`, `GetProductInfoAsync`, `UserHasBadgeAsync`, ...). See the table below.
-6. Disconnect connections / destroy instances you create (see "Cleanup" below).
-7. Naming: `PascalCase` for services, modules, classes, types, and instance names;
-   `camelCase` for locals and functions; `SCREAMING_SNAKE_CASE` for constants.
-8. Tabs for indentation (StyLua default in the Roblox ecosystem), double quotes.
+A project's own convention wins over any of these.
+
+- `--!strict` at the top of a file lets the type checker catch wrong members and nil use before Studio runs.
+  Type public functions.
+- `game:GetService("Name")` finds a service whatever its instance is called; `game.Name` fails when it was
+  renamed or does not exist yet.
+- The `task` library (`task.wait`, `task.spawn`, `task.defer`, `task.delay`, `task.cancel`) replaces the deprecated
+  `wait`, `spawn` and `delay`, which take at least 29 ms and longer when the engine throttles them.
+- Yielding engine calls that can fail (DataStore, HTTP, Marketplace, Teleport, `*Async`) go inside `pcall`:
+  an uncaught error ends the thread.
+- Most yielding methods were renamed to `*Async` (`LoadCharacterAsync`, `GetProductInfoAsync`,
+  `UserHasBadgeAsync`, ...); the old names are deprecated. See the table below.
+- Connections and instances you create live until you disconnect or destroy them (see "Cleanup" below).
+- Usual style: `PascalCase` for services, modules, classes, types and instance names, `camelCase` for locals
+  and functions, `SCREAMING_SNAKE_CASE` for constants, tabs and double quotes (the StyLua defaults).
 
 ## Modern syntax cheat sheet
 
@@ -118,7 +121,7 @@ print(Signal, Config, Utils, Shared)
 - String paths: `./` = `script.Parent`, `../` = `script.Parent.Parent`, `@self/` = `script`,
   `@game/` = `game`. They **do not wait** for instances to exist. Use instance paths with
   `WaitForChild` when the module may not have replicated yet.
-- Never create circular requires; they deadlock/error. Break cycles with dependency injection or events.
+- Circular requires deadlock or error. Break the cycle with dependency injection or events.
 - Don't yield at module top level (no `WaitForChild` chains on things that may never exist, no
   DataStore calls): every requirer blocks until the module returns.
 
@@ -143,7 +146,8 @@ end
 return Counter
 ```
 
-Prefer plain modules of functions + data tables over deep inheritance. Use composition.
+The type checker follows plain modules of functions + data tables better than inheritance chains, so
+composition is usually the easier one to keep `--!strict`.
 
 ## Errors and retries
 
@@ -194,9 +198,10 @@ print(ok, data)
 - Write handlers that work under **deferred** signal behavior (`Workspace.SignalBehavior`): handlers run
   later in the frame, not inline. New template places use `Deferred`, `Default` will switch to it, and
   server authority requires it. Don't rely on handler side effects being visible right after `:Fire()`.
-- Never yield inside metamethods or `Changed`-style callbacks that must be synchronous.
+- Metamethods and `UpdateAsync` transforms cannot yield, and a yield in a chat callback blocks the chat;
+  `ProcessReceipt` and `OnServerInvoke` may yield.
 
-## Cleanup (memory leaks are the #1 Roblox bug)
+## Cleanup
 
 ```luau
 local Players = game:GetService("Players")
@@ -261,7 +266,7 @@ Standard-library quick reference: [references/stdlib-cheatsheet.md](#reference-r
 | `GuiObject.Draggable` | `UIDragDetector` |
 | `table.getn`, `table.foreach`, `getfenv` | `#t`, `for ... in`, nothing |
 
-The full deprecation map lives in the `roblox-code-review` skill.
+The longer deprecation map lives in the `roblox-code-review` skill.
 
 ## Performance idioms (only where it matters)
 
@@ -275,7 +280,7 @@ The full deprecation map lives in the `roblox-code-review` skill.
 ## Related skills
 
 `roblox-architecture` (project structure, client/server), `roblox-networking` (remotes),
-`roblox-performance` (profiling, Parallel Luau), `roblox-code-review` (review checklist, full deprecation map).
+`roblox-performance` (profiling, Parallel Luau), `roblox-code-review` (review checklist, deprecation map).
 
 ---
 

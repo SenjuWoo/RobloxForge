@@ -246,7 +246,8 @@ open_cloud_invoke(
 ```
 
 `InsertService:LoadAsset(id)` then serves the new revision, so the id in
-config does not churn.
+config does not churn. Audio cannot be updated in place (the docs list content
+updates for `.fbx` only): a changed sound is a new upload with a new id.
 
 What a GLB uploaded this way (`assetType: "Model"`) turned into, measured with
 a probe asset in a second production project (live 2026-11):

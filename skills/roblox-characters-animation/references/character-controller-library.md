@@ -1,8 +1,9 @@
 # Character Controller Library (CCL) — beta
 
-Source: Roblox "Character Controller Library" and "Custom abilities" docs (2026). Beta: enable
-**File → Beta Features → AvatarAbilities Character Controller Library**, then **Avatar Settings →
-Movement → Abilities → Character Controller Library**. APIs may change; re-check the docs.
+Source: Roblox "Character Controller Library" and "Custom abilities" docs (December 2026). Beta: enable
+**File → Beta Features → AvatarAbilities Character Controller Library**, then set **Avatar Settings →
+Movement → Motion System** to **Classic Movement** (High-Fidelity is a separate Studio beta). The Abilities
+section below it only switches the built-in abilities on and off. APIs may change; re-check the docs.
 
 ## Concepts
 
@@ -11,12 +12,17 @@ Movement → Abilities → Character Controller Library**. APIs may change; re-c
   (`OnStart`, `OnStop` with durations in seconds, `Consumes` list) broadcast or remove labels temporarily.
 - **Sensors**: engine facts such as `Identifiers.Sensor.Ground`.
 - **Conditions**: `StartsWhen` / `RunsWhile` built from labels, sensors, and `Rule.All`, `Rule.Any`, `Rule.Not`
-  (`Not` takes a single label). They compile to bitmask math.
+  (`Not` takes a single label or sensor). They compile to bitmask math.
 - **Conflicts**: `Blocks`, `Stops`, `Suspends`, `ExclusiveGroup`.
-- **Input**: `{ InputName = "Dash", Mode = "Press", ActionSlot = 5 }` — injected into `StartsWhen`.
-- **Callbacks**: `OnSetup`, `OnStart`, `OnUpdate`, `OnStop`, `OnTeardown` with
+- **Input**: `{ InputName = "Dash", Mode = "Press", ActionSlot = 5 }`; modes are `Press`, `Hold` and
+  `Toggle`. The library adds it to `StartsWhen` itself; the input inside `RunsWhile` throws an error. A held
+  or toggled ability that has to outlast its input uses `OutlivesInputWhile`.
+- **Callbacks**: `OnSetup`, `OnStart` (third argument `hadLabel`), `OnUpdate`, `OnStop`, `OnTeardown` with
   `(managerCtx: AvatarAbilities.ManagerContext, abilityCtx: AvatarAbilities.AbilityContext)`.
-  `managerCtx.AbilityOwner` is the character; `abilityCtx.Config` / `abilityCtx.State` hold per-ability config and replicated state.
+  `managerCtx.AbilityOwner` is the character. A callback must not yield: it runs inside the engine's step.
+- **Per-ability data**: `abilityCtx.Configuration` (read-only settings), `abilityCtx.State` (replicated and
+  rolled back with server authority), `abilityCtx.Local` (scratch, neither). A custom field directly on
+  `abilityCtx` is an error.
 
 ## Custom dash ability
 
@@ -64,15 +70,12 @@ local CUSTOM_ABILITIES = {
 }
 
 local function onCharacterAdded(character: Model)
-	local actor = character:WaitForChild("AbilityManagerActor", 10)
-	if not actor then
+	local abilityManager = AvatarAbilities.waitForAbilityManager(character, 10)
+	if not abilityManager then
 		return
 	end
-	while not actor:IsDescendantOf(game) do
-		actor.AncestryChanged:Wait()
-	end
 	for _, abilityModule in CUSTOM_ABILITIES do
-		AvatarAbilities.addAbilityForCharacter(character, abilityModule) -- pass the module, don't require it
+		abilityManager:AddAbility(abilityModule) -- pass the module, don't require it
 	end
 end
 
@@ -89,5 +92,14 @@ for _, player in Players:GetPlayers() do
 end
 ```
 
+`abilityManager:RemoveAbility()` takes one away again; `addAbilityForCharacter` and
+`removeAbilityForCharacter` are deprecated.
+
+To change a built-in ability, extend a copy: `AvatarAbilities.extendAbility(Ability.Jumping, { Configuration =
+{ JumpHeight = 12 } })`. The abilities every character starts with come from a ModuleScript named
+`AbilityManagerCharacterConfig` in ReplicatedStorage that returns `{ Abilities = list }`; build the list from
+`AvatarAbilities.Presets.Abilities` (`Default`, `HumanoidParity`, `None`).
+
 Callbacks run in both the predicted client simulation and the authoritative server simulation: keep
-them deterministic (no `math.random` without shared seeds, no client-only state).
+them deterministic (no `math.random` without shared seeds, no client-only state). They cannot `Destroy()`
+instances: set an attribute and react to it in a regular script. Disconnect and clean up in `OnTeardown`.

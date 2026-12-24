@@ -112,8 +112,9 @@ return playAttack
 
 - **Where to play**: the local player's own character → play on the client (replicates automatically via
   its Animator); NPCs → play on the server (or on clients for purely cosmetic, high-count NPCs).
-- Load each `Animation` once per Animator and reuse the track; don't call `LoadAnimation` every time an
-  action happens (there's a per-Animator track limit). Exception: server authority (query live tracks).
+- Load each `Animation` once per Animator and keep the track: every `LoadAnimation` call makes a new one that
+  stays on the Animator. `Animator:GetTrackByAnimationId(id)` finds a track that is already loaded; under
+  server authority, look it up each step instead of keeping it.
 - Priorities: `Core < Idle < Movement < Action < Action2 < Action3 < Action4`. Blend with `AdjustWeight`,
   change speed with `AdjustSpeed`, stop with `Stop(fadeTime)`.
 - Events: `track.Stopped`, `track.Ended`, markers via `GetMarkerReachedSignal` (`KeyframeReached` is superseded).
@@ -154,15 +155,16 @@ open:Play()
 `Tool` in `StarterPack`/`Backpack` with a `Handle` part (or `RequiresHandle = false`). `Equipped`,
 `Unequipped`, `Activated` fire on both client and server (`Activated` comes from the client: validate
 rate and state on the server). Keep weapon logic in modules and use tags rather than scripts inside
-every tool clone.
+every tool clone. Under server authority, tools are not fully supported yet: `roblox-physics`,
+`references/server-authority.md`.
 
 ## Character Controller Library (beta)
 
 Roblox's CCL (`require("@rbx/AvatarAbilities")`) replaces the fixed Humanoid state machine with
 composable **abilities** (Running, Jumping, Climbing, custom Dash...) coordinated by labels, sensors,
 conditions (`StartsWhen`/`RunsWhile` with `All`/`Any`/`Not`), conflicts (`Blocks`/`Stops`/`Suspends`),
-and lifecycle callbacks. Enable it via **File → Beta Features** and **Avatar Settings → Movement →
-Abilities**. Only use it when the project has opted in; APIs may change while in beta.
+and lifecycle callbacks. Enable it via **File → Beta Features**, then **Avatar Settings → Movement → Motion
+System → Classic Movement**. It is a per-project choice, and APIs may change while in beta.
 Sketch: [references/character-controller-library.md](references/character-controller-library.md).
 
 ## RobloxForge field notes (verified or reported 2026-11)

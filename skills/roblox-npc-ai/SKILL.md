@@ -9,8 +9,9 @@ description: NPCs and enemy AI - PathfindingService (CreatePath, ComputeAsync, c
 
 - NPC **logic runs on the server** (authoritative targets, damage, drops). Visual extras (idle
   animations, nameplates, effects) can run on clients.
-- One NPC service drives all NPCs from a single loop (e.g. 5–10 Hz "think" rate, staggered), not one
-  script + `while true` per NPC. Tag NPC models (`CollectionService`) and keep per-NPC state in a table.
+- One loop that drives all NPCs (tagged models, per-NPC state in a table) lets you set the "think" rate, stagger it
+  and see its cost in one place. A script per NPC works for a handful; with many, their loops all wake on the same
+  frames. 5–10 thinks per second is a common start; a fast melee enemy may need more, a distant one far less.
 - Server-owned physics: `npc.PrimaryPart:SetNetworkOwner(nil)` after spawning, so NPCs don't stutter
   when ownership moves between nearby players (and exploiters can't push them).
 - Use `Humanoid` for NPCs that need walking/jumping/climbing; for simple movers (turrets, floating
@@ -74,7 +75,7 @@ return walkTo
 ```
 
 - `CreatePath` + `ComputeAsync` is the current API (`FindPathAsync` is superseded). Reuse `Path` objects
-  per agent type; `ComputeAsync` yields — never call it every frame for every NPC.
+  per agent type; `ComputeAsync` yields and costs server time, so recompute on need, not every frame.
 - **Chasing moving targets**: recompute when the target moved more than a few studs since the last
   compute or every ~0.5–1 s, and skip pathfinding entirely when there's a clear line of sight
   (`workspace:Raycast` from NPC to target) — just `MoveTo` the target.
@@ -106,10 +107,9 @@ local LEASH_RANGE = 80
 local ATTACK_COOLDOWN = 1.2
 
 local losParams = RaycastParams.new()
-losParams.FilterType = Enum.RaycastFilterType.Exclude
 
 local function hasLineOfSight(from: Vector3, target: BasePart, ignore: { Instance }): boolean
-	losParams.FilterDescendantsInstances = ignore
+	losParams.ExcludeInstances = ignore
 	local result = workspace:Raycast(from, target.Position - from, losParams)
 	return result == nil or result.Instance:IsDescendantOf(target.Parent :: Instance)
 end

@@ -37,8 +37,16 @@ clients never report positions.
 7. **Camera**: read a player's camera on the server with `player:GetCameraState()` (table with `CFrame`,
    `FieldOfView`, `ViewportSize`). Camera `InputAction` replication (`CameraContext.CameraAction`) no longer
    syncs since the full release.
-
-Known limits at full release: 8 playing animation tracks per `Animator`; Backpacks and Tools are supported.
+8. **Time**: use `time()` in bound functions. It is shared by client and server, advances in fixed steps and
+   rewinds on rollback; `tick()`, `os.time()` and `os.clock()` read the local machine and do none of that.
+9. **Removing**: `Destroy()`, and changing the `Parent` of an instance that is already in the DataModel, error
+   in a bound function. Set an attribute there and remove the instance from a server
+   `RunService.PostSimulation` handler.
+10. **Tools** are not fully supported yet: `Humanoid:EquipTool()` and `UnequipTools()` have no simulation
+    access. For an equippable, clone a `Model` inside the simulation, weld it to the character and keep the
+    equipped state in an attribute (welded parts are predicted with the character).
+11. **VR**: set `VRService.AvatarGestures = false`. Gestures need client network ownership, which this model
+    does not give.
 
 ```luau
 --!strict
@@ -76,10 +84,11 @@ return Simulation
   copy that follows it with `TweenService:SmoothDamp` to hide correction snaps.
 - **Animations**: don't cache `AnimationTrack`s (rollback invalidates them); each step, get the live
   track with `Animator:GetTrackByAnimationId(id)` or load it, and mirror animation logic on both sides.
-- **Sounds/VFX**: play effects from predicted state carefully — they may need to be cancelled if the
-  prediction is rolled back; trigger irreversible effects from confirmed (server) state.
+- **Sounds/VFX**: keep a small state machine in attributes inside the simulation and play effects from a
+  `PreRender` handler that reads it, not from the bound function. A predicted event may never happen on the
+  server, so the handler has to be able to stop or hide what it started.
 - **Other players' inputs** can't be known in advance; design mechanics tolerant of small corrections
   (wind-ups, telegraphed attacks) and use smoothing.
-- Debug with the **server authority visualizer** and tune the simulation radius.
+- Debug with the **server authority visualizer** (Ctrl+Shift+F6) and tune the simulation radius.
 
 Official templates: Racing, Soccer, and Laser Tag "Server Authority Template" games on Roblox.

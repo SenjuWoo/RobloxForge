@@ -84,7 +84,8 @@ Roblox's engine-level styling replaces copy-pasted property values:
   (`StyleDerive`); swap themes by retargeting the `StyleDerive`.
 - A `StyleLink` under a `ScreenGui` applies one sheet to that tree. **Style queries** (`@Name`) switch
   styles by screen size, input type, or accessibility settings.
-- Edit visually in Studio's **Style Editor**. Details and a code example: [references/styling-and-frameworks.md](#reference-references-styling-and-frameworks-md).
+- Edit visually in Studio's **Style Editor**. Details and a code example:
+  [references/styling-and-frameworks.md](#reference-references-styling-and-frameworks-md).
 
 ## Cross-platform input in UI
 
@@ -94,7 +95,10 @@ Roblox's engine-level styling replaces copy-pasted property values:
 - Use `GuiButton.Activated` (works for mouse, touch, and gamepad) instead of `MouseButton1Click`.
 - Gamepad/console: every interactive element `Selectable`, set `GuiService.SelectedObject` when a menu
   opens, group with `SelectionGroup`/`NextSelection*` for predictable D-pad navigation, support `ButtonB`
-  to close. Minimum touch target ≈ 44×44 px; readable text ≥ 14 px on phones.
+  to close.
+- Touch: the default thumbstick and jump button occupy the bottom-left and bottom-right corners, and thumbs reach
+  little beyond them. Roblox sets no minimum sizes; about 44×44 px for targets and 14 px for text is a common
+  mobile starting point. Judge it on a phone-sized Device Simulator screen.
 - Bind actions through the **Input Action System** (`InputBinding.UIButton` makes an on-screen button
   trigger an action) — see `roblox-input`.
 
@@ -112,9 +116,9 @@ Roblox's engine-level styling replaces copy-pasted property values:
 - Animate `UIScale.Scale` for pop effects rather than `Size` (keeps layout stable).
 - `CanvasGroup` fades a whole subtree (`GroupTransparency`) but renders to a texture: use it for
   fading panels, not for large always-visible UI (memory/quality cost).
-- `ClipsDescendants` now clips **rotated** children and `Path2D` too (default since Sep 24, 2026;
-  `StarterGui.ClipsDescendantsSupportsRotation` opt-out is removed in November 2026). To keep a rotated child
-  unclipped, make it a sibling with a higher `ZIndex`. A rotated parent still clips only inside a `CanvasGroup`.
+- `ClipsDescendants` clips **rotated** children and `Path2D` too (the opt-out,
+  `StarterGui.ClipsDescendantsSupportsRotation`, is being removed). To keep a rotated child unclipped, make it a
+  sibling with a higher `ZIndex`. Only a `CanvasGroup` clips to a rotated or rounded shape.
 - Drag-and-drop: `UIDragDetector` (the deprecated `GuiObject.Draggable` no longer works for new work).
 
 ## World-space UI
@@ -126,7 +130,7 @@ Roblox's engine-level styling replaces copy-pasted property values:
 
 ## Frameworks
 
-For more than a few screens, a declarative framework keeps state and UI in sync:
+Plain instances work at any size. A declarative framework helps when many screens show the same state:
 - **React** (`jsdotlua/react` + `react-roblox`) — components + hooks, familiar to web devs, scales to big apps.
 - **Fusion** — reactive state objects and declarative instance creation.
 - **Vide** — small, fast reactive library.

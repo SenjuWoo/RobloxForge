@@ -1,14 +1,14 @@
 # Roblox open-source ecosystem (2026)
 
-Guidance, not endorsements. **Always check the project's repository for its current status and API
-before adding it** — several popular libraries were archived or rewritten recently. If a project already
+Guidance, not endorsements. **Check the project's repository for its current status and API before
+adding it** — several popular libraries were archived or rewritten recently. If a project already
 uses a library, follow it instead of introducing an alternative. Install with Wally or pesde (see
 `roblox-tooling`).
 
 ## Frameworks
 
-- **None (recommended)** — a single entry script per side that requires service/controller modules
-  (see SKILL.md). Fully typed, no magic.
+- **None** — a single entry script per side that requires service/controller modules
+  (see SKILL.md). Fully typed, nothing to learn or maintain; enough for most games.
 - **Knit** — archived by its author in July 2024. Don't start new projects on it; maintain existing ones.
 - **Flamework** — decorator-based framework for roblox-ts projects.
 

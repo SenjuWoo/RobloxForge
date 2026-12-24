@@ -132,7 +132,8 @@ onPreferredInputChanged()
   in first person if other scripts may reset it), `GetMouseLocation()` (includes top-bar inset),
   `MouseDeltaSensitivity`, `MouseIconEnabled`.
 - Gamepad: `GetConnectedGamepads`, `GamepadConnected/Disconnected`, thumbstick `input.Position` in
-  `InputChanged` (apply a dead zone ≈ 0.15). Haptics: `HapticService` / `HapticEffect`.
+  `InputChanged` (apply a dead zone ≈ 0.15). Haptics: `HapticEffect`
+  (`HapticService` is superseded).
 - Touch: `TouchTap`, `TouchLongPress`, `TouchPinch`, `TouchSwipe`; hide default controls only if you
   replace them (`GuiService.TouchControlsEnabled`).
 - Reserved keys you can't override: Esc/Start (menu), F9 (console), F11, F12, PrintScreen; chat `/`,

@@ -1,6 +1,6 @@
 ---
 name: roblox-analytics-liveops
-description: Analytics and live ops - AnalyticsService economy/funnel/onboarding/progression/custom events, player segments, experience configs via ConfigService, A/B experiments, badges, experience notifications, timed events, daily rewards, season passes. Use when instrumenting a game, tuning economy or onboarding, running A/B tests or feature flags, or planning live events and re-engagement.
+description: Analytics and live ops - AnalyticsService economy/funnel/onboarding/progression/journey/custom events, player segments, experience configs via ConfigService, A/B experiments, badges, experience notifications, timed events, daily rewards, season passes, launch requirements (content ratings, reaching players under 16). Use when instrumenting a game, tuning economy or onboarding, running A/B tests or feature flags, planning live events and re-engagement, or taking a game public.
 enabled: true
 ---
 # Analytics and live operations
@@ -73,7 +73,12 @@ Guidelines:
 - Log from the **server** (trustworthy, and required by these APIs). Keep event names and custom-field
   values low-cardinality (IDs of categories, not free text or user IDs).
 - Economy events need accurate `endingBalance`; log every source and sink or the dashboard misleads.
-- Design funnels before building features (onboarding steps, shop flow, first purchase).
+- Limit: 120 + 20 × CCU `AnalyticsService` requests per minute for the whole game. Aggregate per-kill or
+  per-pickup events (one event per round or per minute with the total).
+- A funnel is linear, so name its steps before you build the feature (onboarding, shop flow, first purchase).
+  Paths that branch (which mode, which quest line): `AnalyticsService:LogJourneyEvent(player, journeyName,
+  nodeName, journeySessionId?)`, after the journey is configured in Creator Hub → Analytics → Journeys with the
+  same names.
 - `AnalyticsService:GetPlayerSegmentsAsync(player)` returns segment info (payer status, account age in
   your game, ...) at runtime to tailor onboarding and offers — `pcall` it.
 
@@ -120,8 +125,8 @@ end
 ## Badges
 
 `BadgeService:AwardBadgeAsync(userId, badgeId)` (server, `pcall`; skip if `UserHasBadgeAsync` or
-`CheckUserBadgesAsync` already says owned). `AwardBadge`/`UserHasBadge` are deprecated. Badges are
-great onboarding and progression milestones and show on players' profiles.
+`GetUserBadgesAsync` already says owned; the latter checks several badges at once and returns the award dates).
+`AwardBadge`, `UserHasBadge` and `CheckUserBadgesAsync` are deprecated. Badges show on players' profiles.
 
 ## Experience notifications (re-engagement)
 
@@ -144,10 +149,26 @@ great onboarding and progression milestones and show on players' profiles.
   performance (crash rate, FPS, memory) after every release. Discovery impressions/plays use a new
   measurement pipeline from Oct 12, 2026 (higher counts, slightly lower play-through rate) — don't read the
   jump as a real change.
-- **Before launch**: invite up to 10 friends or group members as early testers from the publish flow.
-- **Player Support** (early access, age-checked 13+): add an in-game "report a problem" button that calls
-  `SocialService:PromptFeedbackSubmissionAsync({ FeedbackType = Enum.FeedbackType.PlayerSupport })`
-  (client, `pcall`); reports arrive with device info and screenshots in Creator Hub → Audience → Player Support.
+- **Player feedback**: `SocialService:PromptFeedbackSubmissionAsync()` (client, `pcall`; yields until the dialog
+  closes) opens a rating and comment prompt, once per player per day; results are in Creator Hub → Audience →
+  Feedback. `{ FeedbackType = Enum.FeedbackType.PlayerSupport }` opens a support ticket instead, but that is an
+  alpha for selected experiences.
+
+## Before launch
+
+The account owner does these in Creator Hub; an agent can prepare the answers. They shape the design (gore,
+gambling-like mechanics, social features), so settle the target audience early.
+
+- **Preview**: File → Invite early testers shares an unreleased game with up to 10 friends of a similar age.
+- **Any audience**: the creator account is age-checked, and the game has a rating from the Content Ratings
+  Questionnaire. Without one Roblox restricts it for all players.
+- **Reach by rating**: Minimal or Mild = all ages, Moderate = 9+, Restricted = 18+ (age-verified). Answering No to
+  the questionnaire's first question gives "Content May Vary": age-checked players 16+ only, with no fee.
+- **Players under 16** also need: a verified owner (government ID, or facial age estimation when under 18), 2-step
+  verification, and either Roblox Plus/Premium held for 2 months or a refundable one-time fee per game. The game
+  then starts with age-checked 16+ players and opens to the younger ones after 100 unique plays by highly engaged
+  players within 60 days (Publish Settings → Manage Audience shows progress). For a fixed launch date there is a
+  refundable expedited review fee (50,000 Robux).
 
 ## Related skills
 

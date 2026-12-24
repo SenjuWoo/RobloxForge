@@ -54,33 +54,56 @@ end)
 
 ## Commerce products (real-world goods)
 
-Eligible creators can sell physical products (e.g. imported from Shopify) with bundled digital
-benefits. Prompt with `MarketplaceService:PromptCommerceProductPurchase(player, commerceProductId)`
-(a string ID); bundled developer-product benefits are granted through `ProcessReceipt`, avatar items
-are granted by Roblox. Check eligibility requirements in the Commerce products docs before building.
+Eligible creators can sell physical products (e.g. imported from Shopify), some with a bundled digital
+benefit. Prompt with `CommerceService:PromptCommerceProductPurchase(player, commerceProductId)` (a string,
+the numeric ID or its `COM-` form; from a client only the local player). Show the offer only when
+`PolicyService:GetPolicyInfoForPlayerAsync(player).IsEligibleToPurchaseCommerceProduct` is true: buyers must
+be in the US and 13+ (18+ in Texas).
+
+- `CommerceService.PromptCommerceProductPurchaseFinished` means the web view closed, not that anything was
+  bought. Bundled developer products arrive through `ProcessReceipt`; Roblox grants avatar items itself.
+- `CommerceService:GetCommerceProductInfoAsync` needs a signed-in user: call it from the client.
+- Bundling a digital benefit has its own, much higher bar (audience and earnings, or an ad-spend agreement).
+  Read the eligibility section of the Commerce products docs before designing around it.
 
 ## Premium and Roblox Plus
 
 - `player.HasRobloxSubscription` is `true` for players with an active Roblox subscription (use it for
-  subscriber perks; `Player.MembershipType` is deprecated). Engagement-based payouts reward subscriber
-  playtime automatically — make perks cosmetic/convenience, never pay-to-win.
+  subscriber perks; `Player.MembershipType` is deprecated).
+- **Creator Rewards** replaced engagement-based payouts in July 2025 and needs no code: 5 Robux a day for each
+  Active Spender (at least $9.99 spent on Roblox in 60 days) who plays your game for 10+ minutes as one of the
+  first three games of that day, plus a share for new and returning users you bring in.
 - **Roblox Plus** subscribers get 10–20% off eligible purchases (Roblox covers the discount; your
   earnings don't drop), free paid private servers (you're still compensated), and free Robux transfers.
+- **Robux transfers**: `MarketplaceService:PromptRobuxTransferAsync(sender, receiverUserId, amount)` (server,
+  `pcall`) lets a Plus subscriber send 10-500 Robux to another user; the game earns 10% of it. Give a perk for it
+  only from the receipt: `BindReceiptHandler` with `Enum.ReceiptType.RobuxTransferSender` / `RobuxTransferReceiver`.
 - `MarketplaceService:PromptRobloxSubscriptionPurchase(player)` prompts a Roblox Plus sign-up and
   earns a referral payout. `PromptPremiumPurchase` is deprecated.
 
 ## US 18+ DevEx rate and age checks
 
 Spend from age-checked 18+ US players in eligible games cashes out at $0.54 per 100 earned Robux instead
-of $0.38 (passes, developer products, in-game subscriptions, private servers, and Paid Access in Robux).
-Check eligibility in Creator Dashboard; nothing to switch on.
+of $0.38. It covers passes, developer products, subscriptions and private servers. The condition is the
+player character:
+
+- No player may spawn as, or switch to, an R6 rig at any point. With the Roblox avatar system, set Avatar
+  Settings to **R15 Only**; one R6 option anywhere makes the whole game ineligible. Animation packs on
+  player characters must be R15 too.
+- Custom human characters qualify with about one head, two arms and two legs, 12 limb parts or joints spread
+  evenly over the limbs, and a torso of at least 2 parts or joints. Nonhuman characters and games without a
+  visible player character qualify. NPCs are not judged.
+- Roblox re-checks games in the background. Docs: `production/monetization/18-plus-devex-rate.md`; moving a
+  game over: `characters/r6-only-to-r15-only.md`.
+
+The age check itself:
 
 - `player.AgeChecked` (`Enum.AgeCheckStatus.Checked` / `Unchecked`, read-only, replicated) shows whether
   the player completed an age check.
 - `player:PromptAgeCheck()` opens the age-check flow (non-yielding). Max one prompt per player per 15
   minutes per session; extra calls are dropped silently, so prompt on a deliberate player action, not on spawn.
 - Console and VR can't complete it, and some players can't (parental consent, cooldown). Treat `Unchecked`
-  as normal: gate optional rewards behind it, never core gameplay.
+  as normal: those players can never reach what you gate behind it.
 
 ```luau
 --!strict

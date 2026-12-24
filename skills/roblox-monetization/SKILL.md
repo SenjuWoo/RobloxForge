@@ -22,9 +22,10 @@ All granting happens on the **server**. Never grant from client events like
 ## Developer products: ProcessReceipt
 
 Rules:
-- Exactly **one** server script sets `MarketplaceService.ProcessReceipt`.
-- Return `PurchaseGranted` only after the grant is **persisted**. Otherwise return `NotProcessedYet`;
-  Roblox retries later (including on the player's next join) with the same `PurchaseId`.
+- Exactly **one** server script sets `MarketplaceService.ProcessReceipt`: it is one callback, so a second script
+  replaces the first. With none set, Roblox acknowledges the receipts by itself and they cannot be fetched again.
+- Return `PurchaseGranted` only after the grant is **persisted**. Otherwise return `NotProcessedYet`. There is no
+  timed retry: the same `PurchaseId` comes back when the player buys another product there or joins again.
 - Handlers must be **idempotent**: record handled `PurchaseId`s in the player's saved data so a retry
   never grants twice.
 - Receipts arrive for players who may not be loaded yet or may have left: wait for their data, or
@@ -106,6 +107,11 @@ end
 
 MarketplaceService.ProcessReceipt = processReceipt :: any
 ```
+
+`MarketplaceService:BindReceiptHandler(Enum.ReceiptType.DeveloperProduct, handler, productIds?)` is the newer form:
+several handlers, each for its own product IDs or one catch-all, returning `Enum.ReceiptDecision.Processed` or
+`NotProcessedYet`. Products without a handler fall through to `ProcessReceipt`, so a game can move over in steps.
+The rules above stay the same.
 
 With ProfileStore, "persisted" means waiting until the `PurchaseId` appears in `profile.LastSavedData`
 (or calling `profile:Save()` and waiting); see ProfileStore's developer products guide.

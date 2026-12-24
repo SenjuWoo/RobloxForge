@@ -39,9 +39,7 @@ local lastAttack: { [Player]: number } = {}
 local equipped: { [Player]: string } = {} -- set by the inventory/tool system, never by the client
 
 local overlap = OverlapParams.new()
-overlap.FilterType = Enum.RaycastFilterType.Exclude
 local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
@@ -68,7 +66,7 @@ end
 local function meleeAttack(player: Player, root: BasePart, damage: number, range: number, hitboxSize: Vector3)
 	-- Server-side hitbox in front of the attacker (uses server positions: no client-reported targets).
 	local boxCFrame = root.CFrame * CFrame.new(0, 0, -range / 2)
-	overlap.FilterDescendantsInstances = { player.Character :: Model }
+	overlap.ExcludeInstances = { player.Character :: Model }
 	local hitModels: { [Model]: boolean } = {}
 	for _, part in workspace:GetPartBoundsInBox(boxCFrame, hitboxSize, overlap) do
 		local model = part:FindFirstAncestorOfClass("Model")
@@ -83,7 +81,7 @@ local function rangedAttack(player: Player, root: BasePart, damage: number, rang
 	-- Client sends only an aim direction; the server casts from its own muzzle position.
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local offset = direction.Unit * range
-	rayParams.FilterDescendantsInstances = { player.Character :: Model }
+	rayParams.ExcludeInstances = { player.Character :: Model }
 	local result = workspace:Raycast(origin, offset, rayParams)
 	if result then
 		local model = result.Instance:FindFirstAncestorOfClass("Model")

@@ -10,9 +10,10 @@ Two systems coexist:
   → `AudioDeviceOutput`, with effect objects inserted in the chain. Required for voice-chat processing,
   mixing graphs, analyzers, text-to-speech/speech-to-text.
 - **`Sound`** (classic, still supported): one object, parented to a part for 3D or to `SoundService`/UI for 2D;
-  routed through `SoundGroup`s with `SoundEffect` children. Fine for simple games and existing code.
+  routed through `SoundGroup`s with `SoundEffect` children. Less to set up when you only need playback.
 
-Don't mix both for the same feature; follow what the project uses.
+Both can run in one game, but they are mixed separately: a `SoundGroup` acts on `Sound`s, an `AudioFader` on what is
+wired through it. A volume slider for a category that uses both has to set both.
 
 ## 2D audio (music, UI) with the Audio API
 
@@ -50,8 +51,10 @@ player:Play()
 ## 3D audio with the Audio API
 
 - Put an `AudioEmitter` on the sound's part/attachment; wire `AudioPlayer → AudioEmitter`.
-- Listening: `SoundService.ListenerLocation` controls the default `AudioListener` (camera or character);
-  wire `AudioListener → AudioDeviceOutput` (done automatically in default setups).
+- Listening: `SoundService.DefaultListenerLocation` (`Default`, `None`, `Character`, `Camera`; shown as
+  ListenerLocation in Properties) places the default `AudioListener` and wires it to an `AudioDeviceOutput`.
+  Set it in Studio or the project file: game scripts have no access to it. To choose while the game runs, set
+  `None` and create and wire your own listener.
 - Distance falloff and directionality are set on the emitter/listener (`AudioEmitter:SetDistanceAttenuation`,
   the `AudioInteractionGroup` string property on emitters and listeners scopes who hears what).
 - **Acoustic simulation** (fully released; Audio API only, not `Sound` yet): set

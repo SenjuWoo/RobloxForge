@@ -37,7 +37,7 @@ Rules:
   Script in `ReplicatedStorage` runs on every client) — so templates you clone must not contain such
   scripts unintentionally. Legacy `Script`s don't run in `ReplicatedStorage`/`ServerStorage`.
 
-## Project layout (Rojo-style, recommended)
+## Project layout (Rojo-style, a common one)
 
 ```text
 src/
@@ -50,9 +50,9 @@ Packages/            -> ReplicatedStorage.Packages (Wally/pesde dependencies)
 ServerPackages/      -> ServerScriptService.ServerPackages
 ```
 
-One entry script per side, everything else is a ModuleScript. This gives deterministic load order,
-testable modules, and a single place to wire dependencies. Roblox's own recommendation is equivalent:
-one `Script` (`RunContext = Server`) in `ServerScriptService` and one `Script` (`RunContext = Client`) in
+With one entry script per side and ModuleScripts for the rest, the load order is yours, modules can be tested,
+and dependencies are wired in one place; with separate `Script`s you do not control which starts first. Roblox
+recommends the same: one `Script` (`RunContext = Server`) in `ServerScriptService` and one `Script` (`RunContext = Client`) in
 `ReplicatedStorage`, each requiring modules and calling their `start()`. Tooling setup: `roblox-tooling`.
 
 ## Bootstrapping services (no framework needed)
@@ -210,14 +210,16 @@ With `Workspace.StreamingEnabled`, clients only have nearby parts. Client code m
 
 Full pattern catalog and recommended Workspace settings: [references/streaming.md](#reference-references-streaming-md).
 
-## Anti-patterns
+## Traps
 
-- Dozens of loose `Script`s inside parts/models (use tags + one service).
-- Polling loops (`while task.wait(0.1) do check() end`) instead of events or `Heartbeat` with `deltaTime`.
-- Trusting the client for game state, or firing remotes every frame.
-- `_G`/`shared` globals, circular requires, yielding at module top level.
-- Cloning maps into `Workspace` from the client (client-only copies never get server updates).
-- Storing per-player data in the character (it's destroyed on death).
+- The same `Script` copied into many parts or models: every fix has to reach every copy. Tags + one module do not.
+- Polling loops (`while task.wait(0.1) do check() end`) run when nothing changed and still react late; an event, or
+  `Heartbeat` with `deltaTime`, does neither.
+- Game state decided on the client (exploiters control it), or a remote fired every frame (bandwidth).
+- `_G`/`shared` have no types and no load order; circular requires error; a yield at module top level blocks
+  every requirer.
+- Maps cloned into `Workspace` from the client: client-only copies get no server updates.
+- Per-player data stored in the character: it is destroyed on death.
 
 Library ecosystem (signals, cleanup, networking, UI, ECS, data): [references/ecosystem.md](#reference-references-ecosystem-md).
 
@@ -233,15 +235,15 @@ Library ecosystem (signals, cleanup, networking, UI, ECS, data): [references/eco
 
 ### Roblox open-source ecosystem (2026)
 
-Guidance, not endorsements. **Always check the project's repository for its current status and API
-before adding it** — several popular libraries were archived or rewritten recently. If a project already
+Guidance, not endorsements. **Check the project's repository for its current status and API before
+adding it** — several popular libraries were archived or rewritten recently. If a project already
 uses a library, follow it instead of introducing an alternative. Install with Wally or pesde (see
 `roblox-tooling`).
 
 ## Frameworks
 
-- **None (recommended)** — a single entry script per side that requires service/controller modules
-  (see SKILL.md). Fully typed, no magic.
+- **None** — a single entry script per side that requires service/controller modules
+  (see SKILL.md). Fully typed, nothing to learn or maintain; enough for most games.
 - **Knit** — archived by its author in July 2024. Don't start new projects on it; maintain existing ones.
 - **Flamework** — decorator-based framework for roblox-ts projects.
 
@@ -322,8 +324,15 @@ Source: Roblox "Instance streaming" and "Techniques and conversion" docs (2026).
     model exists. Instances added later are not atomic.
   - `Persistent` — always present on every client, never streams out. Use sparingly (memory).
   - `PersistentPerPlayer` — persistent only for players added via `Model:AddPersistentPlayer(player)`.
-- `Model.LevelOfDetail = SLIM` for static models: distant models render as optimized composite meshes.
-  Not for animated or runtime-modified models.
+- `Model.LevelOfDetail = SLIM`: distant models render as optimized composite meshes that stay visible after the
+  model streams out.
+  - Needs streaming, a place saved to Roblox (not a local file) and Team Create. The cloud builds the meshes
+    after a publish or playtest: wait a minute or two and rejoin before judging the result.
+  - Works on models that exist at edit time with every part anchored. The root model may be moved with
+    `PivotTo` or `MoveTo`; a model that is generated, changed, animated or simulated at run time, holds a
+    `Humanoid`, or has `Scale` 0 is left out. Its particles do not render while it is streamed out.
+  - A SLIM root groups all its descendants and ignores their own setting. Put one root over props that stand
+    close together: thousands of separate SLIM models, or one that spans far-apart props, cost performance.
 - Keep models spatially compact (≈64 studs extents); split huge "container" models; flatten nesting
   (a persistent model inside an atomic one forces the parent persistent).
 

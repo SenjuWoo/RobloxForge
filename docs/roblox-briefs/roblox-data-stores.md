@@ -92,8 +92,11 @@ common features (global updates, `MessageAsync`, mock stores for Studio).
   2–5 minutes with random jitter), on leave, at checkpoints (purchases), and in `game:BindToClose`.
 - **`UpdateAsync` over `SetAsync`** whenever the write depends on the old value or multiple servers may
   write the key. The transform function must be pure and fast (no yields); return `nil` to cancel.
-- **Retry transient errors** with exponential backoff + jitter, capped attempts; process retries for
-  a key in order (an old retry must not overwrite newer data). Treat a failed write as "outcome unknown".
+- **Retry transient errors** with exponential backoff + jitter, capped attempts. A late retry must not
+  overwrite newer data: let the transform check that the record still carries this session's lock. Treat a
+  failed write as "outcome unknown".
+- **Return the user IDs from every `UpdateAsync` transform**, the one that only takes the lock too: a write
+  without them clears the IDs the key had.
 - Never save `Instance`s, `Vector3`, `CFrame`, functions, or mixed/sparse tables: store plain tables,
   numbers, strings, booleans, and `buffer`s. Serialize datatypes (`{ x, y, z }`). Validate UTF-8 strings.
 - Keys and data store names ≤ 50 characters; value ≤ 4,194,304 characters after JSON encoding.
@@ -120,6 +123,9 @@ Complete raw implementation (session lock, autosave, BindToClose, retries):
   bulk work; tune per-server limits once at startup with `SetRateLimitForRequestType`.
 - Don't pre-compress data; Roblox compresses automatically. Shard only genuinely hot keys.
 - Use versions (`ListVersionsAsync`, `GetVersionAtTimeAsync`) to restore data instead of writing backup keys.
+- Still over the limits after batching and caching? **Extended Services** (Creator Hub) sells data store and
+  memory store usage, speech and more server CPU beyond the defaults, against a monthly budget. The account
+  must be ID-verified, 18+ and in a supported country; for a group game that is the group owner.
 
 ## Schema versioning and migrations
 
@@ -178,7 +184,11 @@ print(migrate({ gold = 5, inventory = { "Sword", "Sword" } }))
 - `MemoryStoreQueue`: matchmaking/work queues (`AddAsync`, `ReadAsync` + `RemoveAsync` with the returned id
   after successful processing, invisibility timeout for crash safety).
 - `MemoryStoreHashMap`: high-volume key-value without sorting (`SetAsync`, `GetAsync`, `UpdateAsync`, `ListItemsAsync`).
-- Always set expirations; handle throttling (`pcall` + retry); keep items small.
+- Values are up to 32 KB. Set the shortest expiration that works: at the memory quota every write that grows
+  memory fails until items expire or are removed. Handle throttling (`pcall` + retry).
+- One queue or sorted map sits on a single partition and holds at most 1,000,000 items or 100 MB. A hash map
+  spreads its keys over partitions, so it is the structure for high request rates.
+- Studio has its own memory stores, separate from the live game's (data stores are shared with it).
 
 ## MessagingService essentials
 
@@ -341,7 +351,8 @@ return publish
 
 | | DataStore | MemoryStore |
 | --- | --- | --- |
-| Durability | Persistent, versioned | Expires (≤ 45 days); evicted at quota |
+| Durability | Persistent, versioned | Every item expires (≤ 45 days) and only then goes away |
+| At the limit | Requests queue, then fail (errors 301-306) | Writes that grow memory fail until items expire or are removed |
 | Latency | Higher | Low |
 | Use | Player progress, purchases, anything valuable | Queues, live rankings, sessions, locks, caches |
 
@@ -356,26 +367,30 @@ return publish
 Use this when a project can't use ProfileStore. It shows every moving part: session lock, retries,
 autosave with jitter, and shutdown flushing. Keep it in `ServerScriptService`.
 
+The lock belongs to one session (one player's visit), not to a server, and a save writes only while the
+record still carries that session's lock. So whatever arrives after the leave save (an autosave already in
+flight, a late retry) changes nothing.
+
 ```luau
 --!strict
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 
 local STORE = DataStoreService:GetDataStore("PlayerData")
 local AUTOSAVE_INTERVAL = 180
 local LOCK_EXPIRY = 600 -- a lock older than this is considered abandoned (crashed server)
-local SERVER_ID = if RunService:IsStudio() then "studio-" .. HttpService:GenerateGUID(false) else game.JobId
 
 type PlayerData = { version: number, coins: number, inventory: { [string]: number } }
-type Record = { data: PlayerData, lock: { server: string, time: number }? }
+type Record = { data: PlayerData, lock: { id: string, time: number }? }
+type Session = { id: string, data: PlayerData }
 
 local function defaultData(): PlayerData
 	return { version = 1, coins = 0, inventory = {} }
 end
 
-local sessions: { [Player]: PlayerData } = {}
+local sessions: { [Player]: Session } = {}
+local openWork = 0 -- loads and leave saves in progress; the server stays open for them
 
 local function withRetries<T>(label: string, fn: () -> T): (boolean, T?)
 	local waitTime = 1
@@ -395,101 +410,104 @@ local function keyFor(player: Player): string
 	return `User_{player.UserId}`
 end
 
--- Acquire the session lock and return the data, or nil if another live server holds it.
-local function load(player: Player): PlayerData?
+-- Take the lock for this session and return the data, or nil while another session still holds it.
+local function load(player: Player, id: string): PlayerData?
 	local loaded: PlayerData? = nil
 	local ok = withRetries("load", function()
-		STORE:UpdateAsync(keyFor(player), function(record: Record?): Record?
+		STORE:UpdateAsync(keyFor(player), function(record: Record?): (Record?, { number }?)
 			local now = os.time()
 			local current: Record = record or { data = defaultData(), lock = nil }
 			local lock = current.lock
-			if lock and lock.server ~= SERVER_ID and now - lock.time < LOCK_EXPIRY then
+			if lock and lock.id ~= id and now - lock.time < LOCK_EXPIRY then
 				loaded = nil
-				return nil -- cancel the write: someone else owns this session
+				return nil, nil -- cancel the write: another session owns this data
 			end
-			current.lock = { server = SERVER_ID, time = now }
+			current.lock = { id = id, time = now }
 			loaded = current.data
-			return current
+			return current, { player.UserId } -- links the key to its player; a write without the IDs clears them
 		end)
 		return true
 	end)
 	return if ok then loaded else nil
 end
 
-local function save(player: Player, release: boolean)
-	local data = sessions[player]
-	if not data then
-		return
-	end
+local function save(player: Player, session: Session, release: boolean)
 	withRetries("save", function()
 		STORE:UpdateAsync(keyFor(player), function(record: Record?): (Record?, { number }?)
-			if record and record.lock and record.lock.server ~= SERVER_ID then
-				return nil, nil -- we lost the lock; never overwrite another server's session
+			if not record or not record.lock or record.lock.id ~= session.id then
+				return nil, nil -- released already, or taken over: this copy is no longer the newest
 			end
-			local newRecord: Record = {
-				data = data,
-				lock = if release then nil else { server = SERVER_ID, time = os.time() },
-			}
-			return newRecord, { player.UserId } -- user IDs link the key for right-to-be-forgotten
+			record.data = session.data
+			record.lock = if release then nil else { id = session.id, time = os.time() }
+			return record, { player.UserId }
 		end)
 		return true
 	end)
 end
 
-local function onPlayerAdded(player: Player)
-	local data = nil
-	for _ = 1, 3 do -- the previous server may still be releasing the lock after a teleport
-		data = load(player)
+local function startSession(player: Player)
+	local id = HttpService:GenerateGUID(false)
+	local data: PlayerData? = nil
+	for _ = 1, 3 do -- the previous session may still be releasing the lock after a teleport or a quick rejoin
+		data = load(player, id)
 		if data or player.Parent ~= Players then
 			break
 		end
 		task.wait(5)
 	end
 	if player.Parent ~= Players then
-		return
+		if data then -- left while loading: PlayerRemoving found no session, so the lock is released here
+			save(player, { id = id, data = data }, true)
+		end
+	elseif data then
+		sessions[player] = { id = id, data = data }
+	else
+		player:Kick("Your data could not be loaded. Please rejoin shortly.")
 	end
-	if not data then
-		player:Kick("Your data is still in use on another server. Please rejoin shortly.")
-		return
-	end
-	sessions[player] = data
 end
 
-Players.PlayerAdded:Connect(onPlayerAdded)
+local function endSession(player: Player)
+	local session = sessions[player]
+	if session then
+		sessions[player] = nil -- PlayerRemoving and BindToClose both come here; the first one saves
+		save(player, session, true)
+	end
+end
+
+local function track(work: (Player) -> (), player: Player)
+	openWork += 1
+	work(player)
+	openWork -= 1
+end
+
+Players.PlayerAdded:Connect(function(player)
+	track(startSession, player)
+end)
 for _, player in Players:GetPlayers() do
-	task.spawn(onPlayerAdded, player)
+	task.spawn(track, startSession, player)
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	save(player, true)
-	sessions[player] = nil
+	track(endSession, player)
 end)
 
 task.spawn(function()
 	task.wait(math.random() * AUTOSAVE_INTERVAL) -- stagger servers
 	while true do
-		for player in sessions do
-			task.spawn(save, player, false)
+		for player, session in sessions do
+			task.spawn(save, player, session, false)
 		end
 		task.wait(AUTOSAVE_INTERVAL)
 	end
 end)
 
 game:BindToClose(function()
-	if RunService:IsStudio() then
-		task.wait(1) -- let PlayerRemoving saves start in Studio
-	end
-	local pending = 0
-	for player in sessions do
-		pending += 1
-		task.spawn(function()
-			save(player, true)
-			pending -= 1
-		end)
-	end
-	while pending > 0 do
+	repeat -- again each frame: a load that finishes now opens a session that has to be closed too
+		for player in sessions do
+			task.spawn(track, endSession, player)
+		end
 		task.wait()
-	end
+	until openWork == 0 and next(sessions) == nil
 end)
 ```
 
@@ -498,8 +516,10 @@ end)
 - `UpdateAsync`'s transform can run more than once (on conflicts); keep it side-effect free apart from
   capturing the result as above.
 - `BindToClose` has about 30 seconds in total. Save all players in parallel, not sequentially.
-- A kicked or crashed server leaves a stale lock; `LOCK_EXPIRY` recovers after 10 minutes. ProfileStore
+- A crashed server leaves a stale lock; `LOCK_EXPIRY` recovers after 10 minutes. ProfileStore
   resolves conflicts faster by messaging the lock holder.
+- A save that finds another lock while its player is still here means another server took the data over
+  (this one stalled past `LOCK_EXPIRY`). Nothing the player does from then on is kept, so kick them.
 - In Studio, use a separate data store name (e.g. `PlayerData_Studio`) or a separate test universe.
 - Log failures to analytics; if a save ultimately fails on leave, the next server loads the last
   good version — never write partial or default data over a failed load.

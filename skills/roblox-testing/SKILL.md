@@ -1,6 +1,6 @@
 ---
 name: roblox-testing
-description: Testing Roblox code - testable modules with dependency injection, Jest Lua (runCLI, .spec files), legacy TestEZ, running tests in Studio, via Studio MCP, run-in-roblox, or CI with Open Cloud Luau Execution, Lune for pure Luau, multi-client playtests, QA checklist. Use when adding tests, setting up a test runner or CI, or verifying a gameplay change works.
+description: Testing Roblox code - testable modules with dependency injection, the engine's own TestService (RegisterTest, RunTestsAsync), Jest Lua (runCLI, .spec files), legacy TestEZ, running tests in Studio, via Studio MCP, the Studio command line, or CI with Open Cloud Luau Execution, Lune for pure Luau, multi-client playtests, QA checklist. Use when adding tests, setting up a test runner or CI, or verifying a gameplay change works.
 ---
 
 # Testing Roblox games
@@ -68,10 +68,39 @@ print(newCurrencyService(fakeStore).award(1, 50))
 return newCurrencyService
 ```
 
-## Jest Lua (recommended framework)
+## TestService (built into the engine)
 
-Port of Jest (`describe`/`it`/`expect`, mocks, snapshots). TestEZ is legacy; Jest Lua 3 includes a
-migration guide.
+`TestService` registers and runs tests inside a live playtest, against the same scripts, physics and
+replication players get. No package to install. (Docs of 2026-12-24; not run live by this project yet.)
+
+```luau
+-- ServerScriptService/Tests/Door.server.luau
+local TestService = game:GetService("TestService")
+
+if not TestService.Enabled then
+	return -- true only in a Studio playtest and on a Team Test server; elsewhere every call below errors
+end
+
+local door = TestService:RegisterSuite("Door", { Tags = { "gameplay" }, TimeoutSec = 10 })
+door:RegisterTest("opens when triggered", function(test)
+	local part = workspace:FindFirstChild("Door")
+	test:Require(part ~= nil, true, "Workspace.Door should exist") -- a mismatch stops this test
+	part:SetAttribute("Open", true)
+	task.wait(0.5)
+	test:Check(part.CanCollide, false, "an open door should not block players") -- a mismatch is recorded
+end)
+
+local result = TestService:RunTestsAsync({ Suite = "Door" }) -- no filter runs every registered test
+print(result.Status == Enum.TestRunStatus.Pass, result.Summary)
+```
+
+`result:GetTests()` gives each test's `Status`, `UncaughtError` and `GetFailures()` with line and message.
+Use it for what needs a running game; pure rules run faster outside it (Lune, below).
+
+## Jest Lua (community framework)
+
+Port of Jest (`describe`/`it`/`expect`): pick it for matchers, mocks and snapshots, or when the project
+already uses it. TestEZ is legacy; Jest Lua 3 includes a migration guide.
 
 ```toml
 # wally.toml
@@ -119,7 +148,8 @@ end)
 | --- | --- |
 | Studio (command bar / test Script) | Local development. |
 | Studio MCP (`execute_luau`, `start_stop_play`, `get_console_output`) | Agents running tests and playtests against the open place — see `roblox-studio-mcp`. |
-| `run-in-roblox` | CLI that opens Studio, runs a script, pipes output (needs Studio installed; local/Windows/mac CI runners). |
+| Studio command line | `RobloxStudioBeta.exe --task RunScript --localPlaceFile test.rbxl --runScriptFile <absolute path>.luau --outputFile out.log --quitAfterExecution` (macOS binary: `RobloxStudio`; `--placeId` + `--universeId` for a cloud place). Runs with command-bar permissions. It starts another Studio, so it belongs on a CI runner, or on a PC whose owner agreed. |
+| `run-in-roblox` | Community CLI that does the same from outside: opens Studio, runs a script, pipes the output. |
 | **Open Cloud Luau Execution** | Headless CI: runs a script in a real Roblox server for a published place version. |
 | Lune | Pure-Luau modules with no Roblox API dependencies (fast, runs anywhere). |
 
@@ -132,20 +162,26 @@ Open Cloud Luau Execution flow (details and a script: [references/cloud-test-run
 
 ## Playtesting in Studio
 
-- **Test** tab: Play (you + server), Run (server only, no character), **Clients and Servers** with 2+
-  players tests replication, trading, and PvP. A person runs it by hand: the agent never starts a multi-client or Team Test
-  (it opens extra Studio windows) and reports multiplayer with real clients as unverified.
-- **Device Simulator** toolbar (Test → Device Simulator, top of the viewport): switch phone/tablet/console
-  mid-playtest, with touch-control hints; its **Network Simulator** applies 3G/4G/Wi-Fi/wired or custom
+- The testing-mode menu has **Test** (you + server), **Run** (server only, no character) and **Server &
+  Clients**, which tests replication, trading and PvP with up to eight simulated clients.
+  `StudioTestService:ExecuteMultiplayerTestAsync` starts the same thing from a plugin.
+- Each simulated client is one more Studio session on the owner's PC. RobloxForge leaves multi-client runs to
+  the owner (one Studio window per project is its working rule): start one when they ask for it, and
+  otherwise report multiplayer with real clients as unverified. Much of it can be proven in one session: see
+  "Proving it in one Studio instance" in the router's `testing-debugging.md`.
+- **Device Simulator**: switch phone/tablet/console mid-playtest, with touch-control hints; its
+  **Network Simulator** applies 3G/4G/Wi-Fi/wired or custom
   inbound/outbound latency, jitter, and packet loss to test lag compensation and loading/retry UX.
   Controller Emulator for gamepad input.
 - Streaming: test with `StreamingTargetRadius = 64`.
-- DataStores in Studio: enable API access and use a separate test universe or data store names.
+- DataStores in Studio: enable API access and use a separate test universe or data store names, because Studio
+  reads and writes the live stores. From an agent's `execute_luau` they also need the owner's MCP permission
+  for data stores (`roblox-studio-mcp`): an "Access forbidden" there is not a bug in the save code.
 
 ## QA checklist before shipping a feature
 
 - [ ] Works for a player who joins **after** the feature started (late joiners), and after respawn.
-- [ ] Works with 2+ clients (a person checks by hand; the agent reports it unverified); server state is authoritative; UI updates on all clients.
+- [ ] Works with 2+ clients, or is reported as unverified; server state is authoritative; UI updates on all clients.
 - [ ] Player leaving mid-action (trade, purchase, round) leaves no broken state or leaked tables.
 - [ ] Remotes rejected when spammed or sent malformed arguments.
 - [ ] Data saves and reloads (rejoin), including teleports between places.

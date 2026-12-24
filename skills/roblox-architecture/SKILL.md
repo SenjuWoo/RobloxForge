@@ -37,7 +37,7 @@ Rules:
   Script in `ReplicatedStorage` runs on every client) — so templates you clone must not contain such
   scripts unintentionally. Legacy `Script`s don't run in `ReplicatedStorage`/`ServerStorage`.
 
-## Project layout (Rojo-style, recommended)
+## Project layout (Rojo-style, a common one)
 
 ```text
 src/
@@ -50,9 +50,9 @@ Packages/            -> ReplicatedStorage.Packages (Wally/pesde dependencies)
 ServerPackages/      -> ServerScriptService.ServerPackages
 ```
 
-One entry script per side, everything else is a ModuleScript. This gives deterministic load order,
-testable modules, and a single place to wire dependencies. Roblox's own recommendation is equivalent:
-one `Script` (`RunContext = Server`) in `ServerScriptService` and one `Script` (`RunContext = Client`) in
+With one entry script per side and ModuleScripts for the rest, the load order is yours, modules can be tested,
+and dependencies are wired in one place; with separate `Script`s you do not control which starts first. Roblox
+recommends the same: one `Script` (`RunContext = Server`) in `ServerScriptService` and one `Script` (`RunContext = Client`) in
 `ReplicatedStorage`, each requiring modules and calling their `start()`. Tooling setup: `roblox-tooling`.
 
 ## Bootstrapping services (no framework needed)
@@ -210,14 +210,16 @@ With `Workspace.StreamingEnabled`, clients only have nearby parts. Client code m
 
 Full pattern catalog and recommended Workspace settings: [references/streaming.md](references/streaming.md).
 
-## Anti-patterns
+## Traps
 
-- Dozens of loose `Script`s inside parts/models (use tags + one service).
-- Polling loops (`while task.wait(0.1) do check() end`) instead of events or `Heartbeat` with `deltaTime`.
-- Trusting the client for game state, or firing remotes every frame.
-- `_G`/`shared` globals, circular requires, yielding at module top level.
-- Cloning maps into `Workspace` from the client (client-only copies never get server updates).
-- Storing per-player data in the character (it's destroyed on death).
+- The same `Script` copied into many parts or models: every fix has to reach every copy. Tags + one module do not.
+- Polling loops (`while task.wait(0.1) do check() end`) run when nothing changed and still react late; an event, or
+  `Heartbeat` with `deltaTime`, does neither.
+- Game state decided on the client (exploiters control it), or a remote fired every frame (bandwidth).
+- `_G`/`shared` have no types and no load order; circular requires error; a yield at module top level blocks
+  every requirer.
+- Maps cloned into `Workspace` from the client: client-only copies get no server updates.
+- Per-player data stored in the character: it is destroyed on death.
 
 Library ecosystem (signals, cleanup, networking, UI, ECS, data): [references/ecosystem.md](references/ecosystem.md).
 
