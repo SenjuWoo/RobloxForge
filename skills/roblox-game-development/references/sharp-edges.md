@@ -55,7 +55,8 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 - **Raycasts obey collision groups.** A ray cast with the default `RaycastParams` (group `Default`)
   passes straight through parts whose group does not collide with `Default`. To hit a creature kept
   in its own group, set `params.CollisionGroup` to a group that meets it; a ray-only `Probe` group
-  works. (docs) (live 2026-11)
+  works. An include list does not override this: a listed part in a group the ray's group ignores is
+  still missed. (docs) (live 2026-12)
 - **Set an `Attachment`'s world position after it has a parent.** Writing `WorldCFrame` or
   `WorldPosition` on an unparented attachment stores those numbers as its local offset; once
   parented it sits that far from the part (cables 150 studs up in the sky). Parent first, or set
@@ -126,8 +127,10 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 
 - **`Terrain:FillBlock` / `FillBall` overwrite everything in the volume**, including the inside of
   a room built from parts. Fill around hollow spaces. (docs)
-- **Smooth terrain does not sit exactly at the height you filled to.** Stand props on a downward
-  raycast hit, not on the fill height. (live 2026-11)
+- **Smooth terrain does not sit exactly at the height you filled to.** A solid surface is drawn 2 studs
+  higher than its occupancy suggests: a half full top voxel ends at its top face. Water is not. Fill for it
+  (formula in `worldbuilding-lighting.md`, "Steep ground") and stand props on a downward raycast hit, not
+  on the fill height. (live 2026-12)
 - **Thin floating collidable slabs and props in door corners break pathfinding.** Give furniture a
   floor-standing hull, make decor non-collidable, and test routes in both directions. (live 2026-11)
 - **Yield on elapsed time, not once per chunk**, in a long build:
@@ -224,6 +227,9 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   (live 2026-11)
 - **Editing `StarterGui` at runtime does nothing for players already in the game** - their copies
   live in `PlayerGui`. (docs)
+- **`MouseDelta` and `MouseWheel` in the Input Action System are speeds per second**, not amounts, and so
+  are the touch and trackpad codes: multiply `GetState()` by the frame's delta time (`roblox-input`).
+  (docs) (live 2026-12)
 - **Two handlers on one input action both run.** A climb controller and an interact controller each
   connected to the same action's `Pressed`; standing by a creature's body and a loot sack, one press
   can start a climb and send the take request together. Signals do not arbitrate.

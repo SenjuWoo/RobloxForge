@@ -37,13 +37,22 @@ Inputs (Folder)
   `Direction3D` (flying), `ViewportPosition` (pointer position).
 - Events: `Pressed`, `Released` (Bool only), `StateChanged(value)` for every type. `action:GetState()` reads the current value.
 - `InputBinding` fields: `KeyCode`; composite directions `Up/Down/Left/Right/Forward/Backward`; `Scale`
-  (e.g. `0.01` for `MouseDelta`/`TouchDelta`); `PressedThreshold`/`ReleasedThreshold` for analog triggers;
+  (e.g. `0.01` for `MouseDelta`/`TouchDelta`, see the units below); `PressedThreshold`/`ReleasedThreshold` for analog triggers;
   `PrimaryModifier`/`SecondaryModifier` for chords (Ctrl+S); `UIButton` to drive the action from a GUI button;
   `DisplayName`/`DisplayImage` for prompts.
+- **Delta key codes are speeds per second, not amounts.** `MouseDelta`, `TouchDelta`, `TouchPinch` and
+  `TrackpadPan` report pixels per second, `MouseWheel` and `TrackpadPinch` scroll units (about one wheel
+  notch) per second, says the `Enum.KeyCode` reference; the input guide's "values in pixels" leaves the
+  time out. `action:GetState() * deltaTime` is this frame's movement. Never add up `StateChanged` values:
+  30 pixels of mouse travel summed to 1800 that way, state times delta time gave 30.0 (measured live,
+  2026-12). `UserInputService:GetMouseDelta()` is the per-frame alternative: pixels in the last rendered
+  frame, player sensitivity included, 0 unless the mouse is locked.
 - `InputContext.Enabled` switches whole control schemes (gameplay ↔ menu ↔ vehicle); `Priority` + `Sink`
   lets a higher context consume keys so lower contexts don't also fire.
 - Set `Workspace.PlayerScriptsUseInputActionSystem = Enabled` to have Roblox's default player/camera
-  scripts use the system too (required for server authority).
+  scripts use the system too (required for server authority). To run without them, set
+  `StarterPlayer.CreateDefaultPlayerModule = false` in Edit and save; an empty `PlayerScriptsLoader`
+  override no longer turns them off (seen live, 2026-12).
 
 ```luau
 --!strict
@@ -127,7 +136,9 @@ onPreferredInputChanged()
 - Touch: `TouchTap`, `TouchLongPress`, `TouchPinch`, `TouchSwipe`; hide default controls only if you
   replace them (`GuiService.TouchControlsEnabled`).
 - Reserved keys you can't override: Esc/Start (menu), F9 (console), F11, F12, PrintScreen; chat `/`,
-  Tab (player list), backpack and tool-number keys unless you disable those core features.
+  Tab (player list), backpack and tool-number keys unless you disable those core features. A game that
+  binds Tab first calls `StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)` from a client
+  script; until then the player list takes the key and the game's action does not fire.
 
 ## ContextActionService (legacy-compatible)
 

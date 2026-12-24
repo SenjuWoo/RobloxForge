@@ -42,6 +42,7 @@ print(sphereHit, boxHit, #partsInBox, #partsInSphere)
 - Newer filters: `params.ExcludeInstances` / `IncludeInstances` (can be combined; exclude wins) supersede
   `FilterType` + `FilterDescendantsInstances` for new code.
 - `RespectCanCollide = true` to ignore non-collidable parts; `CollisionGroup = "Name"` to query as a group.
+  Parts whose group does not collide with it (`Default` when unset) are skipped, include list or not.
 - Shapecasts (October 2026): `params.Margin` inflates/rounds the cast shape (a `Raycast` with a margin acts
   as a spherecast — use a thin one where rays slip through seams); `params.SizeGradient` grows/shrinks it
   along the cast (`0.5` ends 50% larger, `-1` shrinks to nothing) for cones and funnels;

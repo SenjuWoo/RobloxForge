@@ -119,7 +119,7 @@ the camera, the height and the view before you touch code.
 | Distant area is empty in Play although the server built it | StreamingEnabled streams around the character, not a pinned camera | `goto`, then `camera-pin` |
 | First-person arms or weapon look like wood planks, or glow gold in sunlight | Material texture tiling at viewmodel scale; glossy `SmoothPlastic` | matte untextured material on the viewmodel copy (see sharp-edges) |
 | Walls near the player are paler than the same wall further away | A `PointLight` carried by the camera or viewmodel | list lights under `workspace.CurrentCamera`, disable, capture again |
-| Props float or sink on terrain | Positioned at the height the terrain was filled to; smooth terrain settles below it | raycast down and stand the prop on the hit; `world-audit` lists every floater |
+| Props float or sink on terrain | Positioned at the height the terrain was filled to; the drawn surface is not there (solids measured 2 studs above) | raycast down and stand the prop on the hit; `world-audit` lists every floater |
 | A player walks through a wall, or a hit passes through one | Visible decor with no collider; the wall in a collision group that ignores Default; `CanQuery=false` | `wall-sweep`, `group-check` |
 | A character jitters, flings or teleports after equipping gear | Welded non-massless gear became the assembly root | `assembly-check` |
 | Ropes or cables hang far from their posts; set pieces stand inside each other | Attachments given a world position before they had a parent; layout offsets never checked | `world-audit` (stray attachments, insides), lint T045 |
@@ -134,4 +134,5 @@ did drive a wheel-zoom into first person (observed 2026-11-05). If a scroll
 seems ignored, move the pointer onto the 3D view first and check the state the
 feature writes (an attribute or camera distance) rather than calling it broken.
 Keyboard input is released at the end of each call: hold-to-sprint needs
-keyDown, wait, keyUp in one call.
+keyDown, wait, keyUp in one call. Typing text and clicking a control:
+`roblox-studio-mcp`, "Rules of thumb".

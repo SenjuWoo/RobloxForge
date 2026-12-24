@@ -38,6 +38,12 @@ the API.
 - **Input Action System** - `InputContext`, `InputAction`, `InputBinding` instances define an action
   once for keyboard, touch and gamepad. `ContextActionService:BindAction` is marked as planned for
   deprecation. `rb_docs_read input/input-action-system.md`; Studio skill `rbx-input-action-system`.
+- **Turning off the default camera and controls** - with `Workspace.PlayerScriptsUseInputActionSystem`
+  enabled, Roblox adds its `PlayerModule` under `StarterPlayer`, and an empty `PlayerScriptsLoader` override
+  no longer stops it (live 2026-12: `CameraModule` and `ControlModule` were there in Play). Set
+  `StarterPlayer.CreateDefaultPlayerModule = false` in Edit, save the place, and check in Play that
+  `StarterPlayer.PlayerModule` is absent. `rb_docs_read onboarding/developers.md`, "Override the default
+  control scripts".
 - **Server authority** - `Workspace.AuthorityMode = Server` turns on engine-level prediction,
   rollback and resimulation for competitive games; it requires `StreamingEnabled`, deferred signals,
   fixed simulation and the Input Action System, and code that runs in `RunService:BindToSimulation`.
@@ -103,10 +109,11 @@ Members and deprecation tags added on 2026-11-24 were read from the cache at `a2
 `InputAction:Fire` (deprecated), `InputBinding:Fire`, `Enum.InputBindingType`, the `Log*` and
 deprecated `Fire*` methods, `AudioPlayer.PlaybackRegion` / `LoopRegion`, `Model.LevelOfDetail`,
 `Enum.ModelLevelOfDetail.SLIM`, `CreateEditableMeshAsync`, `Players.MaxPlayers` (ReadOnly),
-`SetTeleportData`, `Player:Move`.
+`SetTeleportData`, `Player:Move`. Read on 2026-12-23 from the cache at `09adc49`:
+`StarterPlayer.CreateDefaultPlayerModule`, `Workspace.PlayerScriptsUseInputActionSystem`.
 
 Checked classes: InputContext, InputAction, InputBinding, AnimationConstraint, IKControl, UIFlexItem,
 CanvasGroup, UIDragDetector, StyleSheet, StyleRule, Path2D, DragDetector, ConfigService,
 EditableImage, EditableMesh, Actor, SharedTableRegistry, AudioTextToSpeech, AudioPlayer,
 AudioEmitter, AudioListener, Wire, TextChatService, LinearVelocity, AlignOrientation, AlignPosition,
-VectorForce, Animator, AnalyticsService, AssetService, TeleportOptions.
+VectorForce, Animator, AnalyticsService, AssetService, TeleportOptions, StarterPlayer.

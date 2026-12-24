@@ -6,6 +6,9 @@ Plain parts are the fastest way to prove a loop. For the finished game, use what
 generated or Blender meshes (contracts below), procedural kits, or a sanitized Creator Store model. The
 engine limit is per mesh, not per scene: `rbforge assets check` measures an export against it.
 
+Before importing a mesh, run `eyeproof model FILE.glb` (optional tool; `eyeproof --help` lists `model` where
+it is there): it measures twelve sides for holes, smeared texture and clipping, which `assets check` does not see.
+
 ## Before using any inserted asset
 
 1. `inspect_instance` / `search_game_tree` the hierarchy - unexpected

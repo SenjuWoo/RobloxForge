@@ -168,6 +168,8 @@ for spawning, pooling, and performance with hundreds of NPCs.
 - Add reaction delays and field-of-view checks (`root.CFrame.LookVector:Dot(direction.Unit) > 0.5`)
   so NPCs feel fair.
 - Stagger thinking: `npcIndex % 5 == frame % 5` spreads work across frames.
+- Players see a server-moved NPC late (`roblox-networking`, "Time and latency"): start its lunge ahead of an
+  attack animation that clients play on the shared clock.
 
 ## Related skills
 

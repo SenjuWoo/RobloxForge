@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.27.1
+Version: 0.27.2
 Commit: 2e6c843ad19e
-Date: 2026-12-22
-Assessor: claude-opus-5-6, 0.27.1: every tool call the forge makes compared with the schemas Studio 0.751 serves; scores otherwise carried from the 0.27.0 fresh-agent pass: plan, new, check, capabilities, docs search and wrong calls run by hand, every guide searched for limits the engine does not have, suite and CI cut to checks that catch a break
+Date: 2026-12-23
+Assessor: claude-opus-5-6, 0.27.2: guides only, each new fact checked against the creator docs at 09adc49 or marked as reported; scores carried from 0.27.1: every tool call the forge makes compared with the schemas Studio 0.751 serves; scores otherwise carried from the 0.27.0 fresh-agent pass: plan, new, check, capabilities, docs search and wrong calls run by hand, every guide searched for limits the engine does not have, suite and CI cut to checks that catch a break
 Verdict: usable-with-gaps
 Bar: a well-kept single-purpose developer CLI with an agent contract (one JSON envelope, stable exit codes, bounded output, reproducible release), plus Roblox's own Studio MCP and rbx-* skills for the engine side
 
@@ -32,8 +32,9 @@ than the lowest score allows.
 
 ## Not checked
 - Rojo 7.8.1 `serve` with the Studio plugin (only `build` and `sourcemap` ran).
-- Live Studio: push, servertest, capture, probes --run (no live Studio run for 0.27.1).
+- Live Studio: push, servertest, capture, probes --run (no live Studio run for 0.27.1 or 0.27.2).
 - A live Kimi Code session with the robloxforge server enabled (PLAN O7).
+- The terrain formula and the other engine facts of 0.27.2 in a Studio place of the forge's own.
 
 ## Next to raise the score
 - Run the weak-model benchmark (tests/agent-benchmarks/01) baseline versus RobloxForge.

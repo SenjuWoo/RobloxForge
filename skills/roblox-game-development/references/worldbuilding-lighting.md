@@ -82,12 +82,22 @@ the voxel centre's distance to the surface measured along the slope (live 2026-1
 production project: gorge walls went from visible ribs to 0.15 studs rms roughness):
 
 ```text
-occupancy = clamp(0.5 + (h - yCentre) / (RES * min(sqrt(1 + slope^2), 6)), 0, 1)
+occupancy = clamp((h - yCentre) / (RES * min(sqrt(1 + slope^2), 6)), 0, 1)
 ```
 
 `h` is the surface height at the column, `yCentre` the voxel's centre, `RES` the voxel size (4) and
-`slope` the height gradient. Write it with `Terrain:WriteVoxels` per region. The surface then sits at
-the height you asked for, so props and abutments can be seated with a downward ray and stay seated.
+`slope` the height gradient. Write it with `Terrain:WriteVoxels` per region.
+
+Do not add 0.5 to it, as "a half full voxel ends half way up" suggests. The engine draws a solid surface at
+the centre of the topmost voxel that holds anything plus 4 studs times its occupancy, so `0.5 + ...` puts
+the ground 2 studs above `h` and everything placed on computed heights sinks 2 studs into it. Cave roofs and
+walls follow the same rule: occupancy is the distance inside the rock divided by 4. Water has no such offset.
+(live 2026-12: rays against `WriteVoxels` blocks of known fill; the class reference states no rule.)
+
+Seat props and abutments with a downward ray, not from `h`: on a slope the drawn surface also follows the
+neighbouring voxels. In Edit, wait about 0.15 s after the write before casting (`task.wait(0.15)`); a ray cast
+at once still hit the ground that was there before (field 2026-12). Judge the look in a `Client` capture:
+Edit captures can show terrain at a coarse level of detail (`live-iteration.md`, Captures).
 
 ## Lighting starting points
 

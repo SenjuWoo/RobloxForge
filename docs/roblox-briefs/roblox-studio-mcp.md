@@ -88,6 +88,12 @@ return table.concat(results, "\n")
 - Multiple Studio windows: always pass the right `studio_id`; tell the user which place you touched.
 - Inserted assets from the Creator Store can contain scripts: inspect them (`search_game_tree` +
   `script_read`) before keeping them; remove unexpected scripts (backdoors are common in free models).
+- Typing: `user_keyboard_input` with `{action: "textInput", text_inputs: "some text"}` in `actions`;
+  `key_code` is only for `keyDown`, `keyUp` and `keyPress`.
+- Clicking a control: give `user_mouse_input` its `instance_path`, or `x`, `y` =
+  `AbsolutePosition + AbsoluteSize / 2` without adding the GUI inset (reported by one project, 2026-12).
+- Judge terrain by raycasts or a `Client` capture in Play: an `Edit` capture can draw it at a coarse level of
+  detail, with holes, steps and floating rocks that do not exist (reported by one project, 2026-12).
 - Don't claim success without evidence: cite console output, assertion results, or screenshots.
 
 ## Roblox-authored skills and conversions

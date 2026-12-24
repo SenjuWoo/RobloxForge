@@ -84,7 +84,9 @@ terrain:FillCylinder(CFrame.new(-40, 5, 0), 20, 8, Enum.Material.Rock)
 ```
 
 - Bulk generation: build a `Region3` (aligned with `:ExpandToGrid(4)`) and use `ReadVoxels`/`WriteVoxels`
-  with materials/occupancy arrays (4-stud voxels), in chunks, yielding between chunks.
+  with materials/occupancy arrays (4-stud voxels), in chunks, yielding between chunks. In Edit, wait about
+  0.15 s (`task.wait(0.15)`) after the write before checking it with raycasts: a ray cast at once still hit the
+  old terrain (reported by one project, 2026-12).
 - `terrain:Clear()`; water look via `Terrain.WaterColor`, `WaterWaveSize`, etc.
 - **Custom terrain materials** (fully launched): up to 62 custom materials painted onto terrain, plus smaller
   files and faster loads. Opt in per place: Workspace → **Expanded Terrain = Enabled**, save, reopen; manage

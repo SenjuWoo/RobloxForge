@@ -389,7 +389,8 @@ routes:
 - walking through `Player:Move(direction, relativeToCamera)` from a render step bound after the stock
   control script. Measured: firing the `Move` action alone set its state and moved nobody (0.00 studs
   in a second); `Player:Move` walked 19.0 studs;
-- looking through the look-stick action the camera already reads.
+- looking through the look-stick action the camera already reads;
+- raw keys and clicks, where the binding itself is under test, through `VirtualInput` (below).
 
 It never calls a remote, a service or `Humanoid:MoveTo`. Give it policies: a careful one (guards what
 is telegraphed, parries what it can see, heals when hurt) and a reckless one (never defends). A fight
@@ -398,6 +399,21 @@ policy loses three times in five is too hard - a difficulty oracle you can rerun
 its limits (straight-line walking, weaker than a person against several enemies) and write them down.
 A client suite requires the Pilot from `PlayerScripts` and asks the server for fixtures through a
 Studio-only `RemoteFunction`.
+
+**`VirtualInput`: hardware-like input from a client script.** `UserInputService:CreateVirtualInput()` returns
+an object whose events are processed like real ones, for testing only. Every method throws over Roblox's own
+UI and while another DataModel owns the input (docs). Whether Studio must be the window in front depends on
+the input type:
+
+| Method | With Studio in the background |
+|---|---|
+| `SendKey`, `SendMouseButton` | reached the game's own controls: 12 scripted fights in one project (reported 2026-12, not reproduced here) |
+| `SendMousePosition` | arrived in a probe of the same project (reported 2026-12, not reproduced here) |
+| `SendMouseDelta` | throws "cursor is not locked": it needs a locked cursor (docs), and Studio does not lock it while another window is in front (reported 2026-12). Mouse-look tests need Studio in front |
+| `SendPointerAction` (wheel, pan, pinch), `SendTextInput`, `SendTouch` | not tested |
+
+To click a `GuiObject`, set `ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets` and pass a point from its
+`AbsolutePosition` as it is (docs). Studio in the background runs at about 15 fps: take no timings there.
 
 **A game Clock for anything longer than a minute.** Weather fronts, respawns, cooldowns, crops, jail
 terms: read `Clock.now()` (server time plus a skip held in a workspace attribute, so clients agree),

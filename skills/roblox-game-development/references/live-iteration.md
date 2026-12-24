@@ -81,6 +81,10 @@ game.ReplicatedStorage.Remotes.DoAction:FireServer()
 ## Captures: what they can and cannot show
 
 - Edit captures render ordinary SurfaceGuis, signs and lettering.
+- **Terrain in an Edit capture can be a coarse level of detail.** Holes, steps and floating rocks seen
+  there may not exist (field 2026-12, Edit and `Client` captures of the same views side by side). Confirm
+  with raycasts or a capture in Play before repairing terrain. A camera that stands inside rock sees out
+  through its back faces, which looks like a hole too.
 - **An `ImageLabel` at `ImageTransparency = 1` never reports `IsLoaded`.** Start a fade-in at 0.99,
   or accept `ContentProvider:GetAssetFetchStatus(id) == Enum.AssetFetchStatus.Success`.
 - **A Play capture (`datamodel_type = "Client"`) with no camera arguments shows the client viewport**,

@@ -155,7 +155,13 @@ validated, buffer-packed remotes automatically. Adopt them when profiling shows 
 - `workspace:GetServerTimeNow()` is a synchronized clock on server and clients: send a start timestamp
   and let clients compute progress locally (round timers, cooldown bars, projectiles).
 - `player:GetNetworkPing()` returns round-trip network latency in seconds (clients may only query
-  `LocalPlayer`); use it to size lag-compensation windows.
+  `LocalPlayer`); use it to size lag-compensation windows. One way is about half of it.
+- **A body the server moves is drawn late on clients.** Replicated movement is smoothed, so an NPC is seen
+  behind anything timed with `GetServerTimeNow()`: about 190 ms, on top of the trip, in one Studio Play
+  session (reported by one project, 2026-12, not reproduced here; the docs only say other characters
+  render slightly in the past). If a swing plays on the shared clock, start the server-side turn and lunge
+  that much earlier or the blow lands before the body does. Measure your own place: log the root's
+  position against `GetServerTimeNow()` on the server and on a client, and compare.
 - Don't send countdown ticks every second; send the end time once.
 
 More patterns (request/response with timeouts, state snapshots + deltas, per-frame batching, client

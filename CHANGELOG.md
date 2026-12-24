@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.27.2 - 2026-12-23
+
+Corrects the terrain formula in the guides and adds engine facts measured in live projects. Skills and
+documentation only: no command, MCP tool or template changed.
+
+### Fixed
+- The fractional occupancy formula in the terrain guide put solid ground 2 studs above the height asked for,
+  and the guide said the opposite. The `0.5 +` is gone, the rule the engine draws by is written down, and it
+  covers cave roofs and walls. Terrain built with the old formula stands 2 studs high: write it again, or
+  seat what stands on it with a downward ray.
+- The debugging table said smooth terrain settles below the filled height; solids are drawn above it.
+- `MouseDelta`, `MouseWheel` and the touch and trackpad key codes of the Input Action System are speeds per
+  second. The input guide gave them no unit; it now says to multiply by the frame's delta time.
+
+### Added
+- Turning off Roblox's default camera and controls: `StarterPlayer.CreateDefaultPlayerModule = false`; an
+  empty `PlayerScriptsLoader` override no longer does it.
+- `VirtualInput` for tests, per input type: what reaches the game with Studio in the background and what
+  needs Studio in front.
+- A body the server moves is drawn late on clients (about 190 ms in one Studio session); how to time an NPC's
+  swing for it and how to measure it.
+- Raycasts skip a part whose collision group ignores the ray's group even when an include list names it.
+- A game that binds Tab has to disable the player list first.
+- Terrain checks: wait about 0.15 s after `WriteVoxels` before casting rays, and do not judge terrain by an
+  Edit capture, which can show a coarse level of detail.
+- Studio MCP input: typing takes `text_inputs`, clicking takes `instance_path` or `AbsolutePosition` without
+  the GUI inset.
+- The asset guide names `eyeproof model` as an optional look at every side of a mesh before import.
+
+Facts reported by one project and not reproduced here say so in the text.
+
 ## 0.27.1 - 2026-12-22
 
 Works with Studio 0.751, which changed the capture tool and keeps the Edit place usable during Play.
