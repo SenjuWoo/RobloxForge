@@ -19,7 +19,7 @@ the RobloxForge checkout. `rbforge new` writes a project's own from the same pin
 
 - Prefer Rokit over Aftman for new projects; Aftman is archived.
 - Do not use Rojo just because the game is Roblox. Studio-native workflows are valid.
-- Do not install every tool for a blank-place prototype.
+- A blank-place prototype needs none of them; add the tools when a project uses files and Git.
 - Recheck releases before creating a new lockfile/pin.
 - A pin that is not installed fails every call through the Rokit shim ("The system cannot find the path
   specified"): run `rokit install` in the folder that holds the `rokit.toml`.

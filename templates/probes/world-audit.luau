@@ -2,7 +2,7 @@
 -- datamodel: any
 -- params: root=workspace gap=1 overlap=0.35 reach=40 skip={} max=200
 -- purpose: Placement audit of a built world: anchored pieces with nothing under or beside them (floating), pieces
---   whose parts stand inside another piece's parts (a tent in a tower, stones through a wagon), and attachments
+--   whose parts stand inside another piece's parts (a crate in a wall, a post through a bench), and attachments
 --   far from their part (set by world position before they had a parent). A piece is a direct child of root, or
 --   of a Folder under it; an invisible part that does not collide (a trigger volume) is no piece and no support.
 --   Every line names the piece and a position; every line is a lead, not a verdict. Names in skip (Luau patterns)

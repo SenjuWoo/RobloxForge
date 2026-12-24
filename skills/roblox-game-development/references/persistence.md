@@ -58,12 +58,12 @@ next save writes the new shape. Bump the version and add a step; never edit an o
 
 Frequently changing cross-server state (matchmaking queues, live leaderboards, server lists) belongs
 in MemoryStore, not a persistent data store. Check current quotas in the official docs
-(`rb_docs_search "MemoryStore"`).
+(`rbforge docs search "MemoryStore"`).
 
 ### World facts every server must agree on
 
-Guild treasuries, market stock, a war's front, a season: small documents many servers change. A
-pattern from a second production project (its specs pass under Lune with injected faults, 2026-11):
+Guild treasuries, market stock, a shared event, a season: small documents many servers change. A
+pattern whose specs pass under Lune with injected faults:
 
 - **The only atomic step is one `UpdateAsync` on one key.** Build everything on that; never read,
   modify and `SetAsync`.
@@ -89,7 +89,7 @@ pattern from a second production project (its specs pass under Lune with injecte
   call, to commit and then lose the acknowledgement, and to run the update function twice; every
   service built on it has a spec that uses all three.
 - **Slot test documents.** In Studio tests, suffix keys with the QA slot (`kind/id@slot`) and use a
-  dev store name, so a test war never touches the live world (`testing-debugging.md`).
+  dev store name, so a test never touches the live world (`testing-debugging.md`).
 
 ## Session locking: ProfileStore
 

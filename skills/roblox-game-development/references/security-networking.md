@@ -133,7 +133,7 @@ end)
   creator/group check, or delete it before publishing. `rbforge audit` lists every handler.
 - For competitive movement and combat, Roblox's server-authority mode
   (`Workspace.AuthorityMode`, prediction and rollback) replaces hand-rolled reconciliation:
-  `rb_docs_read projects/server-authority/index.md` before designing your own.
+  `rbforge docs read projects/server-authority/index.md` before designing your own.
 
 ## High-frequency data: only when measured
 

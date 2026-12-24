@@ -3,7 +3,7 @@
 Performance problems span script CPU, rendering, physics, memory, network and loading. Optimize the
 measured bottleneck. Pick the level before the technique (`optimization-levels.md`); engine detail
 is in the `roblox-performance` skill and the official guide
-(`rb_docs_read performance-optimization/improve.md` - it lists common problems, mitigations and the
+(`rbforge docs read performance-optimization/improve.md` - it lists common problems, mitigations and the
 MicroProfiler scope names for each area).
 
 ## Procedure
@@ -14,15 +14,15 @@ MicroProfiler scope names for each area).
    game's cost; the `perf` probe labels it and the measurement is taken again in front. Studio exposes
    focus only as events (`UserInputService.WindowFocused` / `WindowFocusReleased`), so the label is a
    heuristic, not a reading.
-6. A large static world: SLIM level of detail (`current-engine.md`) is the engine's route for distant
-   static models. A second production project slimmed 316 models before its lighting and frame-time
-   suite passed; check its preconditions (streaming, saved place, Team Create, no `Humanoid`, nothing
-   that moves).
 2. Capture evidence: the `perf` probe for counts and frame time, `scene-audit` for the scene,
    Studio skill `rbx-perf-profiling` for a MicroProfiler read, `rbx-scene-analysis` for composition.
 3. Name the dominant subsystem: script, physics, humanoids, rendering, network, memory, load time.
 4. Fix one thing in that subsystem.
 5. Capture again under the same conditions and compare. Record device, graphics level, player count.
+
+A large static world: SLIM level of detail (`current-engine.md`) is the engine's route for distant static
+models. Check its preconditions first: streaming on, a place saved to Roblox, Team Create, every part
+anchored, no `Humanoid`, no physics or animation, and the model present at edit time (docs).
 
 "Use fewer parts" is not a performance analysis. There are no universal part, texture or FPS
 budgets here - record a measurement and compare like with like.

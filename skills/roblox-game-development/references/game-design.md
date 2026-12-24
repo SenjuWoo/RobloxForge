@@ -1,15 +1,11 @@
-# Roblox game-design intelligence for coding agents
+# Game design: loop, feel, economy
 
 Before systems, identify the loop:
 
 **ACTION -> FEEDBACK -> REWARD/PROGRESS -> REASON TO REPEAT**
 
-For every game, define:
-- first action within ~30 seconds,
-- first meaningful reward,
-- first visible progression,
-- failure/friction,
-- next short-term goal.
+For every game, define how soon the first action comes, the first meaningful reward, the first visible
+progression, where failure or friction sits, and the next short-term goal.
 
 ## Order of work
 
@@ -29,13 +25,12 @@ Prioritize:
 - scale and traversal appropriate to avatars,
 - short time-to-fun.
 
-Do not polish a broken loop. Do not ship a technically working graybox if the loop
-is proven and the tools allow inexpensive polish.
+Polish does not save a broken loop, and a proven loop deserves better than a graybox.
 
 ## Game feel ("juice") matrix
 
-Polish is not decoration; it is feedback that makes the action legible. Add these
-in this order — each one is cheap and independently testable:
+Polish is feedback that makes the action legible. Take the beats that fit this game's
+action; each one is cheap and testable on its own:
 
 | Beat | Cheap implementation | Prove it with |
 |---|---|---|
@@ -66,17 +61,14 @@ Rules:
 
 ## Economy sanity, checked offline
 
-Before shipping a currency loop, assert the math outside the engine (see
-`persistence.md` for the Lune harness):
+Before shipping a currency loop, assert the math outside the engine (`rbforge
+templates balance`; the Lune harness is in `persistence.md`). Starting points to tune
+from playtests, not laws:
 
-- time-to-first-upgrade ≤ ~90 seconds for a new player,
-- cost curve growth between 1.15x and 1.5x per tier (below feels flat, above
-  feels like a wall),
+- time-to-first-upgrade around 90 seconds or less for a new player,
+- cost curve growth between 1.15x and 1.5x per tier (below tends to feel flat, above
+  like a wall),
 - income per action grows slower than cost per tier, or the game solves itself,
 - every currency has its sources and sinks written down, and at least one sink
   that scales with progress - a currency with nowhere to go is a number, not a
   system.
-
-These are starting points to tune from playtests, not laws. If you cannot state
-where a currency comes from and where it goes in one sentence each, the design
-is not ready to implement.

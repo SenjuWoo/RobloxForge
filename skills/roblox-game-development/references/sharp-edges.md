@@ -1,4 +1,4 @@
-# Sharp edges (things that bite every agent at least once)
+# Sharp edges: engine behaviour that surprises
 
 Each item says what stands behind it:
 
@@ -6,8 +6,7 @@ Each item says what stands behind it:
 - **(live)** observed in a Studio session, with the month;
 - **(field)** reported once from one project and not reproduced elsewhere - a lead to test, not a rule.
 
-Case notes from one procedural-dome project (panel faces, shell openings, skirts) moved to
-`sightlines-and-openings.md`; they are specific to that kind of build.
+Flat walls or panels seen from one side, and openings in shells: `sightlines-and-openings.md`.
 
 ## Players and characters
 
@@ -59,7 +58,7 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   still missed. (docs) (live 2026-12)
 - **Set an `Attachment`'s world position after it has a parent.** Writing `WorldCFrame` or
   `WorldPosition` on an unparented attachment stores those numbers as its local offset; once
-  parented it sits that far from the part (cables 150 studs up in the sky). Parent first, or set
+  parented it sits that far from the part, usually high up in the sky. Parent first, or set
   `CFrame` in the part's space. Lint T045; probe `world-audit`. (live 2026-11)
 - **Edit mode does not re-solve `WeldConstraint`s when a joint changes.** Parts welded to a limb
   stayed behind in an Edit pose sheet when the limb's `Motor6D.C0` changed; an explicit `Weld` with
@@ -80,8 +79,9 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 - **A `Sky` with fixed image ids never gets dark**: the textures are drawn as-is at midnight. A fresh
   `Instance.new("Sky")` on engine textures follows `ClockTime`. Raise night ambient enough to read
   silhouettes. (live 2026-11)
-- **`SurfaceGui.ClipsDescendants` defaults to false**: children larger than the canvas render in
-  mid-air beyond the part, one-sided. Set it on every screen-style SurfaceGui. (live 2026-11)
+- **Set `SurfaceGui.ClipsDescendants = true` yourself**: new instances read `false` (the class page says
+  otherwise), and children larger than the canvas render in mid-air beyond the part, one-sided. (live
+  2026-11)
 - **`SurfaceGui.Face = Front` is the part's -Z face.** `CFrame.lookAt(pos, pos + n)` points -Z along
   `n`. Probe before painting many panels. (docs)
 - **A SurfaceGui with `Adornee` lives where you parented it** (often `PlayerGui`), not under its
@@ -100,8 +100,8 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   `CastShadow = false` on decorative framing. (live 2026-11)
 - **GUIs are not fogged, parts are.** A `BillboardGui` stays visible through `Atmosphere` haze. (live
   2026-11)
-- **AlwaysOnTop SurfaceGuis did not render in one project's captures.** Not reproduced elsewhere; if
-  yours does not show, try a depth-tested pane close to the camera. (field)
+- **An `AlwaysOnTop` SurfaceGui may not render.** Seen once on panes close to the camera and not reproduced
+  elsewhere; if yours does not show, try a depth-tested pane. (field)
 
 ## Audio and assets
 
@@ -117,8 +117,8 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 - **Uploaded audio is reviewed before it plays.** "Uploaded" is not "usable"; check the asset state.
   (live 2026-11)
 - **`ContentProvider:PreloadAsync` with bare id strings requests images.** Sound ids passed as
-  strings came back "Asset type does not match requested type" and were treated as failed (54 valid
-  sounds skipped). Preload sounds through `Sound` instances. (live 2026-11)
+  strings came back "Asset type does not match requested type" although they were valid. Preload sounds
+  through `Sound` instances. (live 2026-11)
 - **New Audio API properties can exist in the class list before the engine enables them.** Writing
   `AudioEmitter.PositionType` threw "not enabled yet". `pcall` the write or leave the property out,
   and re-check with the class reference before relying on a new member. (live 2026-11)
@@ -185,10 +185,10 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   `local frame`, a forgotten `pcall(tick)` still ran - against the deprecated global `tick`, so
   neither the type checker nor the tests failed. Search for the old name after a rename. (live
   2026-11)
-- **A reference named like a function shadows it.** A controller kept a HUD label under the same
-  name as its draught-count function: the drink key threw "attempt to call a Instance value" while
-  the same action from a button worked. Give instance references noun names (`countLabel`) and
-  functions verb names (`countDraughts`). (live 2026-11)
+- **A reference named like a function shadows it.** A HUD label kept under the same name as the
+  ammo-count function makes the reload key throw "attempt to call a Instance value" while the same
+  action from a button still works. Give instance references noun names (`ammoLabel`) and functions
+  verb names (`countAmmo`). (live 2026-11)
 - **selene's Roblox standard library lags the engine.** `Vector3.yAxis:Cross(v)` runs but failed
   selene; `Vector3.new(0, 1, 0):Cross(v)` passes both. When selene rejects an API the docs list,
   rewrite the expression rather than turning the lint off. (live 2026-11)
@@ -210,16 +210,16 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   ability. (docs)
 - **A custom camera's occlusion ray should respect `CanCollide`, and what it ignores must fade.**
   Counting every queryable part pulls the camera in for leaves, banners and ropes a body walks
-  through (camera in the hero's hair under trees); `RaycastParams.RespectCanCollide = true` keeps
-  only what blocks a body. But the ignored canopy then sits between camera and hero: a
-  non-collidable pine bough 5 studs down a 12-stud boom blacked the hero out. Cast the boom a
-  second time for non-collidable parts and set their `LocalTransparencyModifier` on this client,
-  restoring it once they clear. A client suite at that spot failed before the fade and passed
-  after. (docs) (live 2026-11)
+  through; `RaycastParams.RespectCanCollide = true` keeps only what blocks a body. The ignored
+  foliage can then sit inside the boom and black out the character: cast the boom a second time for
+  non-collidable parts and set their `LocalTransparencyModifier` on this client, back to 0 once they
+  clear. (docs) (live 2026-11)
 - **Lamps follow `Camera.Focus`, not the lens.** Dynamic lights far from `Focus` may not render, and nothing moves
   `Focus` for a `Scriptable` camera: a cutscene, a security monitor or a photo mode far from the character shows
   the place without its lamps. Write `camera.Focus` with every `camera.CFrame`. Lint T047. (docs) One project saw
-  lamps 450 studs from the focus lit and lamps 1,100 studs away dark. (field 2026-12)
+  lamps 450 studs from the focus lit and lamps 1,100 studs away dark. (field 2026-12) With streaming on, the
+  distant place may not have arrived either: call `player:RequestStreamAroundAsync(position)` on the server
+  before the shot; it is temporary and guarantees nothing. (docs)
 - **A camera cannot find a free side with rays when the decor does not answer them.** Dressing usually has
   `CanCollide` and `CanQuery` off, so a dialogue or photo camera that tests its view with raycasts still looks
   through posts, signs and candles. Work out the free directions of each fixed spot beforehand, from the models
@@ -239,12 +239,10 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
 - **`MouseDelta` and `MouseWheel` in the Input Action System are speeds per second**, not amounts, and so
   are the touch and trackpad codes: multiply `GetState()` by the frame's delta time (`roblox-input`).
   (docs) (live 2026-12)
-- **Two handlers on one input action both run.** A climb controller and an interact controller each
-  connected to the same action's `Pressed`; standing by a creature's body and a loot sack, one press
-  can start a climb and send the take request together. Signals do not arbitrate.
-  Give each action one owner that decides what the press means (nearest valid target, a priority
-  list), or bind the second meaning to its own action. (field) Read from a production project's code,
-  2026-11.
+- **Two handlers on one input action both run.** When a climb controller and an interact controller each
+  connect to the same action's `Pressed`, one press beside a ledge and a prompt does both. Signals do
+  not arbitrate. Give each action one owner that decides what the press means (nearest valid target, a
+  priority list), or bind the second meaning to its own action. (field 2026-11)
 - **A client cache built while the server is still creating things is wrong forever.** Wait for a
   server-set readiness attribute or count, and refresh when it changes. (live 2026-11)
 - **Never restore a saved `LocalTransparencyModifier`.** The engine also writes it for the local
@@ -278,18 +276,14 @@ Case notes from one procedural-dome project (panel faces, shell openings, skirts
   pad) is cancelled mid-lift, put the body back over its start X/Z at its current height and zero its
   velocity. (field)
 
-## Agent traps (the meta-failures)
+## Working habits that cost time
 
-- **Insert lines into code with a small script, not `sed`.** A `sed` with a literal `\t` in Git Bash
-  on Windows appended text to every line of a client file (restored from git). Write a short Python
-  script that asserts its anchor occurs once, then edits; run the gate after. (field)
-- Declaring done when scripts exist but nothing was playtested.
-- "Visually verified" without having inspected a screenshot.
-- Building 15 systems before proving one loop.
-- Trusting client-sent numbers because "it's just a prototype" - prototypes get published.
-- Copying the pattern the project already uses without asking whether it was a good one. An existing
-  codebase is evidence of what was built, not of what works (`existing-projects.md`).
-- Turning one project's workaround into a rule for every project.
+- **`sed` with a literal `\t` in Git Bash on Windows** can append text to every line of a file. Use an edit
+  tool or a short script that asserts its anchor occurs once, and run the gate after. (field)
+- A script that exists has not been played, and a captured screenshot has not been looked at.
+- Client-sent numbers need checking in a prototype too: prototypes get published.
+- An existing codebase is evidence of what was built, not of what works (`existing-projects.md`), and one
+  project's workaround is not a rule for every project.
 - **Match the pixels before the code.** When a screenshot shows something your raycasts say is not
   there, read the colour at that pixel and search for parts of that colour.
 - **Weapon effects start at the muzzle**, not at the character's chest or the weapon's grip: name a

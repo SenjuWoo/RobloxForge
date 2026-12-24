@@ -71,7 +71,7 @@ One server Script, one client LocalScript, everything else ModuleScripts - what 
 - scripts sprinkled randomly through Workspace
 - adding Knit/Matter/Fusion/etc. because they are popular rather than needed
 - a server script that rebuilds the whole static map on every start (see "Authored or generated")
-- one builder or one HUD module that keeps growing: past ~800 lines it is several systems
+- one builder or one HUD module that keeps growing: it is usually several systems
 
 Use architecture proportional to the game.
 

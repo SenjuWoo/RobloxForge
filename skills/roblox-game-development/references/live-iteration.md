@@ -1,13 +1,13 @@
 # Live iteration: source on disk, slice checked in Studio
 
 How to move code and world changes into Studio through the official MCP without wasting round
-trips. Verified on Studio 0.735-0.74x, Windows 11, November 2026.
+trips. Verified on Studio 0.735-0.74x, Windows 11 (live 2026-11).
 
 ## Two kinds of content, two loops
 
 **Code** lives in `src/` on disk and is pushed into Studio. **Static world and UI** are authored in
 the place (in Edit) and saved with it. A server script builds only what is dynamic. See "Authored or
-generated" in `architecture.md` - mixing the two up is the most expensive mistake in this file.
+generated" in `architecture.md`; mixing the two up costs more than anything else here.
 
 ### Code loop
 
@@ -20,6 +20,22 @@ generated" in `architecture.md` - mixing the two up is the most expensive mistak
 
 `rojo serve` with the Studio plugin is the alternative when a human keeps Studio open all day; do not
 run both against the same place.
+
+What `rbforge push` says per file:
+
+- `synced` - the bytes match what Studio stored.
+- `conflict` - someone edited that script in Studio after the last push; nothing was written. Read the
+  Studio source (`script_read`), carry the change into the file, push again. `--force` discards the Studio
+  edit; its copy is cloned into `ServerStorage.rbforge_backups` first.
+- `backed_up` - push replaced a source it had not written (a first push, or `--force`) and kept the old one.
+- `hierarchy` - the project declares a class the place does not have. Fix the project or the place;
+  `--force` does not apply.
+- `rolled_back` / `rollback_failed` - the write failed and the previous source was, or was not, restored.
+  After `rollback_failed` stop: the original may sit in `ServerStorage.rbforge_backups`.
+- `error` / `not_attempted` - the push died on that file; the files before it landed and are listed, the ones
+  after it were not tried. `ledger_error` means the push worked but its history row was not saved.
+
+A batch can be partly applied: look at the files that failed before you push anything else.
 
 ### World loop (authored content)
 
@@ -127,8 +143,8 @@ Gate every one: `RunService:IsStudio() and player:GetAttribute("DebugX")`.
 `templates/studio/` in the RobloxForge checkout: `dev-rebuild.luau` (clone-and-rebuild one slice),
 `connectivity.luau` (floating-part proof), `route-matrix.luau` (walkability proof).
 
-## Budget rules that kept sessions short
+## Keeping a session short
 
 - Batch independent captures into one message; they are read-only.
-- After a fix, re-run only the check that failed, then the full gate once.
-- Rebuild or re-test one area, not the world.
+- After a fix, re-run the check that failed, then the full gate once.
+- Rebuild or re-test the area that changed before the whole world.

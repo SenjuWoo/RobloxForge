@@ -62,6 +62,12 @@ When a user asks "is this optimized", the honest answer is a measurement or "not
 
 ## Choosing the level in one pass
 
+`rbforge optimize --premise "<what the game is>"` (JSON, or `--text`) returns level A always, level B only for
+what the request and the source contain, and the measurement level C would need. It is useful when a project
+starts (`rbforge new` writes the profile into the project's `PLAN.md`), when a system lands that could dominate
+the cost (streaming, crowds, physics, procedural generation, saves), and before choosing a fix for something
+measurably slow. It is routing, not proof that a game is optimized. By hand:
+
 1. Read the request and the project description.
 2. Look at the DataModel (services, part counts, streaming settings) and the source (remotes, loops,
    parallel patterns).

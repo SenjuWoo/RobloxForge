@@ -1,16 +1,15 @@
 # Debugging playbook: symptom -> cause -> proof
 
-For agents with a small context and few retries. Do not improvise inspection
-code: **`rbforge probe <name>`** (CLI) or the **`rb_studio_probe`** MCP tool
-returns a reviewed Luau snippet plus the datamodel to run it in; pass it to the
-Studio MCP's `execute_luau`. List them with `rbforge probe`; `--run` runs one. During a playtest it
-reads the running game (`console` both sides, `perf` and `player-state` the client) and says so on
-stderr; `--dm Edit|Client|Server` chooses.
+Start with a reviewed probe instead of improvised inspection code:
+**`rbforge probe <name> --run`** runs one in Studio, and without `--run` it prints the
+Luau snippet and the datamodel to pass to `execute_luau`. `rbforge probe` lists them.
+During a playtest `--run` reads the running game (`console` both sides, `perf` and
+`player-state` the client) and says so on stderr; `--dm Edit|Client|Server` chooses.
 
 | Probe | Answers |
 |---|---|
 | `console` (`since=60`) | Which errors are NEW since my change? (deduped, counted) |
-| `player-state` | "I fly / get launched": is the position actually changing, and did a viewmodel weld grab the assembly? |
+| `player-state` | Position, velocity, humanoid state, floor, every attribute. "I fly / get launched": is the position changing, did a viewmodel weld grab the assembly? |
 | `gui-overflow` | Is a SurfaceGui painting outside its part / an AlwaysOnTop gui not rendering? |
 | `ray-all` | What does this sight line pass through, including invisible parts and the ones a ray skips? |
 | `box-scan` | Is this doorway / corridor / spawn really empty? Turned parts, terrain fill, and why an engine query misses a part |
@@ -18,7 +17,6 @@ stderr; `--dm Edit|Client|Server` chooses.
 | `camera-pin` / `camera-free` | Hold the Play camera still so before/after captures compare |
 | `scene-audit` | Loose parts, invisible walls, scripts in containers where they never run, light counts |
 | `ui-audit` | Text too small, elements off-screen or cut off, ResetOnSpawn guis, duplicated HUDs; open a menu to have it judged |
-| `player-state` | Position, velocity, humanoid state, floor, every attribute - instead of guessing from a picture |
 | `whereis` | Where is the instance called X, in which datamodel? |
 | `remotes` | Which remotes exist (compare to the names your code uses) |
 | `perf` | Frame time and the counts that explain a slow place |
@@ -32,68 +30,38 @@ stderr; `--dm Edit|Client|Server` chooses.
 | `scale-check` | The avatar's real height, hip and jump height, and every tagged door/step/wall/creature against it |
 | `save-check` | Is test state, or a piece `hide` took out, in the place before a save (`rbforge save` runs it and refuses) |
 
-Static side: **`rbforge review --kind traps`** (MCP `rb_traps_review`) flags Luau
-that compiles but breaks in Roblox, with the line, the fix and a reference.
+Static side: **`rbforge review --kind traps`** flags Luau that compiles but breaks in
+Roblox, with the line, the fix and a reference.
 
-## The fix protocol (do not skip steps)
+## From a report to a proven fix
 
-1. **Reproduce at the reported pose.** Put the capture camera where the owner
-   stood (`screen_capture` with `camera_position`/`look_at_position` in Edit,
-   `camera-pin` in Play). Save that pose; every later capture uses it.
-2. **Read the console** (`console`), then name ONE cause and the ONE test that
-   would prove it ("hide model X -> artefact gone").
-3. **Run the test.** No change in pixels -> wrong cause: revert anything you
-   edited for it, pick the next cause. Never stack a second workaround on an
-   unproven first one.
-4. **Fix the cause in source**, push to Studio, rebuild if the world is
-   generated, recapture from the saved pose, `console since=60` = 0 new errors.
-5. **Say what is not verified** (and that the owner must save the place if you
-   changed it in Edit).
+A typo needs the console and the scenario that failed. A visual bug, or one that is "still there" after a
+fix, needs more:
 
-### When the owner says "it's still there"
-
-A reported visual bug is only fixed when the same person, standing in the same
-place, in the same view, sees it gone. Compilation success, a passing unit test,
-a clean console, or a green number in a metric are not evidence about pixels.
-
-Before editing:
-
-1. **Reproduce from the affected position and view.** Camera mode matters:
-   first person hides the body, third person shows it; the same artefact can
-   exist in one and not the other. Note the game state (which plot, which phase,
-   night vs day, inside or outside).
-2. **Record a baseline.** Same pose, same settings, capture before any change.
-   Two captures with different poses prove nothing.
-3. **Name the responsible object with evidence**, not a hunch: bisect by hiding
-   candidate models (`hide` / `restore`), read pixels from the capture, or run a
-   ray from the exact camera through the artefact. If you cannot say which
-   instance produces it, you are not ready to edit.
-4. **Make the smallest change that removes it.** Deleting a system to hide a
-   symptom is not a fix.
-5. **Return to the exact reproduction pose** and capture again.
-6. **Check the neighbours**: the other plots, rooms or gates that share the
-   generator, and the second camera mode.
-7. **Revert a fix that did not work** instead of adding another layer. Two
-   speculative patches on the same artefact produce a state nobody can reason
-   about.
-8. **Classify the failure before fixing it** - visual (paint, transparency,
-   layering), collision, geometry (a hole or a wall where none should be),
-   replication (server and client disagree), or persistence (it looks fixed until
-   the place reloads). The category decides what evidence can prove it.
-9. **Verify Edit, Play and saved/published separately** where relevant. A runtime
-   build does not persist; an Edit-mode capture does not run scripts; a Play-mode
-   change is discarded when you stop.
-10. **Never claim a visual fix from an indirect signal.** "The script ran", "the
-    probe returned 0", "the test passed" are supporting facts, not a picture.
-
-If the owner sends a screenshot, treat the screenshot as the reproduction: match
-the camera, the height and the view before you touch code.
+- **Reproduce at the reported pose.** Put the camera where the reporter stood (`screen_capture` with
+  `camera_position`/`look_at_position` in Edit, `camera-pin` in Play) and match the camera mode (first person
+  hides the body), the phase, the time of day, inside or outside. A screenshot from the owner is the
+  reproduction. Capture before any change and keep the pose: two captures from different poses prove nothing.
+- **Know which kind of failure it is**: visual (paint, transparency, layering), collision, geometry (a hole, or
+  a wall where none should be), replication (server and client disagree) or persistence (fixed until the place
+  reloads). The kind decides what can prove it.
+- **Read the console, then name one cause and the test that would prove it** ("hide model X -> artefact
+  gone"). `hide` / `restore`, a ray from the exact camera or the pixels in the capture name the instance.
+- **No change in the pixels means the wrong cause.** Revert what you edited for it before trying the next one:
+  two speculative patches on one artefact leave a state nobody can reason about.
+- **Fix the cause in source**, push, rebuild if the world is generated, recapture from the saved pose, and
+  check `console since=60` for new errors. Then look at the neighbours that share the generator and at the
+  second camera mode.
+- **A visual fix is proven by pixels.** "The script ran" or "the test passed" supports it, no more.
+- **Edit, Play and the saved place are three states.** A runtime build does not persist, an Edit capture runs no
+  scripts, a change made in Play is gone at Stop. Say which one you verified, and that the place still has
+  to be saved if you changed it in Edit.
 
 ## Symptom table
 
 | Symptom | Usual cause | Prove it with |
 |---|---|---|
-| Flat colour wall / "screen effect" seen from one side only | SurfaceGui child larger than its canvas (`ClipsDescendants` defaults to false), one-sided | `gui-overflow`, then `hide` the model |
+| Flat colour wall / "screen effect" seen from one side only | SurfaceGui child larger than its canvas (new instances read `ClipsDescendants = false`), one-sided | `gui-overflow`, then `hide` the model |
 | Same, from both sides, with a sky strip above it | World outside seen through an opening | `ray-all` from the camera |
 | "Fix did nothing" in the editor | Runtime-generated world never saved; or Studio's require cache served the old module | rebuild with fresh module clones; ask the owner to save |
 | execute_luau `require` gives old behaviour | execute_luau has its own require cache | clone the ModuleScript and require the clone |
@@ -130,7 +98,7 @@ the camera, the height and the view before you touch code.
 | Ropes or cables hang far from their posts; set pieces stand inside each other | Attachments given a world position before they had a parent; layout offsets never checked | `world-audit` (stray attachments, insides), lint T045 |
 | A bot or a player pressed a prompt and nothing happened, no error | The server silently refused (range, tag, state, rate limit) or two input handlers took the key | the run's `console_log`; a Studio-only `LastRefusal` attribute from the handler's `check`; search the client for every handler of that action |
 | A live suite fails once in three runs | Random loot or spawn rolls meet an oracle that assumes one outcome; leftover state from the previous run | `rbforge servertest ... --repeat 5 --restart --keep-going`, then `rbforge runs --text` and each failure's `console_log` |
-| A staged fight is "too hard" only in the suite | The stage refilled encounters a player would already have cleared | list the enemies alive around the hero right after the stage runs |
+| A staged fight is "too hard" only in the suite | The stage refilled encounters a player would already have cleared | list the enemies alive around the character right after the stage runs |
 
 ## Input through the MCP
 

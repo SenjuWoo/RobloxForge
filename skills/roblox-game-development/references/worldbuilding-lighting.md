@@ -1,8 +1,8 @@
 # Worldbuilding: terrain, lighting, atmosphere
 
-A graybox reads as a prototype because of lighting more than geometry. Two cheap
-passes — terrain height and one lighting preset — move a slice from "test level"
-to "place". Both are deterministic Luau you can run through `execute_luau`.
+A graybox often reads as a prototype because of its lighting more than its geometry.
+Terrain height and one lighting setup are two cheap passes that change every view, and
+both are deterministic Luau you can run through `execute_luau`.
 
 ## Build it once, in Edit, and save it
 
@@ -22,7 +22,7 @@ one unyielding loop: yield when the thread has held the frame for a while
 (`if os.clock() - last > 0.03 then task.wait() last = os.clock() end`), not
 after every column - a wait per column spends most of the build idle. For
 dense voxel data `Terrain:WriteVoxels` writes a whole region in one call
-(`rb_docs_search "Terrain:WriteVoxels"`).
+(`rbforge docs search "Terrain:WriteVoxels"`).
 
 ```lua
 --!strict
@@ -78,8 +78,8 @@ Notes that prevent the usual disasters:
 
 Column fills (`FillBlock` per voxel column, or `WriteVoxels` with occupancy 1 below the height and 0
 above) make every steep face a staircase of 4-stud ledges. Write fractional occupancy instead, from
-the voxel centre's distance to the surface measured along the slope (live 2026-11, a second
-production project: gorge walls went from visible ribs to 0.15 studs rms roughness):
+the voxel centre's distance to the surface measured along the slope (live 2026-11: visible ribs
+became 0.15 studs rms roughness):
 
 ```text
 occupancy = clamp((h - yCentre) / (RES * min(sqrt(1 + slope^2), 6)), 0, 1)
@@ -150,8 +150,6 @@ Lighting.Ambient = Color3.fromRGB(70, 70, 82)
 Lighting.OutdoorAmbient = Color3.fromRGB(96, 104, 128)
 Lighting.EnvironmentDiffuseScale = 0.4
 Lighting.GlobalShadows = true
-Lighting.FogEnd = 2200
-Lighting.FogStart = 400
 
 local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 if not atmosphere then
@@ -159,6 +157,7 @@ if not atmosphere then
     atmosphere.Parent = Lighting
 end
 atmosphere.Density = 0.32
+atmosphere.StartDistance = 150 -- studs kept clear in front of the camera
 atmosphere.Haze = 1.8
 atmosphere.Glare = 0.15
 atmosphere.Color = Color3.fromRGB(199, 199, 199)
@@ -194,11 +193,14 @@ Variants worth having on hand (same block, three numbers changed):
 | Night neon | 0.2 | 0.8 | 0.18 | +0.25 |
 
 Rules:
-- **One coherent setup per place** (or per zone, switched on the client). Stacking warm `ColorCorrection` on a warm atmosphere
-  gives the orange plastic look that reads as AI slop.
-- **`FogEnd` beyond the map's diagonal is wasted**; below it, distant geometry pops.
-- **Delete existing effects before adding yours** — a place that already has four
-  `ColorCorrectionEffect`s will not show your fifth.
+- **One coherent setup per place** (or per zone, switched on the client). A warm `ColorCorrection` on a warm
+  atmosphere tints everything twice; judge the two together.
+- **Distance haze comes from the `Atmosphere`** (`Density`, `Offset`, `StartDistance`). While one is under
+  `Lighting`, the `Fog*` properties are hidden and have no use (docs).
+- **List the effects that are already there before adding yours.** Several `ColorCorrectionEffect`s compose
+  (docs), so an old one keeps tinting under your new one: change it or remove it.
+- **Metal needs something to reflect.** `Lighting.EnvironmentSpecularScale` is 0 by default (docs); raise it and
+  give the place a `Sky` before judging metal.
 - **Verify with a framed screenshot**, not the default viewport ("Framing a
   screenshot as evidence" in `studio-mcp.md`).
 
@@ -222,29 +224,26 @@ Record lighting in `default.project.json` so a fresh sync keeps it.
 
 ## Mechanisms that read as real
 
-A door, gate or shutter sells a place when it has travel time, easing, a state
-light and a consequence. Pattern used for an anchored blast gate:
+Travel time, easing, a visible state and a consequence make a mechanism believable. Pattern for an
+anchored moving door, gate, bridge or lift:
 
-- one collidable leaf part carries the state attributes (`IsOpen`, HP) - the
-  existing server contract stays one part;
-- every detail part (ribs, stripes, bolts, lettering) is captured once as an
-  offset from the leaf and moved with `workspace:BulkMoveTo` each Heartbeat;
-- smoothstep easing over ~2.5 s, a tiny lateral shake mid-travel, a dust
-  emitter while moving, sparks on the closing slam, status lights amber while
-  moving then cyan/red; a token cancels an animation that is interrupted;
+- one collidable part carries the state attributes (`IsOpen`, HP), so the server contract stays one part;
+- every detail part is captured once as an offset from it and moved with `workspace:BulkMoveTo` each
+  Heartbeat;
+- smoothstep easing over the travel time, effects and lights chosen for the setting, and a token that
+  cancels an interrupted animation;
 - sounds are optional instances created only when an asset id exists.
 
 ## Procedural kit habits
 
 - Build in a local frame (`scope(parent, frame)` returning `p`, `beam`, `rod`,
-  `post` helpers) so the same code places six plots or a rotated ship.
-- One palette per area; jitter colours +-8 % per panel instead of introducing
-  new hues. Panelise large surfaces (brick-bond offsets) instead of one slab.
-- Every prop must touch something: run the connectivity proof
-  (`testing-debugging.md`).
-- Isolate private areas from the shared world with sightline blockers (berms,
-  terrain, a dome or fog) - a player who can see six other bases from home
-  stops believing in either.
+  `post` helpers) so the same code places several plots or a rotated building.
+- One palette per area; vary colour slightly per panel when a surface looks
+  flat, and split a very large surface into panels instead of one slab.
+- Every prop touches something unless it is meant to float: run the
+  connectivity proof (`testing-debugging.md`).
+- Block sight lines between areas that should feel separate (hills, buildings,
+  haze).
 
 ## Streaming and large maps
 
@@ -257,57 +256,50 @@ reading that is how "my script cannot find the part" bugs happen.
 
 ## Art-direction pass on a prototype world
 
-A world that is "systems done, looks like a test map" is fixed in this order. Each step is cheap, changes every
-screenshot at once, and is verified by a capture from a fixed pose before the next one starts.
+A world that works but looks like a test map usually improves in this order; change it when the game needs
+something else. Decide the art direction first (genre, mood, two or three references); the examples are not a
+style. Capture from a fixed pose between steps.
 
 1. **Look first, geometry second.** Engine `Sky` (so night works), a `Clouds` instance under Terrain, one
-   `Atmosphere`, water colour/reflectance/wave size, and `Terrain:SetMaterialColor` for the three or four
-   materials in use. Keep per-phase values (clock, ambient, haze, grade, cloud cover) in one config table that
-   both the server cycle and any client override read.
+   `Atmosphere`, water colour/reflectance/wave size, and `Terrain:SetMaterialColor` for the materials in use.
+   Keep per-phase values (clock, ambient, haze, grade, cloud cover) in one config table that both the server
+   cycle and any client override read.
 2. **Tune in Edit, encode in config.** Apply a candidate profile with a few property writes, capture from two
    fixed poses, adjust, and only then write the numbers into the table. Two calls per iteration instead of a
    Play boot per iteration.
-3. **Dress the biggest surface the player always sees** (a perimeter wall, a cliff, a hull). Keep the collision
-   core untouched and add rhythm on the visible face: a sloped plinth, a pier on every joint, a taller feature
-   every fourth joint, one coloured band, pipes/vents/catwalks that alternate by index, lit windows and a few
-   non-shadow spotlights throwing pools. Build each module in the same frame as the slab it decorates, and skip
-   or split anything that would cross a doorway.
-4. **Give the horizon a destination.** A ring of simple tall masses with a few lit windows, as a `Persistent`
-   model, plus a `BillboardGui` glow over it. From the spawn exit the player must be able to see where to go.
-5. **Paint routes into the terrain.** `Terrain:ReplaceMaterial(region, 4, Ground, Asphalt)` along a line changes
-   no height and leaves water alone; add lane dashes for the first stretch and scatter cover along the edges.
-6. **Then the props.** Painted steel is `Metal` with rust as patches and on bottom rails; a box that is
-   `CorrodedMetal` all over reads as an orange cube. Corrugation is thin ribs, identity is a stencil on a clear
-   carrier just proud of the ribs, and clutter goes against rails and walls so play lanes stay open.
+3. **Dress the largest surfaces the player sees.** Leave the collision core untouched and add rhythm, breaks
+   and detail that fit the setting. Build each module in the frame of the surface it decorates and split
+   anything that would cross a doorway.
+4. **Give the horizon a destination** the player can see from the spawn exit (a `Persistent` model stays loaded
+   under streaming).
+5. **Mark the routes.** `Terrain:ReplaceMaterial(region, 4, from, to)` along a line changes no height and
+   leaves water alone.
+6. **Then the props**, with materials and wear that match the setting, kept out of the play lanes.
+7. **Dress safe areas last**, off any land the player can build on. An ellipsoid (a block with a `SpecialMesh`
+   sphere takes the block's size per axis) makes flat crowns and loose canopies; keep foliage non-solid and
+   non-queryable.
 
-7. **Dress the safe area last, and keep it off the buildable land.** Give it the things people who live there
-   would need - fence, power line, water, a generator, stores, crops, lights - placed in the band around the land,
-   with dirt painted under each (`ReplaceMaterial` grass to ground also removes the grass blades). Foliage as an
-   ellipsoid (a block with a `SpecialMesh` sphere takes the block's size per axis) gives flat crowns and loose
-   canopies that stacked cylinders cannot; make it non-solid and non-queryable.
-
-Rules that held: never move or resize the collision geometry while dressing it; seed every random choice from a
+While dressing: do not move or resize the collision geometry; seed every random choice from a
 position so a rebuild is identical; rerun the route and combat suites after any prop that collides.
 
 ### Defaults that read wrong at first look (live 2026-11)
 
-Each of these made a second production project's first captures look broken; none is an error, so nothing
-reports it:
+Each of these makes a first capture look broken; none is an error, so nothing reports it:
 
 - the stock sky is a flat cyan: give the place its own `Sky` (gradient or painted) before judging any colour;
 - a strongly tinted `Atmosphere.Decay` paints every far mountain one colour (teal); keep `Decay` near grey and
   put mood in `Color` and the grade;
 - `Enum.Material.Mud` renders wet and nearly black at road scale; a dirt road is `Ground`;
+- `CorrodedMetal` over a whole box reads as an orange cube; painted steel is `Metal` with rust as patches;
+- `Terrain:ReplaceMaterial` from grass to ground also removes the grass blades there;
 - an imported glow, ember or particle keeps its default colour (cyan-white) until the importer sets one: set a
   warm colour per effect when the fire's embers come out teal.
 
 ## Audit the built world, then look at it
 
-A dressed world hides placement bugs no suite trips over. The second project's world audit (Edit, after the
-build) found cable attachments 150 studs up in the sky (positioned before they had a parent, see sharp-edges),
-a 3.3-stud plinth at each bridgehead, 17 rock spires hovering up to 7 studs over steep ground, standing stones
-through a wagon, a tent inside a watchtower and a signpost inside a tent. Run the `world-audit` probe after
-every rebuild:
+A dressed world hides placement bugs no suite trips over. Run the `world-audit` probe (Edit) after every
+rebuild. It typically finds attachments far up in the sky (positioned before they had a parent, see
+`sharp-edges.md`), props hovering over steep ground and set pieces standing inside each other:
 
 ```text
 rbforge probe world-audit --run --set root=workspace.World
@@ -315,22 +307,21 @@ rbforge probe world-audit --run --set root=workspace.World
 
 It reports floating pieces (a downward ray from the piece's footprint finds nothing within the gap), pieces
 whose bounding boxes overlap past a tolerance, and attachments far from their part, each with a position.
-Every line is a lead. **Then look:** the one floater that audit was told to skip (a shield rail in mid-air)
-was found only in a capture. A skip list hides exactly the case you stopped checking, so the probe prints
+Every line is a lead. **Then look:** a floater on the skip list shows up only in a capture. A skip list hides
+exactly the case you stopped checking, so the probe prints
 what it skipped, each with the pattern that matched, and says "N of M shown" when a section is capped
 (`max`, default 200; `max=0` shows all).
 
 ## Scale first, then collision
 
-The owner of an abandoned action game named scale and collision as the two pains that kept coming back.
-Both are cheap to settle before content and expensive after it.
+Scale and collision are cheap to settle before content and expensive after it.
 
 **Scale before the first building.** Doors, steps, benches, walls and creature classes are sized against
 the avatar the game uses, not guessed. `rbforge templates scale-yard` builds a stock R15 mannequin beside
 the game's reference sizes (Edit, 400 studs off the origin, removed afterwards); `rbforge capture` shoots
 it from three sides; the `scale-check` probe measures the avatar (bounding-box height H, HipHeight, part
 sizes; StarterPlayer's jump height and slope limit) and reports each reference as a multiple of H,
-out-of-band first. Its bands are starting points to tune once the owner has walked through the door, not
+out-of-band first. Its bands are starting points to tune once someone has walked through the door, not
 engine facts. Two engine numbers it reads instead of guessing: `CharacterJumpHeight` (7.2 studs by
 default: a wall lower than that is a step for a player) and `CharacterMaxSlopeAngle` (89 degrees by
 default, so a slope limit only exists if the game sets one). The engine documents no step-climb height:
@@ -361,10 +352,10 @@ rbforge probe assembly-check --run --dm Server
 
 - [ ] spawn is above terrain and faces the first objective
 - [ ] no part the player can see is unanchored
-- [ ] terrain has at least two materials (flat + slope)
-- [ ] exactly one lighting preset, applied and screenshotted - at night too
-- [ ] a landmark is visible from the spawn exit
+- [ ] flat ground and steep ground read as different materials, where the game has terrain
+- [ ] one coherent lighting setup per place or zone, captured by day and, if the clock moves, at night
+- [ ] the player can see where to go from the spawn exit
 - [ ] `world-audit` probe clean (or every lead explained) after the last rebuild
-- [ ] `scale-check` references in band (the bands tuned with the owner), scale yard removed
+- [ ] `scale-check` references in band (bands tuned to this game), scale yard removed
 - [ ] `walk-sweep`, `wall-sweep`, `group-check` and `assembly-check` clean or explained
 - [ ] `screen_capture` framed on the playable area, and actually looked at

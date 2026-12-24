@@ -1,6 +1,7 @@
 # qa-minimal - three checks per phase: a server smoke run, pure rules under Lune, one client pilot
 
-Thirty live suites cost more than they find. Per phase, keep:
+Live suites are slow and need upkeep. Start with three checks per phase and add one wherever it finds real
+bugs:
 
 1. **Pure rules** (`tests/*.spec.luau`, offline): damage, prices, cooldowns, state machines. `rbforge check`
    runs them in seconds with no Studio. Most bugs belong here.
@@ -15,8 +16,9 @@ rbforge servertest --suite tests/suites.json            # smoke + pilot, one Pla
 rbforge servertest --suite tests/suites.json --only pilot
 ```
 
-Then **the owner plays it**. That is the gate; automation never closes it.
+The owner's play is the final acceptance and no automated run is reported as that. Do not stop to wait
+for it: build the rest of the request and list what the owner has not played yet.
 
-Add a live suite only for something a spec cannot reach (replication, physics, a real remote round
-trip), and delete one when it stops finding bugs: `servertest` prints a time budget per suite, slowest
-first. No receipts, no restamping: the run ledger (`rbforge runs`) and the commit are the record.
+A live suite earns its place on something a spec cannot reach (replication, physics, a real remote round
+trip); delete one when it stops finding bugs. `servertest` prints a time budget per suite, slowest first.
+The run ledger (`rbforge runs`) and the commit are the record.

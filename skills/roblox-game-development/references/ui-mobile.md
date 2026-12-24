@@ -2,7 +2,7 @@
 
 A Roblox UI is not complete because it looks good at one desktop resolution. Most players are on
 phones. Component and layout API detail is in the `roblox-ui` skill, input mapping in `roblox-input`;
-`ui-craft.md` is about taste.
+`ui-craft.md` is about choosing a look and keeping it readable.
 
 ## Build it the plain way first
 
@@ -27,7 +27,7 @@ render()
 ```
 
 A reactive UI library (Fusion, React-Lua) earns its place when the interface has many screens with
-shared state. It is a dependency with its own failure modes; do not add one for a HUD.
+shared state. It is a dependency with its own failure modes, which a single HUD rarely pays back.
 
 ## Layout rules that survive phones
 
@@ -35,7 +35,7 @@ shared state. It is a dependency with its own failure modes; do not add one for 
 - **Safe areas:** `ScreenGui.ScreenInsets` decides how the gui sits against the notch and Roblox's
   top bar. The default (`CoreUISafeInsets`) keeps content clear of both; use `DeviceSafeInsets` for
   full-bleed backgrounds that must still avoid the notch, and `None` only for a true full-screen
-  layer. Check with `rb_docs_search "ScreenInsets"` before overriding.
+  layer. Check with `rbforge docs search "ScreenInsets"` before overriding.
 - Anchor to the edge the element belongs to (`AnchorPoint` + scale position + pixel offset), not to
   absolute pixel positions.
 - Size with scale **and** a `UISizeConstraint` / `UIAspectRatioConstraint`, so a panel neither
@@ -55,7 +55,7 @@ shared state. It is a dependency with its own failure modes; do not add one for 
   or typing in chat fires the ability.
 - Actions that need rebinding, touch buttons and gamepad from one definition: the **Input Action
   System** (`InputAction`, `InputBinding`, `InputContext` instances) is the current engine route;
-  read the `rbx-input-action-system` skill (`get_roblox_skill`) or `rb_docs_read input/input-action-system.md` before
+  read the `rbx-input-action-system` skill (`get_roblox_skill`) or `rbforge docs read input/input-action-system.md` before
   writing it. `ContextActionService:BindAction` still runs and is what most existing code uses, but
   the official reference marks it as planned for deprecation in favour of the Input Action System.
 - Show the right glyph: check `UserInputService.PreferredInput` (or `GetLastInputType`) rather than
@@ -65,8 +65,8 @@ shared state. It is a dependency with its own failure modes; do not add one for 
   binding table, so "E climb" becomes the gamepad glyph without a respawn. Keep one function that
   names the key for an action on the current device; prompts, hints and tutorials all call it.
 - **Every hint you show for touch needs a listener.** A prompt reading "TAP" with nothing bound to
-  a tap is a dead end for a phone player (live 2026-11, a second production project). When you add
-  a touch label, add the `TouchTap`/button route and a test that it fires the same action.
+  a tap is a dead end for a phone player (live 2026-11). When you add a touch label, add the
+  `TouchTap`/button route and a test that it fires the same action.
 
 ## Device verification
 
@@ -74,40 +74,35 @@ If the Studio MCP exposes `get_roblox_skill`, use `rbx-device-simulator-lua` for
 portrait and landscape, tablet, desktop, console focus. **The device simulator is scriptable:**
 `game:GetService("StudioDeviceSimulatorService")` runs in plugin context, which `execute_luau` has
 (`GetDeviceListAsync`, `GetDeviceInfoAsync`, `SetDeviceAsync`, `SetOrientationAsync`,
-`StopSimulationAsync`; wait about 0.2 s after a setter). Checked live 2026-11-26: 43 presets, an iPhone 7
-set from a script turned the viewport into 666x374 and `StopSimulationAsync` restored it. The class is
-not in the creator-docs engine reference; the skill
-(`get_roblox_skill(skill_name="rbx-device-simulator-lua")`) is its documentation. Setters error in the Play server: set the device in Edit, then start Play.
+`StopSimulationAsync`; wait about 0.2 s after a setter). Checked live 2026-11-26 in Edit: 43 presets, an
+iPhone 7 set from a script turned the viewport into 666x374 and `StopSimulationAsync` restored it.
+Reference: `rbforge docs read reference/engine/classes/StudioDeviceSimulatorService.yaml` (also
+`SetResolutionAsync`, `SetPixelDensityAsync`, `SetScalingModeAsync`, `CreateDeviceAsync`). It works in Edit and
+in the Play client; the setters error only in the Play server, so during a playtest switch devices with
+`execute_luau` and `datamodel_type = "Client"`. Resolution, density and scaling calls need an active device,
+and `SetDeviceAsync` clears earlier overrides. (docs; switching during Play was not run live)
 
 The `device-layout` probe does the loop for UI in `StarterGui`: for each chosen preset (default the
 smallest phone, tablet and console) it sets the device, reads the viewport, reports off-screen elements
 and buttons under 44 px, and stops the simulation (`--set keep=true` leaves the last device on for a
-`screen_capture`). UI built at runtime lives in `PlayerGui`: set the device in Edit, start Play, capture.
-Do not claim a device test that did not happen.
+`screen_capture`). UI built at runtime lives in `PlayerGui`: start Play, set the device from the client, wait
+about 0.2 s, capture. A device that was not run is reported as not tested.
 
 **Offline layout spec (works with no emulator).** Keep layout math pure (a function from viewport size
-to each control's position and size) and spec it under Lune at a list of real sizes: a second production
-project checked every touch button against the thumb zones at 11 viewport sizes and caught real
-overlaps before any device run. Live, the `ui-audit` probe reports off-screen and clipped elements at the
-current viewport.
+to each control's position and size) and spec it under Lune at a list of real sizes: checking every touch
+button against the thumb zones at about a dozen sizes catches overlaps before any device run. Live, the
+`ui-audit` probe reports off-screen and clipped elements at the current viewport.
 
 **ScreenGui order is a table, not a guess.** Two screens with the same `DisplayOrder` draw in an order
-you do not control: a hero picker covered a heritage panel. Keep every `DisplayOrder` in one module
-(`Opening = 41, Heritage = 44, Creator = 45`) and read it from there.
+you do not control, and one full-screen panel ends up covering another. Keep every `DisplayOrder` in one
+module (`Hud = 10, Shop = 40, Dialog = 50`) and read it from there.
 
-**Prompt glyphs follow the authored binding order.** `GetChildren()` order is not guaranteed: a cancel
-prompt read `I` instead of `ESC` because the bindings came back shuffled. Name bindings with a trailing
-number (`Binding1`, `Binding2`) and sort by it before choosing the glyph to show.
+**Prompt glyphs follow the authored binding order.** `GetChildren()` order is not guaranteed, so a prompt can
+show the glyph of the wrong binding. Name bindings with a trailing number (`Binding1`, `Binding2`) and sort
+by it before choosing the glyph to show.
 
-For a UI change:
-1. open the UI in its real state,
-2. capture,
-3. look at the pixels,
-4. repeat on at least one small-screen form factor,
-5. fix clipping and overlap,
-6. recapture the final state.
-
-Screenshot captured != screenshot inspected.
+For a UI change, open the UI in its real state, capture it, look at the pixels, repeat on at least one
+small-screen form factor, and recapture after the fix.
 
 ## If the project already uses Fusion 0.3
 
@@ -167,5 +162,5 @@ end
 - Inside `Computed`, read state through `use(...)`; a read without it does not subscribe.
 - `Fusion.peek(state)` for one-off reads.
 - A child component takes `ParentScope:innerScope()`; `Fusion.doCleanup(scope)` tears a scope down.
-- Check the version the project pins before relying on any of this: `rb_docs_search` does not cover
+- Check the version the project pins before relying on any of this: `rbforge docs search` does not cover
   third-party libraries, so read the package source.

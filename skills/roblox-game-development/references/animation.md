@@ -33,8 +33,9 @@ track:Play(0.1)
 - Load a track once per character and keep it; loading inside the input handler stutters and leaks.
 - An animation asset plays only in experiences of its owner (the user or group that uploaded it). A
   clip that works in Studio and is silent in the live game is usually an ownership mismatch.
-- A track played on a character the client owns replicates to everyone; a server NPC plays its
-  tracks on the server's Animator.
+- A track the client plays on its own character replicates to everyone. On other rigs only tracks
+  started on the server replicate: fine for a few NPCs. For a crowd, publish the state as an attribute
+  and let each client play the tracks near it (`performance.md`). (docs)
 - Tie gameplay to animation with markers (`track:GetMarkerReachedSignal("Hit")`), not with
   `task.wait(0.3)` - but the **server** still decides whether the hit counts.
 - Stop looping tracks when the state ends.
@@ -58,7 +59,7 @@ end
 -- pose:   both    -> j.Transform
 ```
 
-More measured in a second production project (live 2026-11):
+More, measured live 2026-11:
 
 - **NPCs built with `Players:CreateHumanoidModelFromDescriptionAsync(HumanoidDescription.new(),
   Enum.HumanoidRigType.R15)` get the same joints**: 15 kinematic `AnimationConstraint`s and 14
@@ -77,7 +78,7 @@ More measured in a second production project (live 2026-11):
   costs a boot per guess. Seen from the front, screen-right is the rig's -X: place the sheet's
   rigs at negative X in order or it reads reversed.
 
-### Active ragdoll on the same joints (live 2026-11, same project)
+### Active ragdoll on the same joints (live 2026-11)
 
 `AnimationConstraint` has `IsKinematic`, `MaxTorque`, `MaxForce`, `AngularDamping`, `LinearDamping`
 and `Transform`. Kinematic, a joint follows the animator exactly. With `IsKinematic = false` it becomes
@@ -141,8 +142,7 @@ end)
 
 ## First-person viewmodel
 
-A viewmodel is a clone of the world weapon parented to the camera, not a UI image. In the order it
-bites:
+A viewmodel is a clone of the held item parented to the camera, not a UI image. The traps:
 
 1. **Strip the clone.** It carries the welds that bind it to the hand, plus lights, emitters and
    scripts. Destroy every `JointInstance` and `Constraint` in it before adding your own - an anchored
@@ -150,9 +150,9 @@ bites:
 2. **One anchor, everything welded to it.** Park the anchor on the weapon root
    (`anchor.CFrame = body.CFrame`), **then** weld: a `WeldConstraint` keeps the offset it saw at
    creation, and an anchor left at the origin puts the gun hundreds of studs away.
-3. **Scale for the eye.** `Model:ScaleTo(0.5-0.65)` before welding, framed around
-   `CFrame.new(0.22, -0.30, -1.20)` in camera space: about 12 % of the width and 32 % of the height,
-   lower right. Measure with `Camera:WorldToViewportPoint`.
+3. **Scale for the eye.** `Model:ScaleTo` before welding, then measure how much of the screen it covers
+   with `Camera:WorldToViewportPoint`. One framing that worked for a rifle: scale 0.5-0.65 around
+   `CFrame.new(0.22, -0.30, -1.20)` in camera space, about 12 % of the width and 32 % of the height.
 4. **Make it readable without lighting the world.** World light reaches the back of the gun while
    the eye sees the front. Lift the part colours toward mid tones and use untextured materials
    (world-stud material tiling turns cloth into planks at this scale). A light on the camera also
@@ -161,8 +161,7 @@ bites:
 5. **Hide the whole body, not the arms**: `LocalTransparencyModifier = 1` on every BasePart of the
    character while the viewmodel is up. On exit set them back to `0` - never to a saved value (the
    engine also writes it for the local head), and never touch `HumanoidRootPart`.
-6. **Hands.** Two blocky gloved hands on the grip and fore-end read as held; a floating gun reads as
-   a bug.
+6. **Hands.** Hands or arms on the grip read as held; an item floating alone reads as a bug.
 7. **Sway, bob, recoil, reload** on springs: sway from the camera's yaw/pitch delta (clamped), bob
    from horizontal speed, recoil as an impulse, a dip while reloading.
 

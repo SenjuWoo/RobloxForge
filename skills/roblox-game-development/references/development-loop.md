@@ -4,18 +4,12 @@ The fastest path to a finished Roblox game is proving one complete loop in Studi
 rest of the request on it system by system. The slices below are the **first checkpoint** per genre,
 not the size of the game: when the request asks for more, stopping there is unfinished work.
 
-## Universal loop
+## From one sentence to a proven loop
 
-1. **Inspect** the current place. Never assume blank Baseplate.
-2. **State the player loop** in one sentence.
-3. **Choose the first playable slice** that proves it.
-4. **Assign authority**: server truth, client input/presentation, shared contracts.
-5. **Build only that slice.**
-6. **Playtest the actual scenario.**
-7. **Read Output / runtime state.**
-8. **Capture the viewport and inspect it if vision exists.**
-9. **Fix the first real failure.**
-10. Repeat until the slice is proven, then take the next system from the request.
+Inspect the current place (it may not be a blank Baseplate) and state the player loop in one sentence. Pick
+the first playable slice that proves it and decide who owns what: server truth, client input and
+presentation, shared contracts. Build it, play the actual scenario, read the console and look at the
+viewport, and fix the first real failure. When the slice is proven, take the next system from the request.
 
 ## Obby slice
 
@@ -50,39 +44,31 @@ win condition -> round cleanup -> results -> return to lobby.
 Open screen -> perform one meaningful action -> server accepts/rejects ->
 UI shows authoritative result -> resize/device check -> close/reopen retains expected state.
 
-## Expansion gate
+## Before the next major system
 
-Before adding a major system, answer:
+Know what already works and what proves it, what new player loop the system adds, and how it will be tested. A
+broken loop under a new system is harder to find later than now.
 
-- What already works?
-- What evidence proves it?
-- What new player loop does this feature add?
-- Can the new loop be tested in under a few minutes?
+## Delegating build work
 
-If the previous loop is still broken, do not expand.
-
-## Delegating build work (second production project, 2026-11)
-
-A long project goes faster when cheaper agents take the work they can finish from a complete brief,
-and slower when they collide. What held up:
+With more than one agent, a long project goes faster when each takes work it can finish from a complete
+brief, and slower when they collide (field 2026-11):
 
 | Work | Hand it to | The brief carries |
 |---|---|---|
 | "Where is X used?", call sites before a refactor | a search agent | the names, the folders, "paths and line numbers only" |
 | an API, limit or release note to look up | a research agent | the exact question, the primary sources allowed; the answer is recorded with its source |
 | a pure-rules module and its Lune spec from a written spec section | a build agent | the spec section, the file paths, an existing rules module as the shape, the spec command to pass; "do not touch Studio" |
-| content tables, Blender pack scripts, receipts and changelog text | a cheaper agent | the source section, the type or schema it must satisfy, the command that checks it |
-| anything that calls Studio: push, Play, suites, captures, builders, `save_place` | the main session, one call at a time | - |
-| a service, its remote handler and its live suite; tuning; a red suite | the main session | - |
+| content tables, Blender pack scripts, changelog text | any agent | the source section, the type or schema it must satisfy, the command that checks it |
+| anything that calls Studio: push, Play, suites, captures, builders, saving the place | the session that holds Studio, one call at a time | - |
 
 - Workers get disjoint paths and never the integrator's files (the server and client entry scripts and
   the loader's service list, the remote registry, the profile schema, the suite manifest, the asset id
   table). One integrator makes those edits after the merge.
 - Remove a merged agent worktree (`git worktree remove`, then delete the branch): `rbforge check` skips
-  nested work trees since 0.22.1, but stale copies still confuse editors and searches.
-- Do not merge a branch that changes `tests/` while a long suite runs from that checkout; since 0.23.0 a
-  run snapshots its test sources at start, but the next run would test the merged files.
-- A worker returns a diff plus the command that proves it; the main session runs that command itself
+  nested work trees, but stale copies still confuse editors and searches.
+- A suite run snapshots its test sources at start, so a branch merged during it changes only the next run.
+- A worker returns a diff plus the command that proves it; the integrator runs that command itself
   before accepting.
-- There is one Studio and one operator: nothing that touches Studio is delegated or run in parallel.
-- If delegation fails (a provider out of credits did, once), do the work inline and move on.
+- One Studio takes one caller at a time: two agents driving it change the state under each other.
+- If delegation fails, do the work inline and move on.

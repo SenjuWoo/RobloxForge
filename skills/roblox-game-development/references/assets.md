@@ -6,8 +6,9 @@ Plain parts are the fastest way to prove a loop. For the finished game, use what
 generated or Blender meshes (contracts below), procedural kits, or a sanitized Creator Store model. The
 engine limit is per mesh, not per scene: `rbforge assets check` measures an export against it.
 
-Before importing a mesh, run `eyeproof model FILE.glb` (optional tool; `eyeproof --help` lists `model` where
-it is there): it measures twelve sides for holes, smeared texture and clipping, which `assets check` does not see.
+Before importing a mesh, look at it from every side and close up in the tool that made it: holes, smeared
+texture and clipping are what `assets check` does not see. Without vision, count open edges: in Blender,
+Select > All by Trait > Non Manifold selects them, and a closed mesh has none.
 
 ## Before using any inserted asset
 
@@ -36,11 +37,14 @@ use. Uploaded audio is reviewed before it plays. Get ids from a real upload
 (`upload_image`, `open_cloud_invoke`, the generators) or a real search
 (`search_asset`) - a guessed id is silence or a grey square, with no error.
 
+Audio uploads through Open Cloud are at most 7 minutes long and limited per month: 100
+with ID verification, 10 without. Pick the takes before you upload them
+(`cloud/guides/usage-assets.md`).
+
 ## Generative 3D: the actual tool contracts
 
-Creator Store assets look like a shortcut until one arrives with a backdoor
-script. The MCP's own generators are the better default for anything
-decorative: they produce clean instances you own.
+The MCP's own generators produce clean instances you own. A Creator Store model can
+arrive with a backdoor script and needs the quarantine gate below.
 
 | Goal | Tool | Required args |
 |---|---|---|
@@ -53,7 +57,7 @@ decorative: they produce clean instances you own.
 | Rig an existing Model as R15 | `auto_setup_avatar` | `instance_path` (+ `studio_id`) |
 | Split a mesh into named parts | `segment_mesh` | `parts` (max 5 names) |
 
-Working sequence with an image reference (the one that actually saves retries):
+Working sequence with an image reference:
 
 1. `store_image(filePath)` → returns an `IMAGEID_<id>` URI.
 2. `generate_procedural_model(prompt = "...", attachedImageUri = "IMAGEID_<id>",
@@ -61,13 +65,13 @@ Working sequence with an image reference (the one that actually saves retries):
 3. `wait_job_finished(jobId, timeout = 300)`.
 4. `inspect_instance` the result: part count, size, `Anchored`.
 
-Conventions that keep output from looking like AI slop:
+Habits that keep generated assets coherent:
 - **Prompt the material, not just the shape.** "weathered concrete, chipped
   corners, moss in seams" produces a usable surface; "a wall" produces plastic.
-- **Generate materials once, reuse as `MaterialVariant`.** Six `generate_material`
-  calls across a whole map beats sixty mesh variants for coherence and cost.
-- **Cap polygons.** `maxTriangles` on `generate_mesh`; a 200k-triangle prop is a
-  performance bug you inherit.
+- **Generate materials once, reuse as `MaterialVariant`.** A few `generate_material`
+  results shared across a map cost less and match better than one per mesh.
+- **Set `maxTriangles` on `generate_mesh`** from how large the object gets on screen
+  and how many copies there are.
 - **Anchor and weld.** Every generated static part gets `Anchored = true`; dynamic
   assemblies get `WeldConstraint`s, not loose parts.
 - **Verify visually.** Generate → `screen_capture` with explicit camera framing →
@@ -191,27 +195,26 @@ Why this beats importing a model:
 - **It is cheap.** A 3-part bench is 3 parts; a marketplace bench is often 200.
 - **It is editable.** Change `PALETTE` and the whole set re-skins coherently.
 
-Rule of thumb for a coherent world without spending anything:
+Where each element can come from without spending anything:
 
 | Element | Free source |
 |---|---|
-| Structural (walls, floors, platforms) | part kits like the above |
-| 3-5 hero objects | `generate_mesh` |
+| Structural (walls, floors, platforms) | part kits, `generate_procedural_model`, modular meshes |
+| Anything the player sees up close | `generate_mesh`, Blender exports, sanitized Creator Store models |
 | Surface detail | `generate_material` variants applied across many parts |
 | Foliage/rocks | `generate_procedural_model` or part kits with random rotation/scale |
 | Terrain | `worldbuilding-lighting.md` heightmap |
-| Lighting | one preset from the same file |
+| Lighting | a setup made for this game (same file) |
 
-Randomise with a **seeded** generator (`Random.new(seed)`), never `math.random`
-for layout: a re-run must reproduce the same world, or you cannot tell a
-regression from a reshuffle.
+Randomise layout with a **seeded** generator (`Random.new(seed)`), not `math.random`:
+a re-run then reproduces the same world, and a regression is not mistaken for a
+reshuffle.
 
 ## Uploading files as assets: Open Cloud through the Studio MCP
 
 `upload_image` only takes http(s) image URLs. For GLB, FBX, OGG, MP3, WAV, PNG
 and the other asset types, use `open_cloud_invoke` against the Assets API.
-Reported from a production game project (2026-11); the argument shapes match
-the live tool schema (2026-11-16).
+The argument shapes match the live tool schema (2026-11-16).
 
 Create:
 
@@ -220,8 +223,8 @@ open_cloud_invoke(
   method: "POST", endpoint: "/assets/v1/assets",
   scopes: ["asset:read", "asset:write"],
   files: [{ name: "fileContent", path: "<absolute path>" }],
-  body: '{"request": {"assetType": "Audio", "displayName": "Siren",
-          "description": "Air-raid siren",
+  body: '{"request": {"assetType": "Audio", "displayName": "Door slam",
+          "description": "Heavy door closing",
           "creationContext": {"creator": {"userId": "<id>"}}}}')
 ```
 
@@ -235,7 +238,7 @@ open_cloud_invoke(
   while it is still under review. A review can also refuse it hours later: run
   the `sound-audit` probe in Play before a release (sounds never load in Edit).
 
-New revision of the same asset (ids in config stay put):
+New revision of a model (the id in config stays put):
 
 ```text
 open_cloud_invoke(
@@ -245,12 +248,13 @@ open_cloud_invoke(
   body: '{"request": {"assetId": "<id>"}}')
 ```
 
-`InsertService:LoadAsset(id)` then serves the new revision, so the id in
-config does not churn. Audio cannot be updated in place (the docs list content
-updates for `.fbx` only): a changed sound is a new upload with a new id.
+`InsertService:LoadAsset(id)` then serves the new revision (field 2026-11). The docs
+name `.fbx` as the only content that can be updated, so for a GLB read the result
+back once. Audio, images, meshes and video cannot be updated in place: upload a new
+asset and change the id in config (`cloud/guides/usage-assets.md`).
 
 What a GLB uploaded this way (`assetType: "Model"`) turned into, measured with
-a probe asset in a second production project (live 2026-11):
+a probe asset (live 2026-11):
 
 - 1 Blender unit = 1 stud; Blender (x, y, z) arrived as Roblox (-x, z, y).
 - Each Blender object became one `MeshPart` named after it, inside a model
@@ -266,8 +270,7 @@ a probe asset in a second production project (live 2026-11):
   Edit, so the importer can be an `rbforge exec --dm Edit` script generated
   from the pack's JSON.
 
-From a later, longer run of the same project (9 model packs, 53 material
-images; field 2026-11):
+From longer runs (field 2026-11):
 
 - **A mesh with no UVs imports flat**: textures and `MaterialVariant`s show
   nothing on it. Box-project UVs in the Blender kit before export (one UV unit
@@ -279,12 +282,10 @@ images; field 2026-11):
   tears it at every seam; merge by distance first, then decimate.
 - **AI-generated meshes are not repeatable run to run.** Keep the raw generated
   mesh as the source of truth in the repo, and prove a rebuild from it is
-  byte-identical. One generated creature came to 5,704 triangles, one closed
-  shell, no triangle off the UV scale, and `assetforge probe` said it fits.
-- **Check every tiling material at 5 and 20 studs on a real mesh.** A procedural
-  cloth at 64 threads read as basket weave on a model; 128 threads, normal
-  strength 1.2 and a lower weave weight in value and height (0.12, 0.35) read
-  as cloth. A flat swatch hides this.
+  byte-identical.
+- **Check every tiling material at 5 and 20 studs on a real mesh.** A weave that
+  looks right on a flat swatch can read as basket work on a model; raise the thread
+  count and lower the normal strength until it reads as cloth at both distances.
 - **One manifest for every id**: model and image ids in one file
   (`art/export/assets.json`), written by the upload step, read by the importer.
 - **Prove the import**: after the import script, report pieces, parts, missing
@@ -305,23 +306,21 @@ Two ways to bring a character or creature in; pick by how it will be animated
 - **Skinned mesh with bones, animated by clips** - the standard route. Rig and
   skin in Blender, import through Studio's 3D importer, play Animation assets
   through an `AnimationController` + `Animator`. The engine does the per-frame
-  work. Official walkthroughs: `rb_docs_search "rig a simple mesh"`,
+  work. Official walkthroughs: `rbforge docs search "rig a simple mesh"`,
   `"skin a simple mesh"`.
 - **One rigid mesh per segment, joined and posed from code** - for fully
   procedural animation only. It costs a per-frame update for every joint of
-  every instance, so it needs distance LOD. The notes below are from a
-  production project that took this route (2026-11).
+  every instance, so it needs distance LOD.
 
-For the segmented route:
+For the segmented route (field 2026-11):
 
 - Export **one mesh per rig segment** (head, torso, upper arm, ...) and join
   them with `Motor6D`s created from code.
-- **Measure the orientation once instead of assuming it.** Two production
-  projects disagree: one placed every segment with a 180° yaw because its
-  meshes faced +Z; the other measured GLB uploads mapping Blender (x, y, z) to
+- **Measure the orientation once instead of assuming it.** It depends on how the
+  source was authored and exported. GLB uploads measured as Blender (x, y, z) to
   Roblox (-x, z, y), so a model facing Blender's -Y (its front view) arrives
-  facing Roblox -Z, forward, with no yaw. Which one you get depends on how the
-  source was authored and exported. Upload one asymmetric probe mesh (a wedge
+  facing Roblox -Z, forward, with no yaw; meshes authored facing +Z needed a
+  180° yaw on every segment. Upload one asymmetric probe mesh (a wedge
   with a marked front and left), read its parts' `CFrame` after `LoadAsset`,
   and fix the direction in the Blender script, not with a yaw scattered through
   the Luau.
@@ -331,8 +330,9 @@ For the segmented route:
 - Seed randomness with fixed integers or `sum(map(ord, name))`, never Python's
   `hash()`: string hashing is salted per process, so the geometry drifts
   between two builds of the same file.
-- Keep baked **metalness at or below ~0.45**. At 0.8, metal reflects Roblox's
-  dull default sky and reads as black.
+- **Metalness is normally 0 or 1** (`art/modeling/surface-appearance.md`). If metal
+  reads black, raise `Lighting.EnvironmentSpecularScale` (0 by default) and give the
+  place a `Sky` worth reflecting before you lower the map.
 - Gear worn on avatars (pads, masks, sleeves) needs **superellipse shells**, not
   sphere caps: limbs are rounded boxes, so a sphere lets the corners poke
   through. An exponent of 3.4 or more fits most parts, about 8 a tight one.
@@ -353,18 +353,22 @@ signed-in account. The loop that works:
    `python scripts/serve_assets.py --dir <folder> --port 8791`.
 3. Call `upload_image` with `http://127.0.0.1:8791/<name>.png` for every file;
    it returns `{url: "rbxassetid://<id>"}`.
-4. Store the ids in config. Never re-upload on every run — the account asset
-   list is the record.
+4. Store the ids in config and reuse them: a re-upload on every run fills the
+   account with copies.
 5. `ContentProvider:PreloadAsync(ids)` on the client, and keep a painted
-   fallback underneath every ImageLabel: 225 slices still stream in over ~15 s,
-   and Studio edit mode does not fetch textures at all.
+   fallback underneath every ImageLabel: many images stream in over seconds, and
+   Studio's Edit mode did not fetch them at all.
 
-Constraints that shaped the design:
+What to know first:
 
-- Roblox clamps an upload to **1024 px** on its longest side, so a panorama is
-  1024x512, not 4096x2048. Across 32 segments that is ~32 px per panel: sharp at
-  distance, visibly pixelated up close - which is exactly what a simulated
-  display should look like.
+- **Size.** `upload_image` returned images at 1024 px on the longest side in an
+  earlier run. The docs allow uploads under 8000x8000 and name 4096x4096 as the
+  texture maximum, though the same page still gives 1024x1024 for UV texture maps
+  (`cloud/guides/usage-assets.md`, `art/modeling/texture-specifications.md`).
+  Upload one image at the size you want, read back the stored size, and let that
+  decide. Size each image for how large it appears on screen.
+- **Kind.** Through `open_cloud_invoke` upload it as `Image`, not `Decal`, when the
+  id goes into a texture property (docs).
 - Uploading is a real write to the owner's account. Ask before the first one and
   record the ids in the repo so nobody has to repeat it.
 

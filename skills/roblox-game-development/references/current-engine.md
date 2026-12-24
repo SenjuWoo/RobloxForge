@@ -6,13 +6,13 @@ checked against the official creator-docs reference (2026-11-17); each line give
 returns the real page. Read the page before writing code against it - this file is a pointer, not
 the API.
 
-`rb_docs_search "<query>"` then `rb_docs_read <path>`; `rbforge docs update` refreshes the cache.
+`rbforge docs search "<query>"` then `rbforge docs read <path>`; `rbforge docs update` refreshes the cache.
 
 ## Replace on sight
 
 | Old habit | Current | Why / where |
 |---|---|---|
-| `wait()`, `spawn()`, `delay()` | `task.wait`, `task.spawn`, `task.defer`, `task.delay` | the legacy scheduler is throttled; `rb_docs_read scripting/scheduler.md` |
+| `wait()`, `spawn()`, `delay()` | `task.wait`, `task.spawn`, `task.defer`, `task.delay` | the legacy scheduler is throttled; `rbforge docs read scripting/scheduler.md` |
 | `tick()` | `os.clock()` for durations, `workspace:GetServerTimeNow()` for shared time, `os.time()` for dates | |
 | `:connect()` / `:disconnect()` | `:Connect()` / `:Disconnect()` | |
 | `Instance.new("Part", parent)` | set properties, then `.Parent` last | |
@@ -33,16 +33,16 @@ the API.
 
 `rbforge review --kind traps` flags most of the left column with the replacement.
 
-## New since most training data
+## Newer engine features model memory misses
 
 - **Input Action System** - `InputContext`, `InputAction`, `InputBinding` instances define an action
   once for keyboard, touch and gamepad. `ContextActionService:BindAction` is marked as planned for
-  deprecation. `rb_docs_read input/input-action-system.md`; Studio skill `rbx-input-action-system`.
+  deprecation. `rbforge docs read input/input-action-system.md`; Studio skill `rbx-input-action-system`.
 - **Turning off the default camera and controls** - with `Workspace.PlayerScriptsUseInputActionSystem`
   enabled, Roblox adds its `PlayerModule` under `StarterPlayer`, and an empty `PlayerScriptsLoader` override
   no longer stops it (live 2026-12: `CameraModule` and `ControlModule` were there in Play). Set
   `StarterPlayer.CreateDefaultPlayerModule = false` in Edit, save the place, and check in Play that
-  `StarterPlayer.PlayerModule` is absent. `rb_docs_read onboarding/developers.md`, "Override the default
+  `StarterPlayer.PlayerModule` is absent. `rbforge docs read onboarding/developers.md`, "Override the default
   control scripts".
 - **Server authority** - `Workspace.AuthorityMode = Server` turns on engine-level prediction,
   rollback and resimulation for competitive games; it requires `StreamingEnabled`, deferred signals,
@@ -50,10 +50,10 @@ the API.
   Do not hand-roll movement reconciliation before reading `projects/server-authority/index.md`.
 - **Deferred signals** - `Workspace.SignalBehavior = Deferred` runs event handlers at defined resume
   points instead of immediately. Code that assumes "the handler already ran by the next line" breaks.
-  `rb_docs_read scripting/events/deferred.md`.
+  `rbforge docs read scripting/events/deferred.md`.
 - **AnimationConstraint avatars** - R15 characters may have no `Motor6D` at all (`animation.md`).
 - **IKControl** - engine inverse kinematics on a rig; do not write a solver first.
-  `rb_docs_read animation/inverse-kinematics.md`.
+  `rbforge docs read animation/inverse-kinematics.md`.
 - **ScreenGui.ScreenInsets** - safe-area handling replaces `IgnoreGuiInset` arithmetic
   (`ui-mobile.md`).
 - **UI building blocks** - `UIFlexItem` and flex layout on `UIListLayout`, `CanvasGroup` for group
@@ -61,7 +61,7 @@ the API.
   for vector lines. Search each before building it by hand.
 - **DragDetector** - 3D objects players can drag, with the physics handled.
 - **ConfigService** - live, per-experience configuration values that can change without publishing.
-  `rb_docs_read production/configs.md`.
+  `rbforge docs read production/configs.md`.
 - **EditableImage / EditableMesh** - runtime pixel and vertex editing; permission-gated and
   memory-heavy, so read the limits first. `AssetService:CreateEditableMeshAsync` loads only assets the
   owner or the player owns, and fails by default in a published game until it is enabled in

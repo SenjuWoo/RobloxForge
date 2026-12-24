@@ -891,9 +891,9 @@ def preflight_edit(session):
 
     Before Studio 0.751 `get_studio_state` listed only Client and Server during Play; an Edit
     `execute_luau` then did not raise but answered with text, so every file came back `unverified` and
-    the push reported zero files synced with no reason (field report from a production project,
-    2026-11). A Studio that lists Edit beside them accepts the write, and `push` reports that the
-    running playtest still has the old sources. Unrecognised wording is not a refusal.
+    the push reported zero files synced with no reason (field 2026-11). A Studio that lists Edit beside
+    them accepts the write, and `push` reports that the running playtest still has the old sources.
+    Unrecognised wording is not a refusal.
     """
     state = session.call("get_studio_state", {"studio_id": session.studio_id})
     have = available_datamodels(state)

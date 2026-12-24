@@ -1,8 +1,7 @@
 # External integrations — what was evaluated, what was taken
 
 Three upstream projects were evaluated for this repository. Each was cloned and read at source; none is
-vendored here. This file records the classification and the reasons, so a later session does not redo the
-work or quietly re-add something that was rejected.
+vendored here. This file records the classification and the reasons.
 
 Evaluated: `Roblox/roblox-blender-plugin` (MIT), `SyphoDev-yt/roblox-ai-skills` (custom free licence) and
 `S4US/Roqer` (AGPL-3.0-or-later since 0.1.7; MIT up to 0.1.6).
@@ -23,8 +22,8 @@ Eleven skills, each a workflow with scripts rather than prose. Classification:
 | Skill | Class | Why |
 |---|---|---|
 | `roblox-map` | **ADAPT** (adapter, not a copy) | A real prover (raycast reachability from movement numbers, plan PNG, `.rbxmx` emitter) — the strongest thing in the pack. It needs `numpy`/`scipy`/`Pillow` and its own JSON spec format, so it runs where it lives: `rbforge map` discovers the install, checks the dependencies, and returns its report unchanged. Nothing of it is copied here. |
-| `roblox-3d-model` | **REFERENCE** | Text-prompt → Blender → mesh. Needs Blender; overlaps this repo's new asset route at the export/validate boundary, which is where we do integrate. |
-| `roblox-ui`, `roblox-vfx`, `roblox-animation`, `roblox-texture-gen`, `roblox-sfx` | **REFERENCE** | Workflows with their own generators and opinions. Adopting them wholesale would fork RobloxForge's architecture, which the brief forbids. |
+| `roblox-3d-model` | **REFERENCE** | Text-prompt → Blender → mesh. Needs Blender; overlaps this repository's asset route at the export/validate boundary, which is where we do integrate. |
+| `roblox-ui`, `roblox-vfx`, `roblox-animation`, `roblox-texture-gen`, `roblox-sfx` | **REFERENCE** | Workflows with their own generators and opinions. Adopting them wholesale would fork RobloxForge's architecture, which this repository avoids. |
 | `roblox-code`, `create-roblox-game`, `roblox-build-orchestrator` | **SKIP** | Competing development architectures. `roblox-code` also assumes conventions (Knit-style layouts) that must not be forced onto existing projects. |
 | `roblox-skills-setup` | **SKIP** | A Claude-side installer. Running one agent's installer as another agent's is exactly the failure this repository exists to avoid. |
 
@@ -45,7 +44,7 @@ The one part of that pack worth wiring in, because nothing here does reachabilit
 numbers. It runs **where it already lives** - no copy, no fork, no rewrite of its spec or report formats.
 
 ```bash
-set RBFORGE_SYPHODEV=Z:\path\to\roblox-ai-skills     # repo root, or its skills/roblox-map folder
+set RBFORGE_SYPHODEV=C:\path\to\roblox-ai-skills     # repo root, or its skills/roblox-map folder
 rbforge map                                          # available? which specs? what is missing?
 rbforge map prove minimal --out report.json          # run one spec, keep its report
 ```
@@ -59,15 +58,12 @@ rbforge map prove minimal --out report.json          # run one spec, keep its re
 | Exit codes | `0` when upstream says PASS/INFO, `VALIDATION` when it says WARN/FAIL, `DEPENDENCY` when it cannot run at all. |
 | Licence | Not redistributed. `status()` carries the attribution line, and `docs/INTEGRATIONS.md` says where it came from. |
 
-**Proven, not described:** against the upstream clone's own `minimal` spec on this machine, `rbforge map`
-reported `available: true`, listed its four shipped specs, ran `prove.py`, and returned upstream's report
-(`result: WARN`, nine checks with `P1`…`P9`) plus the report path. The dependency probe was also proven
-negative: before `scipy` and `Pillow` were installed, it correctly refused.
+**Verified:** against the upstream clone's own `minimal` spec, `rbforge map` reported `available: true`,
+listed its four shipped specs, ran `prove.py`, and returned upstream's report (`result: WARN`, nine checks
+with `P1`…`P9`) plus the report path. Without `scipy` and `Pillow` it refuses.
 
-The remaining skills stay references. Adapters for the generators would each be a second framework, and the
-brief forbids that; `roblox-tooling` says where to find them if a project wants one.
-
-
+The remaining skills stay references. Adapters for the generators would each be a second framework, which
+this repository avoids; `roblox-tooling` says where to find them if a project wants one.
 
 ## Roblox Blender plugin
 
@@ -122,10 +118,10 @@ An API key pasted into a file is none of these, which is why no uploader is impl
 Detection never executes Blender, never authenticates and never uploads. `RBFORGE_BLENDER` overrides the
 detected path.
 
-**Verified on this machine:** Blender 5.2.0 detected from the Steam layout (`short_version` 5.2, so the
-add-on search looks in the folder Blender actually writes), the add-on's state reported honestly rather than
-guessed, and GLB validation exercised on generated fixtures: per-mesh pass and fail, two 16k meshes passing
-at 32k total, mixed files, all three triangle modes, and eight malformed inputs that must not crash.
+**Verified:** a Steam install of Blender 5.2.0 is detected (`short_version` 5.2, so the add-on search looks in
+the folder Blender actually writes), and GLB validation runs on generated fixtures: per-mesh pass and fail,
+two 16k meshes passing at 32k total, mixed files, all three triangle modes, and eight malformed inputs that
+must not crash.
 
 ## Roqer
 

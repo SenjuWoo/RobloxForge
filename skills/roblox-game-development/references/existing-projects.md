@@ -1,8 +1,8 @@
 # Taking over an existing project
 
 A codebase you did not write - a human's, another agent's, or your own from an earlier session - is
-evidence of what was built, not of what works. The fastest way to make it worse is to copy its
-patterns forward because they are already there. The second fastest is to rewrite it.
+evidence of what was built, not of what works. Copying its patterns forward because they are already
+there makes it worse; so does rewriting it before you know what works.
 
 ## First hour: read, measure, change nothing
 
@@ -43,7 +43,7 @@ changed it. One per system you are about to touch:
 If the system cannot be tested without changing it, that is the first change: make it callable
 (export the function the remote handler calls) and nothing else.
 
-## Refactor by strangling, never by rewriting
+## Refactor by strangling rather than rewriting
 
 - **One system per change.** Change, `rbforge check`, play the scenario, commit. A commit that
   touches eight systems cannot be bisected.

@@ -9,8 +9,8 @@ lack `video_capture`, `list_plugin_actions`, `open_plugin`, and (added after
 answers the handshake and lists every tool with Studio closed: a tool list is not a
 connected Studio, `list_roblox_studios` is. The surface moves with
 Studio updates - always confirm via `tools/list`, `list_roblox_studios` and
-`rb_capabilities`, never from memory. A tool named here that is absent is
-absent; say so instead of pretending.
+`rbforge capabilities`, never from memory. A tool named here that is absent is
+absent; say so.
 
 `rbforge doctor --no-probe` compares the calls RobloxForge makes with the schemas
 the installed Studio serves (`studio_tools`: `ok`, `drift` or `unknown`). It reads
@@ -164,8 +164,7 @@ without it the selected rig is used, or a default rig is inserted.
   running playtest does not see it until the next Play. So `Edit` being available no longer means Play
   has stopped; `Server` or `Client` being available means it is running. Older builds reject `Edit`
   during Play: `start_stop_play(is_start: false)` first.
-- **Compound assignment (`+=`) is ordinary Luau and runs.** An earlier note here said the tool
-  rejected it; the shipped probes use it and have been run live.
+- **Compound assignment (`+=`) is ordinary Luau and runs** (live).
 - **`execute_luau` returns only the script's return value.** A script with no `return` comes back as
   the text `nil`, and `print()` output goes to Studio's console, not to the caller (live 2026-11-26).
   End a diagnostic with `return <value>`; `rbforge exec` notes a missing return on stderr.
@@ -220,7 +219,7 @@ return {
 Then `screen_capture(capture_id = "ScreenCapture_1", datamodel_type = "Edit",
 camera_position = pos, look_at_position = look)`. A screenshot you did not look at is not evidence.
 
-## Session behaviour that costs time (second production project, live 2026-11)
+## Session behaviour that costs time (live 2026-11)
 
 - **Bring Studio to the front before `screen_capture`.** With another window over Studio's 3D view the
   capture times out, and a timed-out capture can drop the Studio connection for about half a minute;
@@ -234,10 +233,10 @@ camera_position = pos, look_at_position = look)`. A screenshot you did not look 
 - **Let the view settle before capturing.** Move the camera (`execute_luau` or a Studio-only camera
   attribute your client reads), wait about 2.5 s, then capture. Captured straight after a move, distant
   terrain shows LOD seams that look like geometry faults but are not.
-- **Several StudioMCP clients share Studio now.** Re-checked live 2026-12-02 (Studio 0.749): a direct
-  `execute_luau` worked right after `rbforge exec`, and during an 8 s `rbforge` call, with two StudioMCP
-  processes connected. An older build displaced the agent's connection; if a direct call ever answers
-  that Studio is not connected, `list_roblox_studios` once and retry. A detached `servertest` still holds
+- **Several StudioMCP clients can share Studio.** With two StudioMCP processes connected, a direct
+  `execute_luau` worked right after `rbforge exec` and during an 8 s `rbforge` call (live 2026-12-02, Studio
+  0.749). If a direct call answers that Studio is not connected, as older builds do when a second client
+  joins, call `list_roblox_studios` once and retry. A detached `servertest` still holds
   `rbforge`'s own lock: do not Play/Stop or edit the place while it runs.
 - **Input Actions need a held key.** An instant `keyPress` may not register with an `InputAction`; send
   `keyDown`, wait 150-200 ms, `keyUp` in one call. Keys still queued in a macro keep firing after the
@@ -259,8 +258,8 @@ camera_position = pos, look_at_position = look)`. A screenshot you did not look 
   Play, stage the character where the game's own camera sees the subject, pin it (probe `camera-pin`), or
   give the camera controller a Studio-only override attribute it honours; camera arguments work in Edit,
   and `rbforge capture` warns in Play and names a Scriptable camera.
-- **One Studio, one operator.** When another agent or the owner is working in the place, a live call from
-  you takes their MCP connection, and Play/Stop changes their session. Verify offline instead, or wait;
+- **One Studio, one operator.** When another agent or the owner is working in the place, your calls change it
+  under them, and Play/Stop changes their session. Verify offline instead, or wait;
   never kill a Studio process you did not start. Select the instance by place id from
   `list_roblox_studios`, not by a remembered session id: session ids change between launches.
 

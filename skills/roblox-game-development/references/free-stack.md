@@ -37,7 +37,7 @@ help, say so once, show the free alternative, and continue on the free path.
 | Atmos | weather effects | Atmosphere/Clouds + lighting presets |
 | Paid audio packs | licence traps | see "Free audio" below |
 
-## Buying assets safely, when the user insists
+## Creator Store assets: filter before you insert
 
 `search_asset` can filter before anything is inserted:
 
@@ -72,12 +72,10 @@ the one most likely to carry a licence problem.
 
 ## Quality without money
 
-Free does not mean ugly. The difference between "AI slop" and "reads like a
-game" is, in order of impact per minute spent:
+Free does not mean ugly. What usually pays back most per minute spent:
 
 1. **Lighting** — one coherent setup (`worldbuilding-lighting.md`) changes everything.
-2. **Consistent palette** — chosen for this game and reused; do not let every
-   part be a different random brick colour.
+2. **Consistent palette** — chosen for this game and reused.
 3. **Scale** — studs are ~0.28m; a doorway is ~7 studs tall, a player is ~5.
    Wrong scale reads as "wrong" before anyone can name why.
 4. **Game feel** — the juice matrix in `game-design.md` (FOV spring, hit-stop,
@@ -87,14 +85,7 @@ game" is, in order of impact per minute spent:
 
 ## Optional paid tools the user may already own
 
-Ask the forge what is installed rather than assuming:
-
-```
-rbforge plugins          # CLI
-rb_plugins               # MCP
-```
-
-It reports each detected tool, what it changes, and its free alternative. Rules:
+`rbforge plugins` lists what is installed. It reports each detected tool, what it changes, and its free alternative. Rules:
 
 - **Detected != required.** A paid plugin being present never becomes a
   dependency of the build.

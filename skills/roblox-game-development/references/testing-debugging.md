@@ -1,79 +1,34 @@
 # Roblox testing and debugging
 
-## Evidence-first bug loop
+## Bugs
 
-1. Reproduce the exact behavior.
-2. Read Output / error text.
-3. Identify script, line, state, or event path.
-4. Inspect the actual source/state.
-5. Form one concrete hypothesis.
-6. Apply the smallest useful fix.
-7. Re-run the same scenario.
-8. Remove temporary debug spam.
-9. Verify nearby regression risks.
+Reproduce the exact behaviour, read the first error, inspect the state behind it, change the cause, and re-run
+the same scenario. A gameplay fix is done when the failing scenario ran on the final state and the expected
+result was seen. Symptoms and their probes: `debugging-playbook.md`.
 
-Do not replace three scripts because one nil error appeared.
+Roblox's own skills cover breakpoints and call stacks (`rbx-debug`), test frameworks (`rbx-unit-test`), device
+presets (`rbx-device-simulator-lua`), the MicroProfiler (`rbx-perf-profiling`) and scene health
+(`rbx-scene-analysis`). Discover them with `list_roblox_skills`; routing by need: `assistant-skills.md`.
 
-## Roblox built-in Assistant skills
+## What to unit-test and what to play
 
-The current Studio Assistant documents Roblox-maintained skills. If the official
-Studio MCP exposes `get_roblox_skill` (list them with `list_roblox_skills`), use these specialized capabilities when they
-fit instead of manually reinventing them:
+Use the project's own framework when it has one. Otherwise `rbforge check` runs Lune specs, and jest-lua (the
+jsdotlua continuation) runs inside Studio or on Open Cloud. TestEZ is archived.
 
-- `rbx-debug` — breakpoints, call stacks, locals/thread state.
-- `rbx-unit-test` — framework detection and Luau unit-test workflow.
-- `rbx-device-simulator-lua` — device presets/orientation/UI capture.
-- `rbx-perf-profiling` — MicroProfiler interpretation.
-- `rbx-scene-analysis` — scene/memory/rendering health.
-- `rbx-docs-search` — authoritative Roblox docs.
-
-Always discover current availability; names/capabilities can change.
-
-## Unit testing policy
-
-Use existing project framework first.
-
-Current useful options include:
-- Roblox/Jest Roblox (Roblox-maintained read-only mirror / internal lineage),
-- jsdotlua/jest-lua community continuation,
-- a tiny built-in harness for small pure modules.
-
-TestEZ is historically common but archived; do not install it as the automatic modern default.
-
-Unit-test:
-- pure calculations,
-- inventory/economy rules,
-- state machines,
-- validation,
-- serialization/migrations.
-
-Playtest:
-- character motion,
-- physics,
-- UI interaction,
-- remotes,
-- spawn/respawn,
-- NPC behavior,
-- camera,
-- networked gameplay.
+- Unit-test what is pure: calculations, inventory and economy rules, state machines, validation,
+  serialization and migrations.
+- Play what needs the engine: character motion, physics, UI interaction, remotes, spawn and respawn, NPCs,
+  camera, replication.
 
 ## Source-controlled automation
 
-For Rojo projects, `rojo-rbx/run-in-roblox` can run a place/model/script inside
-Studio and pipe output to stdout/stderr. It is useful for deterministic CI-style
-Studio tests when the project shape fits it.
+For Rojo projects, `rojo-rbx/run-in-roblox` can run a place, model or script inside Studio and pipe the
+output to stdout. It opens a Studio of its own, so it fits a build machine better than a window someone
+is working in.
 
-Do not install it for a Studio-native prototype unless automation justifies it.
-
-## Completion
-
-A gameplay fix is complete only when the failing scenario is exercised in the
-final state and the expected result is observed.
-
-## The five-rung ladder (cheapest check that can catch the bug)
+## Five kinds of check (use the cheapest that can catch the bug)
 
 Booting Studio to discover a typo costs 10-30 seconds and thousands of tokens.
-Escalate only as far as you must:
 
 | Rung | Cost | Catches | How |
 |---|---|---|---|
@@ -83,12 +38,10 @@ Escalate only as far as you must:
 | 4 playtest | 10-30s | physics, remotes, spawn/respawn, UI interaction, camera | `start_stop_play` + subagent/playtest |
 | 5 cloud regression | minutes | the whole suite on a real server build | Open Cloud Luau execution |
 
-Run `rbforge check` (rungs 1-3) after every edit batch. It exits 0 only when
-everything that could run, passed; `incomplete` means a tool was missing, and an
-agent must not report that as verified.
+Run `rbforge check` (rungs 1-3) after every edit batch. It exits 0 only when every check ran and passed;
+`incomplete` means a tool was missing and is not verified.
 
-Rung 4 is the only rung that proves a game *works*. Rungs 1-3 are how you stop
-wasting it.
+Only rung 4 proves a game *works*. Rungs 1-3 are how you stop wasting it.
 
 ## Rung 5: keep it to one task per run
 
@@ -125,7 +78,7 @@ catch them; templates live in `templates/studio/`.
   approach directions. Report failures by label; target 0.
 - **Census** - count the things the game depends on (prompts per
   `PromptKind`, gates, spawn pads) after a full server build. A builder that
-  silently skips one plot shows up here, not in a screenshot.
+  silently skips one room shows up here, not in a screenshot.
 
 ## Console triage: read the first error, not the loudest
 
@@ -142,11 +95,10 @@ catch them; templates live in `templates/studio/`.
 
 ## Geometry tests run against a world that does not exist yet
 
-The world builder is asynchronous. A route or clearance test fired immediately
-after `start_stop_play` reports hundreds of failures that all mean "nothing has
-been built": 126 failures across five plots in one run, zero after the same test
-waited for `workspace:GetAttribute("WorldReady")`. Start every geometry test
-with a bounded wait for the ready flag, then assert it.
+A world built by a script is asynchronous. A route or clearance test fired immediately
+after `start_stop_play` can report hundreds of failures that all mean "nothing has
+been built yet". Start every geometry test with a bounded wait for the builder's ready
+flag (`workspace:GetAttribute("WorldReady")`), then assert it.
 
 Make the assertion carry the detail. `assert(#failures == 0, "6 checks failed")`
 costs another whole play cycle to diagnose; embedding the first six failure
@@ -175,11 +127,10 @@ taste: say it is unjudged rather than guess.
 ## Count the HUD, do not just photograph it
 
 A screenshot proves the HUD looks right; instance counts prove it finished
-building. A third-person HUD that stopped halfway still photographs as a HUD, and
-a failed require leaves an empty PlayerGui that photographs as nothing at all.
-Report both every time: `hud=true frames=467 labels=151`, `visor panes=6`,
-`drone parts=12`. If a count is zero, the module threw or never ran, no matter
-how good the picture looks.
+building. A HUD that stopped halfway still photographs as a HUD, and a failed
+require leaves an empty PlayerGui that photographs as nothing at all. Report both:
+`hud=true frames=467 labels=151`. If a count is zero, the module threw or never ran,
+no matter how good the picture looks.
 
 Read the errors the same way: `LogService:GetLogHistory()` on the Client
 datamodel, filtered to `MessageError`, is the only cheap way to prove a client
@@ -197,10 +148,9 @@ workspace:SetAttribute("RbforgeTest", ok and ("PASS " .. detail) or ("FAIL " .. 
 script:SetAttribute("RbforgeTest", ok and ("PASS " .. detail) or ("FAIL " .. detail))
 ```
 
-A file that merely `return`s a value reports nothing: it was silently a 120 s `TIMEOUT`, which reads
-as "the test hung" instead of "the test never reported". The runner returns
-`INVALID: the test never calls SetAttribute` immediately - if you see `TIMEOUT`, check that the
-attribute name in the test matches the one the runner passes (`test_attr`, default `RbforgeTest`).
+A file that merely `return`s a value reports nothing, and the runner says so at once:
+`INVALID: the test never calls SetAttribute`. If you see `TIMEOUT`, check that the attribute name in the
+test matches the one the runner passes (`test_attr`, default `RbforgeTest`).
 
 What the runner does (all verified live, 2026-11-16):
 
@@ -258,16 +208,15 @@ rbforge runs --text                             # every recorded run: rate, curr
 - **Every failed run keeps its console, read before anything stops Play.** Each run prints a marker
   line; on a FAIL, TIMEOUT or error the runner reads `get_console_output` from that marker on and puts
   the error lines and the last lines in the JSON report, with the whole text in a log file named by
-  `console_log`. A one-line verdict such as "the sack is taken" is a symptom; the console beside it
+  `console_log`. A one-line verdict such as "the chest is empty" is a symptom; the console beside it
   is usually the cause, and it is gone once Play stops.
 - **The run ledger is the denominator.** Every CLI `servertest` run (single, suite or streak) appends
   one line per test to `RBFORGE_HOME/runs/<project>.jsonl` with the commit, a dirty flag, the outcome
   and the log path. `rbforge runs` (`--test`, `--last N`, `--text`) prints per test the runs, passes,
   pass rate, current streak and last failure: "cleared in 8 of 12 runs" is a query, not a memory.
-  The ledger is memory, not proof; a receipt (`rb_collect_evidence`) is the proof. `--no-record` keeps
-  a throwaway run out of it.
+  `--no-record` keeps a throwaway run out of it.
 
-### Long runs: detach, snapshot, two sessions (field 2026-11, 35 live suites)
+### Long runs: detach, snapshot, two sessions (field 2026-11)
 
 - **A full manifest outlives a tool call.** `rbforge servertest --suite tests/suites.json --sessions 2
   --detach` returns a job id at once and runs the same command in the background (stdout, the JSON
@@ -292,17 +241,25 @@ rbforge runs --text                             # every recorded run: rate, curr
 - **Release proof = two sessions on one save.** `--sessions 2` (the same as `--repeat 2 --restart`):
   the manifest runs, Play restarts on the same save slot, and the manifest runs again; persistence
   tests only prove anything on the second run (a suite that wrote in run 1 reads it back in run 2).
-- **End every suite in a neutral state.** A suite that left the hero climbing failed the next one.
-  Release grips, guards and held keys in cleanup and assert an idle, standing hero at the end;
+- **End every suite in a neutral state.** A character left holding, climbing or guarding fails the next
+  suite. Release grips, guards and held keys in cleanup and assert an idle, standing character at the end;
   a bot exposes one `rest()`/release call the cleanup always makes.
-- **Retry the intent, then assert.** A swing helper asserted "the cut starts" while the attacker was
-  still recovering from the last one. Re-issue the action for up to about 2 s before asserting it
-  began; record a bot kill that runs past its budget (about 200 s for a boss) as partial, not as a
-  failure of the feature.
-- **No receipt per task by default.** A production project wrote a receipt file per task and restamped
-  them when commits moved; the owner of the abandoned rebuild named that overhead as a reason to stop.
-  The run ledger (`rbforge runs`, with the tested commit) and the commit itself are the record; write a
-  receipt only when someone asks for one. (0.23.0 shipped a receipt template; 0.24.0 removed it.)
+- **Retry the intent, then assert.** An action issued while the last one is still recovering does nothing.
+  Re-issue it for up to about 2 s before asserting it began; record a bot fight that runs past its budget
+  as partial, not as a failure of the feature.
+
+### Receipts: when someone asks for one
+
+The run ledger (`rbforge runs`, with the tested commit) and the commit itself are the normal record. A receipt
+ties a claim to one observation of one build:
+
+```
+rbforge evidence --test tests/Smoke.server.luau RbforgeTest --scenario "buy, then rejoin"
+rbforge receipt "shop saves purchases" --observation <id> --inspected <sha256>
+```
+
+`evidence` collects the console, the test verdict and a screenshot, and returns the observation id, the image
+path and its sha256. Open the image; `--inspected` takes the sha256 of the image you looked at.
 
 ### Release discipline (field 2026-11)
 
@@ -314,19 +271,19 @@ rbforge runs --text                             # every recorded run: rate, curr
 - Never write the live data store from Studio tests; slot or rename the store (`persistence.md`).
 - One Studio instance (`studio-mcp.md`).
 
-## Live-suite patterns from a second production project (live 2026-11)
+## Live-suite patterns (live 2026-11)
 
 - **Suites change the world; order the manifest.** A suite that clears enemies, resets a profile
-  or leaves the hero in a guard state changes what the next one sees. Put the suite that asserts a
-  fresh state (boot) first, and say in the manifest's names which suites leave the place changed
-  (after a full run the valley was empty of enemies until Play restarted).
+  or leaves the character in a guard state changes what the next one sees. Put the suite that asserts a
+  fresh state (boot) first, and say in the manifest's names which suites leave the place changed:
+  enemies a suite removed stay gone until Play restarts.
 - **Client auto-behaviour fights server-side tests.** A guard the test raised on the server was
   dropped a frame later because the client controller releases the guard when the key is not
   held; the test timed out "waiting for the blocked hit". Give such controllers a Studio-only
   player attribute (`DebugHandsOff`) that the test sets and the controller honours only when
   `RunService:IsStudio()`, instead of weakening the test.
-- **Walk the character the way the engine does.** Replacing an input module's `move` function did
-  not move the hero: the engine's control script drives the `Humanoid`. A client test that needs
+- **Walk the character the way the engine does.** Replacing an input module's `move` function moves
+  nobody: the engine's control script drives the `Humanoid`. A client test that needs
   walking calls `humanoid:Move(direction)` from a `BindToRenderStep` callback bound after the
   input priority, then asserts the distance walked.
 - **Prove persistence across a real Play restart.** A save read back in the same session proves
@@ -336,35 +293,33 @@ rbforge runs --text                             # every recorded run: rate, curr
   runs. Anything that resets the profile between the runs destroys the mark, so the evidence needs
   two consecutive runs.
 - **Stage scenes, then let a bot play them.** A fight driven by MCP keystrokes is lost to tool-call
-  latency: a hero idling in an enemy camp's sight died in about ten seconds, and every later attempt
-  depended on timing the agent does not control. Keep stage scripts in `tools/stage/` (or named
-  stages in a dev service) that set the hour, the weather and the hero's spot, and say in their
+  latency: the enemies keep acting between two calls. Keep stage scripts in `tools/stage/` (or named
+  stages in a dev service) that set the hour, the weather and the character's spot, and say in their
   output when they change difficulty. Then drive the scene with a Pilot (next section), not with
   keystrokes. A stage is a fixture, never proof of the thing it shortcuts. Order matters inside a
   stage too: a reset that wipes the profile must run before the step that marks the tutorial skipped.
 
-## Thin QA: three checks per phase
+## Thin QA: start with three checks
 
-The rebuild of a large action game was abandoned partly over test overhead: about thirty live suites,
-receipts and restamping for every task. Per phase, keep three checks (`rbforge templates qa-minimal`; the
-scaffold ships the manifest):
+Live suites are slow and need upkeep. Start with three checks per phase and add one wherever it finds real
+bugs (`rbforge templates qa-minimal`; the scaffold ships the manifest):
 
 1. pure rules as Lune specs (`rbforge check`, seconds, no Studio) - most bugs belong here;
 2. a server smoke run (boots, a character stands on the ground, no errors);
 3. one client pilot driving the phase's new action through the player's own input.
 
-Then the owner plays it; that is the gate, and automation never closes it. Add a live suite only for what
-a spec cannot reach (replication, physics, a real remote round trip) and delete one when it stops finding
+The owner's play is the final acceptance and no automated run is reported as that. Do not stop to wait for
+it: build the rest of the request and list what the owner has not played yet. A live suite earns its place on
+what a spec cannot reach (replication, physics, a real remote round trip); delete one when it stops finding
 bugs. Bots and pilots are smoke tests: they prove the path runs, not that it plays well; balance lives in
 a Lune model on the game's own config (`rbforge templates balance`) and in telemetry from the owner's
 playtests (`rbforge telemetry`).
 
-## Proving it in one Studio instance (second production project, live 2026-11)
+## Proving it in one Studio instance (live 2026-11)
 
-The owner of that project works in one Studio window and forbade anything that opens more: no
-`StudioTestService:ExecuteMultiplayerTestAsync`, no Test -> "Server & Clients", no second copy of the
-place. Everything below makes multiplayer, input-driven and long-timer behaviour provable inside the one
-Play session anyway. Ask the owner before opening windows; never assume.
+Multi-client tests (`StudioTestService:ExecuteMultiplayerTestAsync`, Test -> "Server & Clients") open extra
+Studio windows on the user's screen, so the forge does not start them; ask before opening windows. Everything
+below proves multiplayer, input-driven and long-timer behaviour inside one Play session.
 
 **QA slots: a disposable save that cannot touch the owner's.** A Studio-only attribute set in Edit
 before Play (`ServerStorage.QaSlot`) picks the save: `"mem"` reads and writes nothing (an in-memory
@@ -397,9 +352,9 @@ routes:
 - raw keys and clicks, where the binding itself is under test, through `VirtualInput` (below).
 
 It never calls a remote, a service or `Humanoid:MoveTo`. Give it policies: a careful one (guards what
-is telegraphed, parries what it can see, heals when hurt) and a reckless one (never defends). A fight
-only the careful policy wins is tuned right, one the reckless policy wins is too easy, one the careful
-policy loses three times in five is too hard - a difficulty oracle you can rerun at every commit. Know
+is telegraphed, parries what it can see, heals when hurt) and a reckless one (never defends). The two win
+rates are a difficulty reading you can repeat at every commit: decide what they should be for this fight (an
+early one may let the reckless policy win) and watch them move. Know
 its limits (straight-line walking, weaker than a person against several enemies) and write them down.
 A client suite requires the Pilot from `PlayerScripts` and asks the server for fixtures through a
 Studio-only `RemoteFunction`.
@@ -411,23 +366,23 @@ the input type:
 
 | Method | With Studio in the background |
 |---|---|
-| `SendKey`, `SendMouseButton` | reached the game's own controls: 12 scripted fights in one project (reported 2026-12, not reproduced here) |
-| `SendMousePosition` | arrived in a probe of the same project (reported 2026-12, not reproduced here) |
+| `SendKey`, `SendMouseButton` | reached the game's own controls (reported 2026-12, not reproduced here) |
+| `SendMousePosition` | arrived (reported 2026-12, not reproduced here) |
 | `SendMouseDelta` | throws "cursor is not locked": it needs a locked cursor (docs), and Studio does not lock it while another window is in front (reported 2026-12). Mouse-look tests need Studio in front |
 | `SendPointerAction` (wheel, pan, pinch), `SendTextInput`, `SendTouch` | not tested |
 
 To click a `GuiObject`, set `ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets` and pass a point from its
 `AbsolutePosition` as it is (docs). Studio in the background runs at about 15 fps: take no timings there.
 
-**A game Clock for anything longer than a minute.** Weather fronts, respawns, cooldowns, crops, jail
-terms: read `Clock.now()` (server time plus a skip held in a workspace attribute, so clients agree),
-never `os.clock()`. A suite calls `Clock.advance(86400)` instead of waiting a day. Keep animation and
+**A game Clock for anything longer than a minute.** Weather, respawns, cooldowns, crops, daily
+rewards: read `Clock.now()` (server time plus a skip held in a workspace attribute, so clients agree),
+not `os.clock()`. A suite calls `Clock.advance(86400)` instead of waiting a day. Keep animation and
 sky stamps on raw server time: they are measured in frames and must not jump. Without `game` (under
 Lune) the Clock keeps the skip in a local, so pure rules can be specced with time moving.
 
 **Fixtures that outlive the test.** Threads a `servertest` script starts die when it reports (see the
-cleanup rule above). A fixture that must keep running (enemies thrown down a stair every nine seconds,
-a staged event) lives in a dev service, driven from a connection the service owns, and the test only
+cleanup rule above). A fixture that must keep running (a wave that respawns on a timer, a staged event)
+lives in a dev service, driven from a connection the service owns, and the test only
 asks for it by name. `rbforge templates dev-bridge` is that service: a Studio-only BindableFunction in
 `ServerStorage` whose handler runs in the bridge script. Live 2026-12-02: a loop the test started stopped
 at its first tick when the test reported; the same loop started through the bridge kept ticking (3 -> 11
@@ -435,33 +390,27 @@ over four seconds).
 
 **The proof ladder, cheapest first:** Lune spec (pure rules, shared state on an in-memory port, the
 Clock advanced) -> server suite with puppets -> client suite with the Pilot -> capture inspected ->
-the owner plays it. Use the cheapest rung that can actually fail for the thing claimed. A receipt
-names the commit it proved; a small script can refuse a receipt whose `src`/`tests` files differ
-between that commit and `HEAD`.
+the owner plays it. Use the cheapest rung that can actually fail for the thing claimed.
 
-## When a bot-driven suite fails (field 2026-11, a production milestone)
-
-A boss-fight suite needed three passes in a row and cost several sessions. What it taught, in the
-order an agent meets it:
+## When a bot-driven suite fails (field 2026-11)
 
 - **Every guarded server handler returns a refusal reason, and Studio can read it.** An interaction
-  handler that checked tag, handler, living body and distance and then did nothing on a miss left
-  "the bot pressed Take, the sack stayed" a guess between several causes. Make `check` return
+  handler that checks tag, handler, living body and distance and then does nothing on a miss leaves
+  "the bot pressed the prompt, nothing happened" a guess between several causes. Make `check` return
   `(ok, reason)` (it already exists for tests), and in Studio only publish the last refusal on the
   player (`player:SetAttribute("LastRefusal", reason .. " " .. kind)`, guarded by
   `RunService:IsStudio()`), or `warn` it. A suite prints that attribute in its FAIL line. A shipped game
   stays quiet; the test gets the reason for free.
-- **Assert the design's outcome, not a proxy for it.** The design said "opening takes what fits; the
-  rest stays in the sack". The suite asserted "the sack is gone", which is false whenever the pack
+- **Assert the design's outcome, not a proxy for it.** Say the design is "opening takes what fits; the
+  rest stays in the container". A suite that asserts "the container is gone" is wrong whenever the pack
   cannot hold everything (for example a stack already at its cap for an item the loot rolled). Assert
   what the player received (pack and purse before and after), and treat the container's removal as a
   separate, conditional fact. With random loot such a proxy can pass one run and fail the next for a
   reason that is not a bug.
-- **Fixtures rebuild the world a player would have, not a refilled one.** A stage that respawned
-  every camp brought back a camp on the road the hero had already cleared; its archers shot the hero in
-  the back for the whole next fight, and the fight looked "too hard". A stage that jumps the hero
-  forward clears what a player would have cleared on the way and leaves the rest at its own numbers.
-  Say in the stage's output which encounters it removed.
+- **Fixtures rebuild the world a player would have, not a refilled one.** A stage that respawns every
+  encounter also brings back ones the player had already cleared, and they join the next fight, which then
+  looks "too hard". A stage that jumps the character forward clears what a player would have cleared on
+  the way and leaves the rest at its own numbers. Say in the stage's output which encounters it removed.
 - **Bot navigation hygiene.** Before backing off, dodging or retreating, probe for ground in that
   direction (a short downward raycast a few studs out); in melee keep solid ground behind it. When a
   ledge or a drop sits between the bot and its target, give up after a few seconds and return
@@ -469,18 +418,18 @@ order an agent meets it:
   a fight lost. Heal only when no attacker is within reach. Before pressing a world prompt, release any
   combat lock (it turns the body back toward the old foe) and face the prompt (prompts often need the
   thing in front of the eyes).
-- **Give tuning a budget.** After three tuning attempts on one encounter without a streak, stop
-  tuning: record the numbers (runs, passes, how each failure ended), move the gate's suite past the
-  encounter with a named stage, keep the encounter as a measurement suite outside the manifest, and
-  take it to the owner as a design question with the evidence. Do not lower the enemy or raise the
-  hero to make a test pass; that changes the game to fit the bot.
+- **Tuning without a streak is a design question.** When repeated tuning of one encounter does not give a
+  streak, record the numbers (runs, passes, how each failure ended), move the gate's suite past the
+  encounter with a named stage, keep the encounter as a measurement suite outside the manifest, and take
+  the evidence to the owner. Lowering the enemy or raising the player to make a test pass changes the game
+  to fit the bot.
 - **Read a clean kill as a clean kill.** When the gate's last step fails after the hard part passed,
   the hard part is not the bug. Diagnose the last step on its own (the console of that run, the
   refusal reason) before running the whole fight again.
 
 ## Place test units at their own level
 
-A ground ray cast from high above a spawn point lands on whatever is on top: roofs, crane beams,
+A ground ray cast from high above a spawn point lands on whatever is on top: roofs, beams,
 canopies. A unit spawned there walks off the edge and falls out of the map, and the test fails in a
 way that looks like an AI bug. Cast a short ray at the unit's own level (start a few studs above the
 intended floor, not at the sky) and set `RespectCanCollide = true` so trigger volumes and decorative
@@ -488,19 +437,17 @@ non-collidable parts are ignored:
 
 ```lua
 local params = RaycastParams.new()
-params.FilterType = Enum.RaycastFilterType.Exclude
-params.FilterDescendantsInstances = { unit }
+params.ExcludeInstances = { unit }
 params.RespectCanCollide = true
 local hit = workspace:Raycast(spawnPos + Vector3.new(0, 4, 0), Vector3.new(0, -12, 0), params)
 ```
-
 
 ## The MCP sandbox has its own `require` cache
 
 Code executed through the MCP's Luau sandbox gets a **separate module cache** from the running server.
 `require(ServerScriptService.Systems.DataManager)` there returns a fresh copy: it answers an empty
 `Profiles` table even while the game's HUD shows a loaded profile, and mutations you make in the
-sandbox are invisible to the game. Two consequences:
+sandbox are invisible to the game. So:
 
 - A test that needs live server state (a profile, an assigned plot, a spawned enemy) must run as a
   real `Script` in `ServerScriptService`, not through the sandbox.
@@ -512,31 +459,28 @@ sandbox are invisible to the game. Two consequences:
   2026-12-02: the exec copy of a counter read 0 while the bridge, invoked from the same exec, read the
   game's 2. `rbforge exec` prints a note on stderr whenever the file calls `require`.
 
-An earlier Studio build refused `Script.Source` from the sandbox in Play mode
-(`cannot read 'Source' (lacking capability PluginOrOpenCloud)`). Re-checked 2026-11-16: creating a
-Script and reading or setting its `Source` in the Server datamodel works, which is how `servertest`
-injects a test. If your build refuses it, push the test from disk (Rojo mapping + `rb_studio_push`)
-before Play starts.
+Creating a Script and setting its `Source` in the Server datamodel works from the sandbox (live 2026-11-16);
+that is how `servertest` injects a test. If a build refuses it (`lacking capability PluginOrOpenCloud`), push
+the test from disk with `rbforge push` before Play starts.
 
 ## A cold-start `NoPath` can be a navmesh bake - but it is still a failure if it persists
 
 `PathfindingService` bakes asynchronously, so a route computed the instant the world signals ready can
-answer `Enum.PathStatus.NoPath` even though the geometry is fine. Two rules keep this honest:
+answer `Enum.PathStatus.NoPath` even though the geometry is fine. To keep this honest:
 
 - **Wait for the world's own ready signal first** (an attribute the builder sets after the last part
   exists), then start the clock.
-- **Retry a bounded, configurable number of times** - 12 attempts x 0.5 s was measured sufficient for
-  six plots on one map; log the attempt that first succeeded so the budget stays evidence-based.
+- **Retry a bounded, configurable number of times** (12 attempts x 0.5 s was enough on a mid-size map);
+  log the attempt that first succeeded so the budget stays evidence-based.
 - **After the window, `NoPath` is a real defect**, reported with the start/end positions and the
   attempt count - never silently downgraded to a pass. A geometry regression and a slow bake look
   identical on the first frame and completely different after the window.
 
-Do not assume "it becomes available after a couple of minutes" - that observation came from a warm
-server where the route had been computed before. Measure on a cold Play, then set the budget.
+Measure the budget on a cold Play: a server where the route was computed before answers at once.
 
 ## A clean static pass is not a working game
 
 `rbforge check` passing means formatting, lint and types are clean. It says nothing about network
 ownership, multiplayer authority, mobile layout, or frame time. Evidence for those comes from a played
 session: a test that exercises the remotes, a capture at the target resolution, and a MicroProfiler
-run when performance is claimed. Report them separately, and never let a green gate stand in for one.
+run when performance is claimed. Report them separately; a green gate does not stand in for one.

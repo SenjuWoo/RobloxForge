@@ -5913,7 +5913,7 @@ def _():
 @check("streak: the first failure ends it, keeps that run's console only, and leaves Play running")
 def _():
     from rbforge import live
-    fake, log = _studio_double(["PASS one", "FAIL the sack is taken", "PASS never"],
+    fake, log = _studio_double(["PASS one", "FAIL the chest is empty", "PASS never"],
                                console_prefix="old noise from before the run")
     with tempdir() as d, _swap_session(fake):
         entry = live.single_entry(_reporting_test(d), "Attr", timeout=5)
@@ -5923,8 +5923,8 @@ def _():
     console = failed["console"]
     assert failed["outcome"] == "fail" and console["found"], failed
     assert "old noise" not in console["text"] and "test said: PASS one" not in console["text"], console
-    assert console["tail"] == ["test said: FAIL the sack is taken"], console
-    assert console["errors"] == ["test said: FAIL the sack is taken"], console
+    assert console["tail"] == ["test said: FAIL the chest is empty"], console
+    assert console["errors"] == ["test said: FAIL the chest is empty"], console
     plays = [c[1] for c in log["calls"] if c[0] == "start_stop_play"]
     assert plays == [False, True, False, True], "nothing after the failed run may touch Play: %s" % plays
     assert log["mode"] == "Play" or log["pending"] == "Play", log
@@ -6032,7 +6032,7 @@ def _():
                  "result": "PASS kill", "datamodel": "Client", "seconds": 3.0}]},
             {"run": 2, "restarted": True, "tests": [
                 {"name": os.path.join(d, "tests", "Kill.client.luau"), "outcome": "fail", "passed": False,
-                 "result": "FAIL the sack is taken", "datamodel": "Client", "seconds": 4.0, "run_id": "r2",
+                 "result": "FAIL the chest is empty", "datamodel": "Client", "seconds": 4.0, "run_id": "r2",
                  "console": {"text": "marker\nInteract refused: too far", "found": True,
                              "tail": ["Interact refused: too far"], "errors": []}}]},
             {"run": 3, "restarted": True, "tests": [

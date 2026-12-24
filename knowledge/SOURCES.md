@@ -6,7 +6,7 @@ runtime.
 
 | Source | Upstream | Purpose | Update policy | License |
 |---|---|---|---|---|
-| Creator documentation | https://github.com/Roblox/creator-docs (branch main) | the searchable knowledge corpus (`rb_docs_search`) | sparse blobless git fetch; refreshed on `rbforge docs update`; stale after 24h (reported honestly, never silently used as current) | CC-BY-4.0 (prose), MIT-style LICENSE-CODE (samples) |
+| Creator documentation | https://github.com/Roblox/creator-docs (branch main) | the searchable knowledge corpus (`rbforge docs search`) | sparse blobless git fetch; refreshed on `rbforge docs update`; stale after 24h (reported honestly, never silently used as current) | CC-BY-4.0 (prose), MIT-style LICENSE-CODE (samples) |
 | Official Studio MCP docs | https://create.roblox.com/docs/studio/mcp (+ source in creator-docs `content/en-us/studio/mcp.md`) | setup instructions, tool surface reference | read from the docs cache; live tool surface always probed at runtime because it moves with Studio updates | CC-BY-4.0 |
 | Luau language docs | https://luau.org | syntax/semantics reference for skill content | consulted manually during authoring; not cached | MIT (site content) |
 | Roblox/luau | https://github.com/Roblox/luau | upstream language repo, referenced in tooling notes | n/a (reference only) | MIT |

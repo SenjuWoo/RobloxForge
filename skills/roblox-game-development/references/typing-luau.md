@@ -1,14 +1,11 @@
 # Typed Luau: getting to zero `luau-lsp` errors without lying to the checker
 
-Written after taking a 72-file game from **4,815 blocking diagnostics to 0** with `luau-lsp` 1.70.1
-and Roblox `globalTypes.d.luau`. The examples below were re-run on the pinned `luau-lsp` (1.71.0)
-and its definitions, with the same results as on 1.70.1. Two sections matter most: what Luau actually does with table types, and what a "zero"
-claim is allowed to mean.
+The examples were run on the pinned `luau-lsp` (1.71.0) with the Roblox `globalTypes.d.luau` definitions. Two
+sections matter most: what Luau actually does with table types, and what a "zero" claim is allowed to mean.
 
 ## Part 1 - table types: sealed, unsealed, and optional reads
 
-This is the part most agents get wrong, including the first version of this file. Verify before
-believing; these four cases were run through the real analyzer.
+Model memory is often wrong here. These four cases were run through the real analyzer.
 
 ```lua
 --!strict
@@ -92,14 +89,14 @@ The contract, and the only thing to report:
 On failure the detail carries a map instead of a wall of text:
 
 ```
-4815 type error(s): src/server/Systems/HarrowInterior.luau(...) TypeError: ...
+4815 type error(s): src/server/Systems/InteriorBuilder.luau(...) TypeError: ...
   4815 blocking diagnostic(s) in 9 file(s); analyzer exit 1; definitions ok; sourcemap ok
-  worst files: HarrowInterior.luau 2961, HarrowBuilder.luau 776, WorldBuilder.luau 763, ...
+  worst files: InteriorBuilder.luau 2961, MapBuilder.luau 776, WorldBuilder.luau 763, ...
   worst kinds: Unknown type used in - operation 834, Expected this to be 416, ...
 ```
 
-Fix the files at the top of that list first. Three files held 96 % of the diagnostics in the case
-study; each had one root cause.
+Fix the files at the top of that list first. A few files usually hold nearly all of the diagnostics, each
+with one root cause.
 
 ## Part 3 - the root causes, and which are general
 
@@ -120,16 +117,15 @@ study; each had one root cause.
 - **A line that starts with `(`** continues the previous expression: `local x = y` then
   `(tbl).field()` is "Ambiguous syntax: this looks like an argument list".
 
-**Case study, not a rule** (true in this project - check before assuming it elsewhere):
+**Common causes of a large count** (field; check that yours is the same one):
 
-- *Untyped parameters produce caller-side type errors.* The mechanism is general: an unannotated
-  parameter is a generic, Luau unifies it across call sites, and failures surface at the callers as
-  `Expected this to be 'Player', but got '{- Character: ...}'`. What is case-specific is the audit
-  fix - sweeping one module's public functions removed dozens at once only because they were
-  unannotated in the first place.
-- *Procedural builders cannot be strict.* Three config-driven geometry files produced 4,500
-  diagnostics because every field of a part table was inferred from data. That does **not** license
-  `--!nonstrict` as a default - see the escape-hatch policy below.
+- *Untyped parameters produce caller-side type errors.* An unannotated parameter is a generic, Luau
+  unifies it across call sites, and failures surface at the callers as
+  `Expected this to be 'Player', but got '{- Character: ...}'`. Annotate the module's public functions
+  and the callers' errors go together.
+- *Config-driven builders infer every field from data.* A geometry builder that reads part tables can
+  produce thousands of diagnostics from one missing record type. Type the config entry; that does **not**
+  license `--!nonstrict` as a default - see the escape-hatch policy below.
 - *`DataStore:UpdateAsync` rejects a structural twin.* The analyzer reported
   `Expected this to be exactly '{...}'` twice in one message for two textually identical types. The
   fix that keeps validation intact is a typed adapter at the boundary (a function taking your profile
@@ -149,7 +145,7 @@ study; each had one root cause.
    reported too many errors" is not evidence - that is the thing being fixed.
 3. Every `any` in a signature or a cast gets one line saying what it stands for and who guarantees it.
 4. The escape hatch does not remove tests: behaviour stays covered by the project's suites, and a
-   strict-mode gap is not an excuse to skip a playtest.
+   strict-mode gap does not replace a playtest.
 
 ## Part 5 - verify, then verify the verification
 

@@ -21,14 +21,14 @@ where that click is.
 ## Session one, start to finish
 
 1. **Confirm Studio is open with a place.** "A place" = the 3D world file; a
-   blank Baseplate is fine. You check with `rb_doctor`; if no place is open, say
+   blank Baseplate is fine. You check with `rbforge doctor`; if no place is open, say
    "open Studio, New → Baseplate, then tell me" — one instruction, nothing else.
 2. **Confirm the MCP toggle.** Studio → Assistant → `...` → Manage MCP Servers →
-   *Enable Studio as MCP server*. If `rb_doctor` says the handshake fails, that
+   *Enable Studio as MCP server*. If `rbforge doctor` says the handshake fails, that
    is the step to mention, with those exact words.
 3. **Get one sentence of intent.** If they say "a game where you collect
    coins", do not ask what engine or framework. Translate it yourself:
-   obby/simulator/tycoon, one loop, one reward.
+   which genre it is, its first loop and its first reward.
 4. **Probe the place.** `search_game_tree` before writing anything.
 5. **Gate.** `rbforge check .` — cheap, catches typos before a 20-second boot.
 6. **Build the first playable loop** (see `development-loop.md`):
@@ -46,7 +46,7 @@ where that click is.
 | "it should feel fast" | walk speed, camera FOV kick, movement accel |
 | "make it look nice" | an art direction for this game: lighting and sky, a palette, materials, dressed surfaces, then captures from fixed views (`worldbuilding-lighting.md`) |
 | "a shop" | a place or menu players find, server-validated purchases, a UI list with prices and owned state |
-| "multiplayer" | server authority first; remotes only after single-player works |
+| "multiplayer" | every Roblox game already is: server authority and checked remotes from the first loop, then party, trade or team features |
 | "it keeps crashing" | `get_console_output`, first error, smallest fix, re-test |
 
 ## Vocabulary, if they ask
@@ -56,12 +56,13 @@ Only when asked. One line each, no lecture.
 - **Place** — the world file you edit and publish.
 - **Part** — a 3D block; everything solid is some kind of part.
 - **Script** — code that runs inside the place.
-- **Server / client** — the shared truth vs each player's own screen. You keep
-  money and damage on the server; this is not negotiable.
+- **Server / client** — the shared truth vs each player's own screen. Money and
+  damage live on the server, where a player cannot edit them.
 - **Playtest** — running the game inside Studio to see if it actually works.
-- **RemoteEvent** — the one safe way for a client to ask the server for something.
+- **RemoteEvent** — a message between a player's device and the server. The server
+  still checks every request before acting on it.
 
-## Beginner traps you must absorb for them
+## Beginner traps to absorb for them
 
 - **Trying to build everything at once** → they get a half-finished game. Prove the
   loop first, then finish the rest: a proven slice alone is half a game too.
@@ -86,5 +87,4 @@ Three lines, in this order:
 3. **Next:** the single next slice.
 
 If the honest answer is "it exists but I have not played it", say exactly that.
-A beginner cannot tell the difference between "built" and "works" — so never let
-that gap be yours to hide.
+A beginner cannot see the difference between "built" and "works".

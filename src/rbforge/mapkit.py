@@ -10,8 +10,8 @@ separate, deliberate step.
 
 Configure the install once:
 
-    set RBFORGE_SYPHODEV=Z:\\path\\to\\roblox-ai-skills        (repo root)
-    set RBFORGE_SYPHODEV=Z:\\path\\to\\roblox-map             (skill folder itself)
+    set RBFORGE_SYPHODEV=C:\\path\\to\\roblox-ai-skills        (repo root)
+    set RBFORGE_SYPHODEV=C:\\path\\to\\roblox-map             (skill folder itself)
 
 With no configuration, or with numpy/scipy/Pillow missing for the current interpreter, `status()` reports
 unavailable and `prove()` refuses - it never silently degrades into a guess.

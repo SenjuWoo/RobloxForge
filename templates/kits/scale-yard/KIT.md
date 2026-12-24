@@ -13,4 +13,4 @@ Scale first: a world built before its door and step sizes are fixed against the 
    and `rbforge save` refuses to save the place.
 
 The bands in `scale-check` are starting points, not engine facts: tune them with
-`--set rules={door={{"height",1.2,1.8}}}` once the owner has walked through a door and up a step.
+`--set rules={door={{"height",1.2,1.8}}}` once someone has walked through a door and up a step.
