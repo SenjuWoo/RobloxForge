@@ -95,10 +95,10 @@ KNOWN = {
         "gives": "a second, third-party MCP into Studio with its own tool names (instances, scripts, "
                  "multi-client playtests, profiling)",
         "bridge": "Two MCPs can reach the same place. RobloxForge's live commands (push, probe --run, "
-                  "servertest, rb_collect_evidence) speak only to the official Studio MCP: do not mix the "
+                  "servertest, evidence) speak only to the official Studio MCP: do not mix the "
                   "two tool sets in one plan, and treat an edit made through the bridge as unverified until "
                   "RobloxForge has read it back or a receipt covers it.",
-        "free_alternative": "the official Studio MCP built into Roblox Studio (rbforge agent connect)",
+        "free_alternative": "the official Studio MCP built into Roblox Studio (its Quick connect list wires agents)",
     },
     "f3x": {
         "label": "F3X (building tools)",

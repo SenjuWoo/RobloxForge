@@ -12,8 +12,9 @@ and simulate player input. It is the fastest way to **verify** Roblox changes in
 ## Setup
 
 1. Latest Studio → open **Assistant** → **…** → **Manage MCP Servers** → enable **Enable Studio as MCP server**.
-2. Use **Quick connect** (Claude Code, Claude Desktop, Codex CLI, Cursor, Gemini CLI, VS Code, Antigravity)
-   or configure the client manually:
+2. **Assistant Settings** → **MCP Servers** → **Quick connect**: turn on your client (Claude Code, Claude
+   Desktop, Codex CLI, Cursor, Gemini CLI, VS Code, Antigravity). It lists only clients installed on this
+   computer; after installing one, restart Studio. Any other client is configured manually with this command:
 
 | OS | Command |
 | --- | --- |
@@ -23,16 +24,17 @@ and simulate player input. It is the fastest way to **verify** Roblox changes in
 ```bash
 # Claude Code
 claude mcp add Roblox_Studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
-claude mcp add Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"   # Windows
+# Windows, from PowerShell or cmd (Git Bash rewrites /c to a path: write //c there)
+claude mcp add Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"
 ```
 
 ```json
 { "mcpServers": { "Roblox_Studio": { "command": "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP" } } }
 ```
 
-Client-specific config (Codex `config.toml`, OpenCode `opencode.json`, Cursor/VS Code `mcp.json`):
+Client-specific config (Codex and Grok `config.toml`, Hermes, Kimi, OpenCode, Cursor/VS Code `mcp.json`):
 [references/client-setup.md](references/client-setup.md). A green indicator in **Manage MCP Servers**
-confirms the connection. Only connect clients you trust: they can read and modify your places.
+confirms the connection, and `rbforge doctor` says which agents have it registered. Only connect clients you trust: they can read and modify your places.
 
 ## Tools
 

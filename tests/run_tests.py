@@ -312,7 +312,7 @@ def _fake_studio(console="", place="Sample Place", capture="C:/shots/smoke.png")
     return FakeSession
 
 
-def _collect(project="demo", scenario="smoke", inspected=True, test_result=None,
+def _collect(project="demo", scenario="smoke", test_result=None,
              capture_screenshot_off=False, revision=None, **over):
     """Run collect_evidence against the double; returns the recorded observation payload."""
     from rbforge import live, verification
@@ -324,7 +324,7 @@ def _collect(project="demo", scenario="smoke", inspected=True, test_result=None,
     try:
         return verification.collect_evidence(
             session_factory=_fake_studio(**over), project=project, scenario=scenario,
-            revision=revision, screenshots_inspected=inspected,
+            revision=revision,
             capture_screenshot=not capture_screenshot_off, test_path=path)
     finally:
         live.server_test = orig
@@ -336,7 +336,8 @@ def _():
     with _isolated_home():
         obs = _collect(console="[Server] ready")
         r = verification.receipt("observed", observation_id=obs["observation_id"],
-                                 project="demo", scenario="smoke", playtest_performed=True, save=False)
+                                 project="demo", scenario="smoke", playtest_performed=True,
+                                 screenshot_inspected=True, save=False)
         assert r["verification_level"] == "verified_playtest", (r["verification_level"], r["limitations"])
         assert r["checks"]["console_checked"] is True
         assert r["screenshot_inspected_by_vision"] is True
@@ -345,7 +346,8 @@ def _():
         # No console tool available: the same run can only be partial.
         obs2 = _collect(console=None)
         r2 = verification.receipt("no console", observation_id=obs2["observation_id"], project="demo",
-                                  scenario="smoke", playtest_performed=True, save=False)
+                                  scenario="smoke", playtest_performed=True, screenshot_inspected=True,
+                                  save=False)
         assert r2["verification_level"] == "playtest_observed_partial", r2["verification_level"]
 
 
@@ -355,9 +357,10 @@ def _():
     with _isolated_home():
         obs = _collect(project="demo", scenario="smoke")["observation_id"]
         other_project = verification.receipt("other project", observation_id=obs, project="different",
-                                             playtest_performed=True, save=False)
+                                             playtest_performed=True, screenshot_inspected=True, save=False)
         other_scenario = verification.receipt("other scenario", observation_id=obs, project="demo",
-                                              scenario="night-raid", playtest_performed=True, save=False)
+                                              scenario="night-raid", playtest_performed=True,
+                                              screenshot_inspected=True, save=False)
         assert other_project["verification_level"] != "verified_playtest", other_project["verification_level"]
         assert other_scenario["verification_level"] != "verified_playtest", other_scenario["verification_level"]
 
@@ -387,7 +390,7 @@ def _():
     from rbforge import verification
     with _isolated_home():
         r = verification.receipt("shot", evidence={"screenshots": ["C:/nope.png"]},
-                                 screenshot_captured=True, screenshot_inspected=True,
+                                 screenshot_inspected=True,
                                  playtest_performed=True, save=False)
         assert r["verification_level"] == "static_only", r["verification_level"]
 
@@ -856,7 +859,7 @@ def _():
     from rbforge import capabilities
     m = capabilities.compute(probe=False)
     assert m["official_studio_mcp"]["status"] in (
-        "verified", "unavailable", "runtime_required", "manual_step")
+        "installed", "unavailable", "runtime_required", "manual_step")
     for t in ("rojo", "stylua", "selene"):
         assert m[t]["status"] in ("installed", "optional")
 
@@ -2154,7 +2157,8 @@ def _():
         json.dump(store, open(store_path, "w", encoding="utf-8"))
         assert verification.load_observation(obs) is None, "an expired observation survived"
         expired = verification.receipt("expired", observation_id=obs, project="demo",
-                                       scenario="smoke", playtest_performed=True, save=False)
+                                       scenario="smoke", playtest_performed=True,
+                                       screenshot_inspected=True, save=False)
         assert expired["verification_level"] != "verified_playtest", expired["verification_level"]
 
 
@@ -2243,7 +2247,7 @@ def _():
                                  scenario="smoke",
                                  evidence={"screenshots": ["C:/does/not/exist.png"],
                                            "screenshots_inspected": True},
-                                 screenshot_captured=True, screenshot_inspected=True,
+                                 screenshot_inspected=True,
                                  playtest_performed=True, save=False)
         assert r["verification_level"] == "playtest_observed_partial", r["verification_level"]
         assert r["checks"]["screenshot_captured"] is False, "a claimed path filled an observed field"
@@ -2279,7 +2283,7 @@ def _():
 def _():
     from rbforge import verification
     with _isolated_home():
-        obs = _collect(inspected=False)["observation_id"]
+        obs = _collect()["observation_id"]
         r = verification.receipt("captured", observation_id=obs, project="demo", scenario="smoke",
                                  playtest_performed=True, save=False)
         assert r["verification_level"] == "playtest_observed_partial", r["verification_level"]
@@ -2447,21 +2451,22 @@ def _():
         rev = stored.get("revision")
 
         omitted = verification.receipt("unrelated feature", observation_id=obs, project="demo",
-                                       playtest_performed=True, save=False)
+                                       playtest_performed=True, screenshot_inspected=True, save=False)
         assert omitted["verification_level"] != "verified_playtest", omitted["verification_level"]
 
         wrong_scenario = verification.receipt("x", observation_id=obs, project="demo",
                                               scenario="new-feature", revision=rev,
-                                              playtest_performed=True, save=False)
+                                              playtest_performed=True, screenshot_inspected=True, save=False)
         assert wrong_scenario["verification_level"] != "verified_playtest"
 
         wrong_rev = verification.receipt("x", observation_id=obs, project="demo",
                                          scenario="smoke-old", revision="rev-other",
-                                         playtest_performed=True, save=False)
+                                         playtest_performed=True, screenshot_inspected=True, save=False)
         assert wrong_rev["verification_level"] != "verified_playtest"
 
         good = verification.receipt("x", observation_id=obs, project="demo", scenario="smoke-old",
-                                    revision=rev, playtest_performed=True, save=False)
+                                    revision=rev, playtest_performed=True, screenshot_inspected=True,
+                                    save=False)
         assert good["verification_level"] == "verified_playtest", good["verification_level"]
         assert good["evidence"]["binding"]["scenario"] == "smoke-old"
 
@@ -2580,7 +2585,7 @@ def _():
         assert os.path.isfile(pointer), out
         text = open(pointer, encoding="utf-8").read()
         import subprocess
-        cli = re.search(r'python "([^"]+)" --help', text).group(1)
+        cli = re.search(r'python3? "([^"]+)" --help', text).group(1)
         ran = subprocess.run([sys.executable, cli, "--version"], capture_output=True, text=True, timeout=60)
         assert ran.returncode == 0 and ran.stdout.startswith("rbforge "), (text, ran.stderr)
 
@@ -2591,7 +2596,7 @@ def _():
     with _isolated_home():
         obs = _collect(console="[Server] ready", revision="r1")["observation_id"]
         r = verification.receipt("x", observation_id=obs, project="demo", scenario="smoke",
-                                 revision="r1", playtest_performed=True, save=False)
+                                 revision="r1", playtest_performed=True, screenshot_inspected=True, save=False)
         assert r["screenshot_inspection_kind"] == "agent_attestation", r["screenshot_inspection_kind"]
         assert r["evidence"]["visual_inspection"]["by"] == "agent"
 
@@ -4638,7 +4643,8 @@ def _():
             assert not os.path.exists(os.path.join(home, ".codex")), "connect created a config for an absent agent"
             assert "result" in res["grok"], res
             cfg = os.path.join(home, ".grok", "config.toml")
-            assert agents._toml_enabled(open(cfg, encoding="utf-8").read(), "robloxforge") is False
+            import tomllib
+            assert tomllib.load(open(cfg, "rb"))["mcp_servers"]["robloxforge"]["enabled"] is False
             assert calls == [], "a CLI was invoked for an agent that is not installed: %r" % calls
     finally:
         agents.paths.which, agents._run = old_which, old_run

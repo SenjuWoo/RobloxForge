@@ -29,7 +29,8 @@ echo.
 
 echo [3/3] Optional next steps:
 echo   - rbforge new mygame --genre obby  (scaffold a project + plan; start here)
-echo   - rbforge agent connect hermes     (wire official Roblox MCP into Hermes)
+echo   - Roblox Studio: Assistant Settings, MCP Servers, Quick connect
+echo                                      (gives your agent Studio itself)
 echo   - rbforge docs update              (fetch current creator-docs; ~27 MB via git)
 echo   - rbforge doctor                   (full report incl. live MCP handshake)
 echo   - rbforge check .                  (offline gate, run before any playtest)

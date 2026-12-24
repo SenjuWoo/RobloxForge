@@ -496,7 +496,10 @@ def status(full=False):
         if problems:
             entry["problems_total"] = len(problems)
             entry["problems"] = problems[:PROBLEMS_SHOWN]
-            entry["fix"] = "rbforge skills update %s" % agent
+            # A folder of that name that is not ours blocks the install, so `update` alone cannot fix it.
+            foreign = [os.path.join(p["root"], p["skill"]) for p in problems if p["state"].startswith("foreign")]
+            entry["fix"] = ("move or rename %s, then rbforge skills install %s" % (" and ".join(foreign), agent)
+                            if foreign else "rbforge skills update %s" % agent)
         if full:
             entry["roots"] = roots
             per_skill = {}
@@ -538,9 +541,12 @@ def _write_manifest(dst, version):
 def _write_knowledge_pointer(dst, src_root):
     """Where the forge itself is, for an agent whose shell does not find `rbforge` on PATH."""
     root = os.path.dirname(os.path.abspath(src_root))
+    # macOS and most Linux systems have no `python`. An absolute interpreter path would die with that
+    # Python's next update, and nothing compares this file.
+    python, launcher = ("python", "rbforge.cmd") if os.name == "nt" else ("python3", "./rbforge")
     with open(os.path.join(dst, POINTER), "w", encoding="utf-8") as fh:
-        fh.write("RobloxForge is at:\n%s\n\nIf `rbforge` is not on PATH, run its CLI as:\npython \"%s\" --help\n"
-                 % (root, os.path.join(root, "src", "rbforge_cli.py")))
+        fh.write("RobloxForge is at:\n%s\n\nIf `rbforge` is not on PATH, run %s in that folder, or its CLI as:\n"
+                 "%s \"%s\" --help\n" % (root, launcher, python, os.path.join(root, "src", "rbforge_cli.py")))
 
 
 def backup_root():
@@ -621,7 +627,8 @@ def _plan(agent, names=OUR_SKILLS):
             if state == "absent":
                 per_skill[name] = "install"
             elif state.startswith("foreign"):
-                per_skill[name] = "blocked: %s exists and is not RobloxForge's (%s)" % (name, root)
+                per_skill[name] = ("blocked: %s is not RobloxForge's; move or rename it, then run "
+                                   "the command again" % dst)
             elif state == "current" and _records_dirs(dst):
                 # Same content as this checkout, whatever release stamped it: nothing to copy.
                 per_skill[name] = "current"
@@ -710,7 +717,14 @@ def _retire_specialists(root):
 
 
 def install(agents=None, full=False):
+    """`install_report` without the list of blocked agents."""
+    return install_report(agents, full)[0]
+
+
+def install_report(agents=None, full=False):
     """Copy our skills into every skill root each agent has, as one transaction per root.
+
+    Returns ({agent: what happened}, [agents where a folder that is not ours blocked the install]).
 
     Default: the router alone, carrying the specialists as on-demand files, and the separate
     specialist copies an earlier install left are taken back when they are provably untouched.
@@ -724,7 +738,7 @@ def install(agents=None, full=False):
             raise ForgeError("RBF-ARG-001", "unknown agent %r" % agent,
                              hint="one of: %s" % ", ".join(_ROOTS))
     names = OUR_SKILLS if full else (ROUTER,)
-    results = {}
+    results, blocked_agents = {}, []
     migration = migrate_backups(targets)
     for agent in targets:
         roots, plan = _plan(agent, names)
@@ -735,6 +749,7 @@ def install(agents=None, full=False):
                    if isinstance(msg, str) and msg.startswith("blocked")]
         if blocked:
             # Nothing was written: a foreign skill anywhere cancels the whole batch.
+            blocked_agents.append(agent)
             results[agent] = ("blocked before any change: " + "; ".join(sorted(set(blocked)))
                               + _migration_note(migration, agent))
             continue
@@ -830,7 +845,7 @@ def install(agents=None, full=False):
                 parts.append("kept edited specialist copies: %s" % ", ".join(edited))
             notes.append("%s: %s" % (root, "; ".join(parts) or "nothing to do"))
         results[agent] = " | ".join(notes) + _migration_note(migration, agent)
-    return results
+    return results, blocked_agents
 
 
 def _remove_one(d, name):

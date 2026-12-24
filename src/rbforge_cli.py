@@ -124,9 +124,12 @@ def build_parser():
 
     p_docs = sub.add_parser("docs", help="creator-docs knowledge cache")
     p_docs.add_argument("action", choices=["status", "update", "search", "read"])
-    p_docs.add_argument("query", nargs="?", help="search query or document path")
-    p_docs.add_argument("--limit", type=int, default=8)
-    p_docs.add_argument("--around", help="read around this phrase")
+    p_docs.add_argument("query", nargs="?", help="a search query; for read, a path or URL from search")
+    p_docs.add_argument("--limit", type=int, help="search: how many results (default 8)")
+    p_docs.add_argument("--around", metavar="TEXT",
+                        help="read: start at this member's declaration on a reference page, else around this text")
+    p_docs.add_argument("--max-chars", type=int, metavar="N", help="read: characters to return (default 8000)")
+    p_docs.add_argument("--offset", type=int, metavar="N", help="read: start here (next_offset of the last read)")
 
     p_tools = sub.add_parser("tools", help="optional Luau toolchain status")
     p_tools.add_argument("action", nargs="?", default="status", choices=["status"])
@@ -291,6 +294,33 @@ def build_parser():
                       help="run in the background and return a job id at once; follow it with "
                            "`rbforge runs --job ID [--wait]`. Other live rbforge commands refuse until it ends")
 
+    p_ev = sub.add_parser("evidence", help="ask Studio for the console, a screenshot and optionally a test result, "
+                                           "and record them for a receipt; exit 0 when all of it was observed clean")
+    p_ev.add_argument("--test", nargs="+", metavar=("FILE", "ATTR"),
+                      help="test file to run as a server Script in Play, and its result attribute "
+                           "(default RbforgeTest)")
+    p_ev.add_argument("--project", help="what the evidence belongs to; the receipt must name the same")
+    p_ev.add_argument("--scenario", help="which scenario it shows; the receipt must name the same")
+    p_ev.add_argument("--revision", help="which source revision it shows; the receipt must name the same")
+    p_ev.add_argument("--untested", action="append", metavar="TEXT", help="what this run did not cover (repeatable)")
+    p_ev.add_argument("--no-capture", action="store_true", help="do not take a screenshot")
+    p_ev.add_argument("--studio")
+
+    p_rec = sub.add_parser("receipt", help="write a verification receipt from recorded evidence; exit 0 verified "
+                                           "playtest, 2 the test or the console had errors, 4 not proven")
+    p_rec.add_argument("task", help="what was built or fixed")
+    p_rec.add_argument("--observation", metavar="ID", help="the observation_id `rbforge evidence` returned; "
+                                                           "without one the receipt is only your word")
+    p_rec.add_argument("--inspected", metavar="SHA256",
+                       help="sha256 of the image you looked at, from the same observation")
+    p_rec.add_argument("--project")
+    p_rec.add_argument("--scenario")
+    p_rec.add_argument("--revision")
+    p_rec.add_argument("--studio")
+    p_rec.add_argument("--claim", action="append", metavar="TEXT",
+                       help="something you say you checked; recorded as a claim, never as proof (repeatable)")
+    p_rec.add_argument("--limitation", action="append", metavar="TEXT", help="a known gap to record (repeatable)")
+
     p_runs = sub.add_parser("runs", help="live test history for a project: pass rate and streaks per test")
     p_runs.add_argument("--job", help="a detached run: running / done / died, its progress and its report")
     p_runs.add_argument("--wait", action="store_true",
@@ -373,6 +403,12 @@ def _dispatch(args):
         return ExitCode.OK
 
     if args.cmd == "docs":
+        takes = {"search": ("limit",), "read": ("around", "max_chars", "offset")}
+        for name in ("limit", "around", "max_chars", "offset"):
+            if getattr(args, name) is not None and name not in takes.get(args.action, ()):
+                raise ForgeError("RBF-ARG-001", "docs %s does not take --%s" % (args.action, name.replace("_", "-")),
+                                 hint='rbforge docs search "Humanoid" --limit 20, then '
+                                      "rbforge docs read <path> --max-chars 50000 --offset 0")
         if args.action == "status":
             _emit(docs_mod.freshness())
         elif args.action == "update":
@@ -381,13 +417,49 @@ def _dispatch(args):
             if not args.query:
                 raise ForgeError("RBF-ARG-001", "docs search needs a query",
                                  hint='rbforge docs search "TweenService:Create"')
-            _emit(docs_mod.search(args.query, limit=args.limit))
+            _emit(docs_mod.search(args.query, limit=8 if args.limit is None else args.limit))
         elif args.action == "read":
             if not args.query:
                 raise ForgeError("RBF-ARG-001", "docs read needs a path",
                                  hint="use a path returned by docs search")
-            _emit(docs_mod.read(args.query, around=args.around))
+            _emit(docs_mod.read(args.query, max_chars=8000 if args.max_chars is None else args.max_chars,
+                                around=args.around, offset=args.offset))
         return ExitCode.OK
+
+    if args.cmd == "evidence":
+        from rbforge import verification
+
+        test = args.test or []
+        if len(test) > 2:
+            raise ForgeError("RBF-ARG-001", "--test takes a file and one attribute name",
+                             hint="rbforge evidence --test tests/live/smoke.server.luau RbforgeTest")
+        out = verification.collect_evidence(
+            studio_id=args.studio, test_path=test[0] if test else None,
+            test_attr=test[1] if len(test) == 2 else "RbforgeTest", untested=args.untested,
+            project=args.project, scenario=args.scenario, revision=args.revision,
+            capture_screenshot=not args.no_capture)
+        images = verification.usable_images(out)
+        # The receipt has to repeat what the observation was recorded for, so the command is spelled out.
+        same = "".join(" --%s %s" % (key, json.dumps(getattr(args, key), ensure_ascii=False))
+                       for key in ("project", "scenario", "revision") if getattr(args, key))
+        out["next"] = "%srbforge receipt \"<task>\" --observation %s%s%s" % (
+            "look at %s, then " % images[0]["artifact"] if images else "", out["observation_id"], same,
+            " --inspected %s" % images[0]["sha256"] if images else "")
+        _emit(out)
+        clean = all(t["passed"] for t in out["tests"]) and out["console_status"] == "ok"
+        return ExitCode.OK if clean and (images or args.no_capture) else ExitCode.GENERIC
+
+    if args.cmd == "receipt":
+        from rbforge import verification
+
+        rec = verification.receipt(
+            args.task, checks=args.claim, observation_id=args.observation, inspected_sha256=args.inspected,
+            limitations=args.limitation, project=args.project, scenario=args.scenario, revision=args.revision,
+            studio_id=args.studio)
+        _emit(rec)
+        # The same three answers as `check`: proven, a proven defect, nothing proven.
+        return {"verified_playtest": ExitCode.OK, "playtested_with_errors": ExitCode.VALIDATION}.get(
+            rec["verification_level"], ExitCode.DEPENDENCY)
 
     if args.cmd == "tools":
         _emit(tooling.status())
@@ -469,14 +541,10 @@ def _dispatch(args):
 
     if args.cmd == "agent":
         names = None if (not args.name or args.name == "all") else [args.name]
-        if args.action == "status":
-            st = agents.status(names)
-            _emit(st)
-        elif args.action == "connect":
-            _emit(agents.connect(names))
-        elif args.action == "disconnect":
-            _emit(agents.disconnect(names))
-        return ExitCode.OK
+        out = {"status": agents.status, "connect": agents.connect, "disconnect": agents.disconnect}[args.action](names)
+        _emit(out)
+        # Every agent is tried and reported; one that failed fails the command. "skipped" is no failure.
+        return ExitCode.GENERIC if any(entry.get("ok") is False for entry in out.values()) else ExitCode.OK
 
     if args.cmd == "skills":
         names = None if (not args.name or args.name == "all") else [args.name]
@@ -492,7 +560,10 @@ def _dispatch(args):
         elif args.action == "remove":
             _emit(skills.remove(names))
         else:  # `update` is the same code path as install
-            _emit(skills.install(names, full=args.full_set))
+            results, blocked = skills.install_report(names, full=args.full_set)
+            _emit(results)
+            if blocked:
+                return ExitCode.REFUSED  # somebody else's folder has our name: nothing was replaced
         return ExitCode.OK
 
     if args.cmd == "scaffold":

@@ -33,6 +33,32 @@ MANUAL_ENABLE_STEPS = (
     "This is an editor-side setting; no tool can flip it for you."
 )
 
+# With the setting on, a failed handshake is the launcher or a stale process, never the switch.
+RESTART_STEPS = "the setting is already on: restart Roblox Studio and the agent, then run rbforge doctor again"
+
+# How an agent gets Studio's own tools (execute_luau, screen_capture, ...). `rbforge agent connect` wires
+# only the forge's server; this registration is Roblox's (creator-docs studio/mcp.md, "Quick connect").
+QUICK_CONNECT = ("in Studio: Assistant Settings > MCP Servers > Quick connect; an agent it does not list: "
+                 "skills/roblox-studio-mcp/references/client-setup.md; then restart the agent")
+
+_LAUNCHER = re.compile(r"(?:^|[\\/\s\"'=])(?:mcp\.bat|studiomcp(?:\.exe)?)(?=$|[\s\"',\]])", re.I)
+
+
+def starts_official_mcp(command):
+    """Does this command line (a string or an argv list) start Studio's own MCP server?
+
+    Judged by the launcher, not by the entry's name: agents register it as Roblox_Studio, roblox_studio
+    or roblox-studio, and any other server may carry such a name.
+    """
+    if not isinstance(command, str):
+        command = " ".join(str(part) for part in command or [])
+    return bool(_LAUNCHER.search(command))
+
+
+def handshake_fix(setting):
+    """What to do about a handshake that failed, given `mcp_enabled_setting()`."""
+    return RESTART_STEPS if (setting or {}).get("enabled") else MANUAL_ENABLE_STEPS
+
 
 # --------------------------------------------------------------- installation
 

@@ -12,8 +12,9 @@ and simulate player input. It is the fastest way to **verify** Roblox changes in
 ## Setup
 
 1. Latest Studio → open **Assistant** → **…** → **Manage MCP Servers** → enable **Enable Studio as MCP server**.
-2. Use **Quick connect** (Claude Code, Claude Desktop, Codex CLI, Cursor, Gemini CLI, VS Code, Antigravity)
-   or configure the client manually:
+2. **Assistant Settings** → **MCP Servers** → **Quick connect**: turn on your client (Claude Code, Claude
+   Desktop, Codex CLI, Cursor, Gemini CLI, VS Code, Antigravity). It lists only clients installed on this
+   computer; after installing one, restart Studio. Any other client is configured manually with this command:
 
 | OS | Command |
 | --- | --- |
@@ -23,16 +24,17 @@ and simulate player input. It is the fastest way to **verify** Roblox changes in
 ```bash
 # Claude Code
 claude mcp add Roblox_Studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
-claude mcp add Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"   # Windows
+# Windows, from PowerShell or cmd (Git Bash rewrites /c to a path: write //c there)
+claude mcp add Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"
 ```
 
 ```json
 { "mcpServers": { "Roblox_Studio": { "command": "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP" } } }
 ```
 
-Client-specific config (Codex `config.toml`, OpenCode `opencode.json`, Cursor/VS Code `mcp.json`):
+Client-specific config (Codex and Grok `config.toml`, Hermes, Kimi, OpenCode, Cursor/VS Code `mcp.json`):
 [references/client-setup.md](#reference-references-client-setup-md). A green indicator in **Manage MCP Servers**
-confirms the connection. Only connect clients you trust: they can read and modify your places.
+confirms the connection, and `rbforge doctor` says which agents have it registered. Only connect clients you trust: they can read and modify your places.
 
 ## Tools
 
@@ -122,15 +124,31 @@ Server command:
 - Windows: `cmd.exe` with args `/c %LOCALAPPDATA%\Roblox\mcp.bat`
 
 Enable it first in Studio: **Assistant → … → Manage MCP Servers → Enable Studio as MCP server**.
-Client config formats change over time; if one below doesn't load, check that client's MCP docs.
+
+## Quick connect (start here)
+
+**Assistant Settings → MCP Servers → Quick connect** writes the registration for Antigravity, Claude Code,
+Claude Desktop, Codex CLI, Cursor, Gemini CLI and Visual Studio Code. The list shows the supported clients
+installed on this computer: when one is missing, install it and restart Studio. Restart the client afterwards.
+
+The sections below are for other clients, and for writing the entry by hand. Client config formats change
+over time; if one doesn't load, check that client's MCP docs.
+
+`rbforge doctor` shows per agent whether this server is registered. `rbforge agent connect` is a different
+thing: it adds RobloxForge's own optional server, not this one.
+
+**Windows shells:** PowerShell and cmd pass `/c` as it is. Git Bash rewrites it to a folder path, which
+registers a command that cannot start: write `cmd.exe //c` there.
 
 ## Claude Code
 
 ```bash
-claude mcp add Roblox_Studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
+claude mcp add --scope user Roblox_Studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
 # Windows (PowerShell/cmd):
-claude mcp add Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"
+claude mcp add --scope user Roblox_Studio -- cmd.exe /c "%LOCALAPPDATA%\Roblox\mcp.bat"
 ```
+
+Without `--scope user` the entry exists only for the folder you ran it in.
 
 Or project-scoped `.mcp.json` at the repo root:
 
@@ -159,12 +177,29 @@ Or project-scoped `.mcp.json` at the repo root:
 
 (VS Code's `.vscode/mcp.json` uses a top-level `"servers"` key instead of `"mcpServers"`.)
 
-## OpenAI Codex CLI (`~/.codex/config.toml`)
+## Codex CLI (`~/.codex/config.toml`) and Grok CLI (`~/.grok/config.toml`)
 
 ```toml
-[mcp_servers.roblox_studio]
+[mcp_servers.Roblox_Studio]
 command = "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"
+# Windows (single quotes: a TOML literal string keeps the backslashes):
+# command = "cmd.exe"
+# args = ["/c", '%LOCALAPPDATA%\Roblox\mcp.bat']
 ```
+
+## Hermes
+
+```bash
+hermes mcp add Roblox_Studio --command /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
+# Windows (PowerShell/cmd):
+hermes mcp add Roblox_Studio --command cmd.exe --args /c "%LOCALAPPDATA%\Roblox\mcp.bat"
+```
+
+It asks whether to enable all tools; answer yes, or it saves nothing.
+
+## Kimi Code (`~/.kimi-code/mcp.json`)
+
+The same `mcpServers` object as the mcp.json-style clients above.
 
 ## OpenCode (`opencode.json`)
 

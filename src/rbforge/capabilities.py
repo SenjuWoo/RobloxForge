@@ -67,14 +67,21 @@ def compute(studio_snapshot=None, probe=True, host_vision=None, toolchain=None):
             matrix["official_studio_mcp"] = _cap(
                 "manual_step", "launcher present but Studio's MCP server is turned off",
                 fix=studio_mod.MANUAL_ENABLE_STEPS)
-        elif not (snap.get("studio_process") or {}).get("running"):
+        elif (snap.get("studio_process") or {}).get("running") is False:
             matrix["official_studio_mcp"] = _cap(
                 "runtime_required", "launcher present; Roblox Studio is not running",
                 fix="open Roblox Studio with a place, then re-run rbforge doctor")
+        elif mcp.get("responding") is None:
+            # Nobody asked: --no-probe, or a detached run holds the connection. Not a failure.
+            held = snap.get("detached_job")
+            matrix["official_studio_mcp"] = _cap(
+                "installed", "launcher present; %s" % (mcp.get("note") or "probe skipped"),
+                fix="rbforge runs --job %s --wait, then rbforge doctor" % held if held else
+                "run rbforge doctor without --no-probe to test the handshake")
         else:
             matrix["official_studio_mcp"] = _cap(
                 "unavailable", "launcher present but the handshake did not complete",
-                error=mcp.get("error"), fix=studio_mod.MANUAL_ENABLE_STEPS)
+                error=mcp.get("error"), fix=studio_mod.handshake_fix(snap.get("mcp_enabled_setting")))
     else:
         matrix["official_studio_mcp"] = _cap(
             "unavailable", "official MCP launcher not found",

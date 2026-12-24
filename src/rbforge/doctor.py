@@ -1,7 +1,8 @@
 """Doctor: every question answered independently, each with its fix."""
-import json
+import os
 
-from . import agents, capabilities, contract, docs as docs_mod, studio as studio_mod, tooling
+from . import (agents, capabilities, contract, docs as docs_mod, studio as studio_mod, tooling,
+               types as types_mod)
 
 
 def _line(label, value, fix=None):
@@ -39,7 +40,8 @@ def collect(probe=True, host_vision=None):
     # `doctor --json` stays under 8 KB however many tools Studio's MCP offers and however deep the
     # tool paths are: the live tool list (twice, ~750 bytes each with 44 tools), the docs freshness
     # (also under `docs`) and the tool paths (also under `toolchain`) are left to `rbforge
-    # capabilities`, which prints the full matrix. Counts, versions and statuses stay.
+    # capabilities`, which prints the full matrix, and what a tool that is here is for to `rbforge
+    # tools`. Counts, versions and statuses stay.
     probe_state = dict(snap.get("mcp_probe") or {})
     probe_state.pop("tools", None)
     caps_brief = {}
@@ -61,8 +63,13 @@ def collect(probe=True, host_vision=None):
         "capabilities": caps_brief,
         "capabilities_by_status": capabilities.summarize(caps),
         "docs": docs_mod.freshness(),
-        "toolchain": toolchain,
+        "toolchain": {name: {k: v for k, v in tool.items() if k != "purpose" or not tool.get("found")}
+                      for name, tool in toolchain.items()},
+        "types": types_mod.readiness(os.getcwd(), (toolchain.get("luau-lsp") or {}).get("found")),
+        # Per agent: `configured` is the forge's own server, `studio_mcp` is Roblox's (Studio's tools).
         "agents": agent_state,
+        "studio_mcp_fix": (studio_mod.QUICK_CONNECT if any(a.get("studio_mcp") is False for a in
+                                                          agent_state.values()) else None),
         # Installed skill copies compared with this checkout by content hash. Drift is this PC's
         # state with its fix, never a failure of the forge itself.
         "skills": skill_state,
@@ -74,8 +81,6 @@ def collect(probe=True, host_vision=None):
 
 def payload():
     """The forge's own files: is this install whole? Reads the checkout only, never Studio."""
-    import os
-
     from . import paths, skills
     wanted = ["mcp_server/server.py", "rokit.toml", "templates/probes", "templates/kits",
               "templates/starter", "templates/source-controlled", "templates/studio", "templates/genre"]
@@ -127,7 +132,10 @@ def render(report):
 
     p = report["mcp_probe"] or {}
     if p.get("responding") is None:
-        lines.append(_line("Studio MCP handshake", "not probed (--no-probe)"))
+        held = s.get("detached_job")
+        lines.append(_line("Studio MCP handshake",
+                           "not probed (detached run %s holds the Studio connection)" % held if held else
+                           "not probed (--no-probe)", "rbforge runs --job %s --wait" % held if held else None))
     elif p.get("responding"):
         lines.append(_line("Studio MCP handshake", "responding (%d tools)" % p["tool_count"]))
         places = s.get("active_places") or []
@@ -143,7 +151,7 @@ def render(report):
     else:
         err = p.get("error") or {}
         lines.append(_line("Studio MCP handshake", "FAILED: %s" % (err.get("message") or "timeout"),
-                           err.get("message") and studio_mod.MANUAL_ENABLE_STEPS))
+                           studio_mod.handshake_fix(s.get("mcp_enabled_setting"))))
 
     calls = report.get("studio_tools") or {}
     if calls.get("status") == "drift":
@@ -167,6 +175,11 @@ def render(report):
         lines.append(_line(name, info["path"] if info["found"] else
                            "optional / absent"))
 
+    kinds = report.get("types") or {}
+    if kinds:
+        lines.append(_line("Roblox type definitions", "ready (%s)" % kinds["source"] if kinds["ready"] else
+                           kinds["note"], kinds.get("fix")))
+
     for name, info in report["agents"].items():
         conf = info.get("configured")
         note = info.get("note")
@@ -175,7 +188,16 @@ def render(report):
             val = "reachable via %s" % info["reachable_via"]
         if info.get("installed") is False:
             val += " (agent not installed)"
-        lines.append(_line("%s integration" % name, val, note))
+        lines.append(_line("%s integration" % name, "forge MCP server %s" % val if conf is not None else val,
+                           note))
+
+    wired = []
+    for name, info in report["agents"].items():
+        if "studio_mcp" in info:
+            word = {True: "registered", False: "not registered"}.get(info["studio_mcp"], "unknown")
+            wired.append("%s %s" % (name, info.get("studio_mcp_note") or word))
+    if wired:
+        lines.append(_line("Studio's own MCP in agents", ", ".join(wired), report.get("studio_mcp_fix")))
 
     for name, info in (report.get("skills") or {}).items():
         if info.get("note"):

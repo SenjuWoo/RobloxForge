@@ -3,7 +3,10 @@
 # RobloxForge RUNS FROM THIS CHECKOUT. Nothing is copied to LOCALAPPDATA and
 # there is no second copy to keep in sync -- so "install" here means the thing
 # that actually leaves state on the machine: wiring the skills (and optionally
-# the official Roblox Studio MCP) into your agents.
+# the forge's own MCP server) into your agents.
+#
+# Studio's own MCP server is not wired here: Roblox Studio does that itself
+# (Assistant Settings > MCP Servers > Quick connect).
 #
 # This is START-HERE.bat's work in a form a script can call: no pause, no
 # prompts, and a non-zero exit when a step genuinely failed.
@@ -11,16 +14,15 @@
 param(
   # hermes | claude | codex | grok | kimi -- or 'all' (default).
   [string]$Agent = 'all',
-  # Also wire the official Roblox Studio MCP into the agent(s). Left off by
-  # default because the forge installs it DISABLED for token discipline and
-  # says so in the README; opting in is the user's call, not the installer's.
+  # Also wire the forge's own MCP server (rb_* tools) into the agent(s), switched
+  # off. Left out by default: the CLI does everything those tools do.
   [switch]$ConnectMcp,
   # Fetch the creator-docs cache (~27 MB via git). Off by default: it is a
   # large network fetch and `docs update` can be run any time.
   [switch]$Docs,
-  # Install the pinned Luau toolchain (rokit + rojo/stylua/selene/...) so
-  # `rbforge check` runs for real instead of reporting `incomplete`. This is
-  # a network fetch of ~50 MB and can be re-run any time.
+  # Install the pinned Luau toolchain (rokit + rojo/stylua/selene/...) and the
+  # Roblox type definitions, so `rbforge check` runs for real instead of
+  # reporting `incomplete`. A network fetch of ~50 MB; can be re-run any time.
   [switch]$Toolchain,
   # Also install the 24 specialist skills as separate skills. Default: one
   # router skill per agent that carries them as on-demand files, because every
@@ -92,6 +94,7 @@ if ($Toolchain) {
     $failed++
   }
   Write-Host ''
+  Invoke-Rbforge -Label 'types fetch' -CliArgs @('types', 'fetch')
 }
 
 # --no-probe: the live MCP handshake needs Roblox Studio open, and an install
@@ -110,7 +113,8 @@ if ($DryRun) {
 
 Write-Host 'Done. Next (run from this folder, or add it to PATH to use rbforge anywhere):'
 Write-Host '    rbforge new mygame --genre obby    scaffold a project + a plan, then build slice 1'
-Write-Host '    rbforge agent connect all     wire the official Roblox Studio MCP (installed disabled)'
+Write-Host '    in Roblox Studio: Assistant Settings > MCP Servers > Quick connect'
+Write-Host '                                  gives your agent Studio itself (run Luau, playtest, screenshots)'
 Write-Host '    rbforge docs update           fetch current creator-docs (~27 MB)'
 Write-Host '    rbforge doctor                full report, including the live MCP handshake'
 Write-Host ''

@@ -83,6 +83,12 @@ $skillArgs = @('skills', 'update', $Agent)
 if ($FullSkillSet) { $skillArgs += '--full-set' }
 Invoke-Rbforge -Label "skills update $Agent" -CliArgs $skillArgs
 if ($Docs) { Invoke-Rbforge -Label 'docs update' -CliArgs @('docs', 'update') }
+# A release can pin new Roblox type definitions; until they are fetched `rbforge check` skips its typecheck.
+# Only luau-lsp reads them, and a file that already matches the pin is not downloaded again.
+if ((Get-Command luau-lsp -ErrorAction SilentlyContinue) -or
+    (Test-Path -LiteralPath (Join-Path $HOME '.rokit\bin\luau-lsp.exe') -PathType Leaf)) {
+  Invoke-Rbforge -Label 'types fetch' -CliArgs @('types', 'fetch')
+}
 Invoke-Rbforge -Label 'doctor --no-probe' -CliArgs @('doctor', '--no-probe')
 
 if ($failed) {

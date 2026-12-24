@@ -110,6 +110,23 @@ def fetch(ref=REF, force=False):
     return target, digest, len(blob)
 
 
+def readiness(root, luau_lsp=True):
+    """For doctor: will the typecheck rung find definitions here? No process is started."""
+    try:
+        found, source = discover(root)
+    except ForgeError as exc:
+        return {"ready": False, "note": exc.message, "fix": exc.hint}
+    if found:
+        return {"ready": True, "source": source}
+    if os.path.isfile(cached_path()):  # discover() refused it: the digest does not match the pin
+        return {"ready": False, "note": "the cached file does not match the pinned digest",
+                "fix": "rbforge types fetch --force"}
+    out = {"ready": False, "note": "not fetched; rbforge check skips the typecheck without them"}
+    if luau_lsp:  # without the analyzer the definitions change nothing
+        out["fix"] = "rbforge types fetch"
+    return out
+
+
 def status(ref=REF):
     path = cached_path(ref)
     error = None

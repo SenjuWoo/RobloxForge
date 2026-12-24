@@ -327,8 +327,12 @@ def _index_path():
 _FRONT_TITLE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
 _H_LINE = re.compile(r"^(#{1,3})\s+(.+?)\s*$", re.M)
 _YAML_NAME = re.compile(r"^name:\s*(\S+)\s*$", re.M)
-_MEMBER_SECTION = re.compile(r"^(properties|methods|events|callbacks|functions|items):\s*$")
-_MEMBER_NAME = re.compile(r"^\s+-\s+name:\s*(\S+)\s*$")
+_SECTION = re.compile(r"^(properties|methods|events|callbacks|functions|items|constructors|constants|inherits):\s*$")
+_SECTION_ITEM = re.compile(r"^(\s+)-\s+(name:\s*)?(\S+)\s*$")
+
+# Raise it when what build_index stores changes: an index written by an older forge is then rebuilt
+# even though the docs commit is the same.
+INDEX_FORMAT = 2
 
 
 def _content_root():
@@ -345,33 +349,38 @@ def _iter_doc_files():
 
 
 def _parse_yaml_reference(text):
-    """Extract API identity from an engine reference YAML without a YAML lib.
+    """(API name, its own members, the classes it inherits from) of an engine reference YAML.
 
-    These files are machine-generated with a stable shape, so a line scan is
-    both sufficient and dependency-free.
+    These files are machine-generated with a stable shape, so a line scan is both sufficient and
+    dependency-free. Only the outermost items of a section count: deeper `- name:` lines are the
+    parameters of a method, not members.
     """
     name_match = _YAML_NAME.search(text)
     api_name = name_match.group(1) if name_match else None
-    members, section = [], None
+    members, inherits, section, indent = set(), [], None, None
     for line in text.splitlines():
-        top = _MEMBER_SECTION.match(line)
-        if top:
-            section = top.group(1)
-            continue
         if line and not line[0].isspace():
-            section = None
+            top = _SECTION.match(line)
+            section, indent = (top.group(1) if top else None), None
             continue
-        if section:
-            member = _MEMBER_NAME.match(line)
-            if member:
-                # Reference YAML qualifies members as `Owner:Method` or
-                # `Owner.Property`; queries use the bare name, so store that.
-                members.append(_SPLIT.split(member.group(1))[-1])
-    return api_name, sorted(set(members))
+        item = _SECTION_ITEM.match(line) if section else None
+        if not item:
+            continue
+        indent = indent or item.group(1)
+        if item.group(1) != indent:
+            continue
+        if section == "inherits":
+            inherits.append(item.group(3))
+        elif item.group(2):
+            # Reference YAML qualifies members as `Owner:Method` or `Owner.Property`; queries use the
+            # bare name, so store that.
+            members.add(_SPLIT.split(item.group(3))[-1])
+    return api_name, sorted(members), inherits
 
 
 def build_index(force=False):
-    """Build (or reuse) the search index. Cheap enough to run on every ensure."""
+    """Build the search index, or reuse the one on disk when it was built by this version of the forge
+    from the docs that are cached now."""
     if not cache_present():
         raise ForgeError("RBF-DOCS-001", "creator-docs cache is not present",
                          hint="run: rbforge docs update")
@@ -381,7 +390,8 @@ def build_index(force=False):
         try:
             with open(index_file, "r", encoding="utf-8") as handle:
                 cached = json.load(handle)
-            if cached.get("commit") == state.get("commit") and cached.get("documents"):
+            if isinstance(cached, dict) and cached.get("format") == INDEX_FORMAT and \
+                    cached.get("commit") == state.get("commit") and cached.get("documents"):
                 return cached
         except (OSError, ValueError):
             pass
@@ -398,11 +408,12 @@ def build_index(force=False):
         is_reference = "/reference/engine/" in "/" + rel
         entry = {"path": rel, "size": len(text)}
         if is_reference and rel.lower().endswith((".yaml", ".yml")):
-            api_name, members = _parse_yaml_reference(text)
+            api_name, members, inherits = _parse_yaml_reference(text)
             entry["kind"] = "engine-reference"
             entry["title"] = api_name or os.path.splitext(os.path.basename(rel))[0]
             entry["api"] = api_name
             entry["members"] = members
+            entry["inherits"] = inherits
             entry["headings"] = []
         else:
             title = _FRONT_TITLE.search(text[:2000])
@@ -416,20 +427,12 @@ def build_index(force=False):
             entry["headings"] = headings
         documents.append(entry)
 
-    index = {"commit": state.get("commit"), "built_at": time.time(),
+    index = {"format": INDEX_FORMAT, "commit": state.get("commit"), "built_at": time.time(),
              "documents": documents}
     with open(index_file, "w", encoding="utf-8") as handle:
         json.dump(index, handle)
     write_state(indexed_documents=len(documents))
     return index
-
-
-def load_index():
-    try:
-        with open(_index_path(), "r", encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return build_index(force=True)
 
 
 # ------------------------------------------------------------------ search
@@ -605,7 +608,7 @@ def search(query, limit=8, kind=None):
     except (TypeError, ValueError):
         raise ForgeError("RBF-ARG-001", "limit must be a whole number", hint=_SEARCH_HINT)
     mode, owner_l, member_l, terms = _query_parts(query)
-    index = load_index()
+    index = build_index()
     if mode == "prose":
         scored = _rank_prose(index, terms, kind)
     else:
@@ -626,12 +629,38 @@ def search(query, limit=8, kind=None):
             "source": "Roblox/creator-docs (official)"}
 
 
+def _declaring_class(index, owner_l, member_l):
+    """(the class page `owner` inherits the member from, the owner's own spelling): Part.Touched ->
+    (BasePart, "Part"). (None, None) when the owner declares it itself or nothing in its chain does.
+
+    Only pages under classes/ are walked: Instance is also the name of a datatype page.
+    """
+    classes = {(d.get("api") or "").lower(): d for d in index["documents"]
+               if "/reference/engine/classes/" in d["path"]}
+    queue, seen = [owner_l], set()
+    while queue:
+        name = queue.pop(0)
+        if name in seen or name not in classes:
+            continue
+        seen.add(name)
+        if any(m.lower() == member_l for m in classes[name].get("members") or []):
+            return (classes[name], classes[owner_l]["api"]) if name != owner_l else (None, None)
+        queue += [parent.lower() for parent in classes[name].get("inherits") or []]
+    return None, None
+
+
 def _rank_identity(index, mode, owner_l, member_l, terms, kind, limit):
     """API-shaped queries: exact identity first. For `Owner:member` the member bonus needs the owner,
-    so `TweenService:Create` does not rank every library that happens to have a `create`."""
+    so `TweenService:Create` does not rank every library that happens to have a `create`. A member the
+    owner inherits is documented on the class that declares it, so that page leads and the owner follows."""
     scored = []
+    declaring, heir = _declaring_class(index, owner_l, member_l) if mode == "qualified" else (None, None)
     for doc in index["documents"]:
         if kind and doc["kind"] != kind:
+            continue
+        if doc is declaring:
+            scored.append((160, doc, ["declares member %s (inherited by %s)" % (
+                _member_display(doc, member_l), heir)]))
             continue
         score, why = 0, []
         api = (doc.get("api") or "")
@@ -657,6 +686,8 @@ def _rank_identity(index, mode, owner_l, member_l, terms, kind, limit):
         if member_ok and member_l in members_l:
             score += 60
             why.append("declares member %s" % _member_display(doc, member_l))
+        elif declaring and owner_hit:
+            why.append("inherits %s from %s" % (_member_display(declaring, member_l), declaring["api"]))
         elif member_ok and any(member_l in m for m in members_l):
             score += 20
             why.append("member name match")
@@ -729,50 +760,83 @@ def _doc_url(rel):
     return None
 
 
-def read(rel_path, max_chars=8000, around=None):
-    """Read one cached document. Bounded, so nobody dumps the corpus into context."""
-    root = paths.docs_cache_dir()
-    full = os.path.normpath(os.path.join(root, rel_path))
-    if not full.startswith(os.path.normpath(root) + os.sep):
-        raise ForgeError("RBF-ARG-003", "path escapes the docs cache: %r" % rel_path)
+_PAGE_URL = re.compile(
+    r"^https?://create\.roblox\.com/(?:[a-z]{2}-[a-z]{2}/)?docs(?:/[a-z]{2}-[a-z]{2}(?=/|$))?/?", re.I)
+
+
+def _find_page(root, name):
+    """The cached file behind a cache path, a site path (`input/actions`) or a page URL, or None."""
+    if _PAGE_URL.match(name):
+        name = re.split(r"[?#]", _PAGE_URL.sub("", name))[0].strip("/")
+    inside = os.path.normpath(root) + os.sep
+    if not (os.path.normpath(os.path.join(root, name)) + os.sep).startswith(inside):
+        raise ForgeError("RBF-ARG-003", "path escapes the docs cache: %r" % name)
+    # The site and the skills name a page without content/en-us and without an extension.
+    for base in (root, os.path.join(root, CONTENT_SUBDIR)):
+        for tail in (name, name + ".yaml", name + ".md", os.path.join(name, "index.md")):
+            full = os.path.normpath(os.path.join(base, tail))
+            if full.startswith(inside) and os.path.isfile(full):
+                return full
+    return None
+
+
+def _declaration(text, phrase):
+    """Where a reference page declares the member `phrase` names (`Touched`, `BasePart.Touched`), or -1."""
+    phrase = phrase.strip()
+    if not phrase or re.search(r"\s", phrase):
+        return -1
+    member = _SPLIT.split(phrase)[-1]
+    found = re.search(r"(?im)^ {1,4}-\s+name:\s*(?:\w+[.:])?%s\s*$" % re.escape(member), text)
+    return found.start() if member and found else -1
+
+
+def read(rel_path, max_chars=8000, around=None, offset=None):
+    """Read one cached document, `max_chars` at a time, from the start, from `offset`, or around a phrase.
+
+    On an engine reference page `around` first looks for the member of that name and starts at its
+    declaration: the text of other members mentions it too, often earlier in the file.
+    """
     try:
         max_chars = int(max_chars)
+        offset = None if offset is None else int(offset)
     except (TypeError, ValueError):
         max_chars = 0
     if max_chars < 1:
-        raise ForgeError("RBF-ARG-001", "max_chars must be at least 1",
-                         hint="rbforge docs read <path>  (MCP: rb_docs_read with max_chars 1-%d)" % MAX_READ_CHARS)
+        raise ForgeError("RBF-ARG-001", "max_chars must be at least 1 and offset a whole number",
+                         hint="rbforge docs read <path> --max-chars %d" % MAX_READ_CHARS)
+    if around and offset is not None:
+        raise ForgeError("RBF-ARG-001", "around and offset both say where to start",
+                         hint="rbforge docs read <path> --offset N, or --around \"phrase\"")
     max_chars = min(max_chars, MAX_READ_CHARS)
+    root = paths.docs_cache_dir()
+    full = _find_page(root, rel_path)
     if not cache_present():
         raise ForgeError("RBF-DOCS-001", "creator-docs cache is not present",
                          hint="run: rbforge docs update")
-    if not os.path.isfile(full):
-        # `input/actions.md` is how the docs site and the skills name a page; the cache keeps it
-        # under content/en-us.
-        short = os.path.normpath(os.path.join(root, CONTENT_SUBDIR, rel_path))
-        if short.startswith(os.path.normpath(root) + os.sep) and os.path.isfile(short):
-            full = short
-            rel_path = os.path.relpath(full, root).replace(os.sep, "/")
-    if not os.path.isfile(full):
+    if full is None:
         raise ForgeError("RBF-DOCS-005", "no such cached document: %r" % rel_path,
                          hint="run rbforge docs search first and use a returned path")
+    rel_path = os.path.relpath(full, root).replace(os.sep, "/")
     with open(full, "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()
-    truncated = False
-    around_found = None
+    start, around_found = offset or 0, None
+    if start and not 0 < start < len(text):
+        raise ForgeError("RBF-ARG-001", "offset %d is outside this document (%d characters)" % (start, len(text)),
+                         hint="use the next_offset of the previous read")
     if around:
-        low = text.lower()
-        at = low.find(around.lower())
-        around_found = at >= 0
+        at = _declaration(text, around) if "/reference/engine/" in rel_path else -1
         if at >= 0:
+            start = at
+        else:
+            at = text.lower().find(around.lower())
             start = max(0, at - max_chars // 3)
-            text = text[start:start + max_chars]
-            truncated = True
-    if len(text) > max_chars:
-        text = text[:max_chars]
-        truncated = True
-    out = {"path": rel_path, "url": _doc_url(rel_path), "truncated": truncated, "max_chars": max_chars,
-           "content": text, "source": "Roblox/creator-docs (official)"}
+        around_found = at >= 0
+    end = min(len(text), start + max_chars)
+    out = {"path": rel_path, "url": _doc_url(rel_path), "size": len(text), "offset": start,
+           "truncated": start > 0 or end < len(text), "max_chars": max_chars,
+           "content": text[start:end], "source": "Roblox/creator-docs (official)"}
+    if end < len(text):
+        out["next_offset"] = end
     if around:
         # Not found: the start of the page is returned, and the caller is told so.
         out["around_found"] = around_found

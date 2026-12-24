@@ -118,11 +118,13 @@ def _():
     from rbforge import verification
     with _isolated_home():
         obs = _collect(project=None, scenario=None, console="[Server] ready")["observation_id"]
-        bare = verification.receipt("no binding asked", observation_id=obs, playtest_performed=True, save=False)
+        bare = verification.receipt("no binding asked", observation_id=obs, playtest_performed=True,
+                                    screenshot_inspected=True, save=False)
         assert bare["verification_level"] == "verified_playtest", bare["verification_level"]
 
         named = verification.receipt("bound claim", observation_id=obs, project="other-game",
-                                     scenario="night-raid", revision="r9", playtest_performed=True, save=False)
+                                     scenario="night-raid", revision="r9", playtest_performed=True,
+                                     screenshot_inspected=True, save=False)
         assert named["verification_level"] == "playtest_observed_partial", named["verification_level"]
         assert named["evidence"]["binding"]["unbound"] == ["project", "scenario", "revision"], named["evidence"]
         assert named["evidence"]["observation_id"] == obs, "the observation is still referenced"
@@ -132,7 +134,7 @@ def _():
         # Binding one field it did record, plus one it did not.
         obs2 = _collect(project="demo", scenario=None, console="[Server] ready")["observation_id"]
         half = verification.receipt("half", observation_id=obs2, project="demo", scenario="smoke",
-                                    playtest_performed=True, save=False)
+                                    playtest_performed=True, screenshot_inspected=True, save=False)
         assert half["verification_level"] == "playtest_observed_partial", half["verification_level"]
         assert half["evidence"]["binding"]["unbound"] == ["scenario"], half["evidence"]["binding"]
 

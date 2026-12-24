@@ -4,8 +4,11 @@ The trusting boundary is this module. An agent can call `receipt()` with anythin
 but a *verified* level can only be reached through an observation this package recorded
 itself:
 
-    observation_id = collect_evidence(...)   # RobloxForge queries Studio and stores the result
-    receipt(task, observation_id=...)        # the receipt references that stored record
+    collect_evidence(...)                    # RobloxForge queries Studio and stores what it answered
+    (look at the image it saved)
+    receipt(task, observation_id=..., inspected_sha256=...)
+
+The two calls are separate because nobody can attest to an image before it exists.
 
 A receipt that merely claims `provenance="tool"` is downgraded: that argument is no longer read
 for trust at all. Observations are bound to Studio id, place, execution context and time, and
@@ -24,6 +27,7 @@ import time
 import uuid
 
 from . import paths
+from .errors import ForgeError
 
 GAMEPLAY_CHECKS = (
     "studio_connected", "core_loop_exists", "player_spawns", "primary_action_works",
@@ -241,7 +245,10 @@ def _save_capture(blocks, text):
 
     Image blocks are decoded and stored under the receipts directory with a digest; text-only
     responses are recorded as an unverified reference, because a path proves nothing about pixels.
+    A blank frame is kept as a file, for whoever wonders what Studio sent, but it is not an image.
     """
+    from . import capture
+
     records = []
     for block in blocks:
         if block.get("type") != "image":
@@ -263,12 +270,19 @@ def _save_capture(blocks, text):
         if not os.path.exists(path):
             with open(path, "wb") as fh:
                 fh.write(raw)
+        blank = capture.looks_blank(raw)
         records.append({"artifact": path, "sha256": digest, "mime": mime, "bytes": len(raw),
-                        "captured_at": time.time(), "verified_image": True})
+                        "captured_at": time.time(), "verified_image": not blank, "blank": blank})
     if not records and isinstance(text, str) and text.strip():
         records.append({"artifact": text.strip()[:400], "sha256": None, "mime": None, "bytes": None,
                         "captured_at": time.time(), "verified_image": False})
     return records
+
+
+def usable_images(observation):
+    """The recorded screenshots that show something: image bytes Studio returned, and not a blank frame."""
+    return [s for s in (observation or {}).get("screenshots") or []
+            if isinstance(s, dict) and s.get("verified_image")]
 
 
 def _why(exc):
@@ -277,7 +291,7 @@ def _why(exc):
 
 
 def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
-                     screenshots=None, screenshots_inspected=False, untested=None,
+                     screenshots=None, untested=None,
                      place=None, project=None, scenario=None, revision=None,
                      capture_screenshot=False, session_factory=None, datamodel="Edit"):
     """Query Studio through RobloxForge's own MCP session and record what comes back.
@@ -351,18 +365,16 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
                         capture_error = text.strip()[:300] or "screen_capture failed without a message"
                     else:
                         shots = _save_capture(blocks, text)
-                        if not any(s["verified_image"] for s in shots):
+                        if any(s.get("blank") for s in shots):
+                            capture_error = ("the image looks blank: Studio was covered or minimized; bring its "
+                                             "window to the front and collect again")
+                        elif not any(s["verified_image"] for s in shots):
                             capture_error = text.strip()[:300] or "screen_capture returned no image"
                 except Exception as exc:  # noqa: BLE001 - capture is best effort, never a claim
                     shots, capture_error = [], _why(exc)
     except Exception as exc:  # noqa: BLE001 - no session at all: nothing observed, recorded as such
         if capture_screenshot and not shots:
             capture_error = capture_error or _why(exc)
-
-    inspection = None
-    if screenshots_inspected and shots:
-        # An attestation, not a tool observation: recorded with what it refers to.
-        inspection = {"performed": True, "by": "agent", "artifact_sha256": shots[0].get("sha256")}
 
     payload = {
         "studio_id": sid,
@@ -379,8 +391,6 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
         "console_digest": hashlib.sha256(console_text.encode("utf-8")).hexdigest()[:16] if console_logged else None,
         "screenshots": shots,
         "claimed_screenshots": claimed_shots,
-        "visual_inspection": inspection,
-        "screenshots_inspected": bool(inspection),
         "screenshot_requested": bool(capture_screenshot or claimed_shots),
         "capture_error": capture_error,
         "untested": _as_list(untested),
@@ -430,22 +440,15 @@ def _next_receipt_path(out_dir, task, sequence):
     return path
 
 
-def _level(trusted, observation, agent_tests, agent_claim, console_errors):
+def _level(trusted, observation, inspected, agent_tests, agent_claim, console_errors):
     """The single place that decides a level, so the receipt's fields cannot contradict it."""
     if trusted:
         tests = observation.get("tests") or []
         failed = [t for t in tests if t.get("passed") is not True]
         if failed or int(observation.get("console_errors") or 0) > 0 or console_errors > 0:
             return "playtested_with_errors"
-        # A caller-supplied claim (or a bare path) cannot satisfy the screenshot requirement: only
-        # image bytes Studio returned, plus a recorded inspection attestation, count.
-        images = [s for s in (observation.get("screenshots") or []) if isinstance(s, dict)
-                  and s.get("verified_image")]
-        inspection = observation.get("visual_inspection") or {}
-        inspected = bool(inspection.get("performed")) and any(
-            inspection.get("artifact_sha256") == s.get("sha256") for s in images)
-        complete = (bool(tests) and observation.get("console_status") == "ok"
-                    and images and inspected)
+        # `inspected` implies an image: receipt() binds the attestation to one Studio returned.
+        complete = bool(tests) and observation.get("console_status") == "ok" and inspected
         return "verified_playtest" if complete else "playtest_observed_partial"
     if agent_claim and agent_tests:
         return "playtest_claimed"
@@ -454,11 +457,30 @@ def _level(trusted, observation, agent_tests, agent_claim, console_errors):
     return "unverified"
 
 
+def _inspection(images, flag, sha256, observation_id):
+    """The caller's word that it looked at an image of this observation, bound to that image, or None."""
+    if sha256:
+        wanted = str(sha256).strip().lower().replace("sha256:", "")
+        found = [s for s in images if s.get("sha256") == wanted]
+        if not found:
+            raise ForgeError(
+                "RBF-VERIFY-001", "%s is not the sha256 of a usable image in %s" % (wanted[:80], observation_id),
+                hint=("look at %s, then pass %s" % (images[0]["artifact"], images[0]["sha256"])) if images else
+                "that observation holds no usable image; collect evidence again with Studio's window visible")
+        images = found
+    if not images or not (flag or sha256):
+        return None
+    return {"performed": True, "by": "agent", "artifact_sha256": images[0]["sha256"]}
+
+
 def receipt(task, checks=None, evidence=None, observation_id=None, provenance=None,
-            console_errors=0, playtest_performed=False, screenshot_captured=False,
-            screenshot_inspected=False, limitations=None, project=None, studio_id=None,
+            console_errors=0, playtest_performed=False, screenshot_inspected=False,
+            inspected_sha256=None, limitations=None, project=None, studio_id=None,
             scenario=None, revision=None, save=True):
     """Build (and by default persist) a verification receipt.
+
+    `inspected_sha256` (or `screenshot_inspected`, for the observation's own image) says the caller
+    looked at the capture after it was taken. It counts only for a usable image of this observation.
 
     Trust comes from `observation_id` alone - an id returned by `collect_evidence()`.
     `provenance` and a caller-supplied `evidence` dict are recorded as
@@ -491,8 +513,11 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
             trusted, observation = False, None
 
     state = _required_checks()
-    claimed = [name for name in (checks or []) if name in state]
+    claims = _as_list(checks)
+    claimed = [name for name in claims if name in state]
     obs = observation if (trusted and observation) else {}
+    images = usable_images(obs)
+    inspection = _inspection(images, screenshot_inspected, inspected_sha256, observation_id) if trusted else None
 
     if trusted:
         # Only the recorded observation fills observed checks; the caller's claims never do.
@@ -503,23 +528,17 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
             state["console_checked"] and obs.get("console_status") == "ok"
             and int(obs.get("console_errors") or 0) == 0)
         state["gameplay_path_exercised"] = bool(obs.get("tests"))
-        images = [s for s in (obs.get("screenshots") or []) if isinstance(s, dict)
-                  and s.get("verified_image")]
         state["screenshot_captured"] = bool(images)
-        state["screenshot_inspected"] = bool((obs.get("visual_inspection") or {}).get("performed"))
+        state["screenshot_inspected"] = bool(inspection)
 
     agent_tests = [t for t in (claimed_evidence.get("tests") or []) if isinstance(t, dict)]
     obs_tests = (obs.get("tests") or []) if trusted else []
     errors_now = int(obs.get("console_errors") or 0) if trusted else int(console_errors or 0)
 
-    level = _level(trusted, obs, agent_tests, bool(playtest_performed), errors_now)
+    level = _level(trusted, obs, bool(inspection), agent_tests, bool(playtest_performed), errors_now)
 
     # Observed fields come from the observation; caller booleans stay claims and never fill them.
     screenshots = [s for s in (obs.get("screenshots") or []) if isinstance(s, dict)]
-    inspected = bool((obs.get("visual_inspection") or {}).get("performed")) and bool(screenshots)
-    # A verified receipt never carries a field that contradicts it.
-    if level == "verified_playtest" and not (screenshots and inspected):
-        level = "playtest_observed_partial"
     # The receipt names a project/scenario/revision this observation cannot vouch for.
     if level == "verified_playtest" and unbound:
         level = "playtest_observed_partial"
@@ -530,6 +549,7 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "checks": state,
         "claimed_checks": claimed,
+        "claimed_other": [str(name) for name in claims if name not in state],
         "evidence": {
             "observation_id": observation_id if trusted else None,
             "binding": {"project": project, "scenario": scenario, "revision": revision,
@@ -543,7 +563,7 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
                 {"artifact": s.get("artifact"), "sha256": s.get("sha256"), "mime": s.get("mime"),
                  "bytes": s.get("bytes"), "verified_image": bool(s.get("verified_image"))}
                 for s in screenshots],
-            "visual_inspection": obs.get("visual_inspection"),
+            "visual_inspection": inspection,
             "claimed_screenshots": _as_list(claimed_evidence.get("screenshots")),
             "tests": obs_tests or agent_tests,
             "untested": _as_list(obs.get("untested")) or
@@ -551,21 +571,30 @@ def receipt(task, checks=None, evidence=None, observation_id=None, provenance=No
         },
         "console_errors_reported": errors_now,
         "playtest_performed": bool(playtest_performed),
-        "screenshot_captured": bool(screenshots),
+        "screenshot_captured": bool(images),
         # An attestation, not a machine check: the tool cannot see pixels.
-        "screenshot_inspected_by_vision": inspected,
-        "screenshot_inspection_kind": "agent_attestation" if inspected else None,
+        "screenshot_inspected_by_vision": bool(inspection),
+        "screenshot_inspection_kind": "agent_attestation" if inspection else None,
         "verification_level": level,
         "claim_allowed": LEVEL_CLAIM[level],
         "limitations": _as_list(limitations) + _as_list(claimed_evidence.get("untested")),
     }
     if not trusted:
-        rec["limitations"].append(
-            "no observation was recorded by RobloxForge; the evidence is the caller's word")
+        why = "no observation was recorded by RobloxForge"
+        if binding:
+            why = ("the observation was recorded for something else (%s): repeat the values it was recorded with"
+                   % "; ".join(binding))
+        elif observation_id:
+            why = ("observation %s is unknown here or older than %d hours: collect it again"
+                   % (str(observation_id)[:80], OBSERVATION_MAX_AGE // 3600))
+        rec["limitations"].append("the evidence is the caller's word: %s" % why)
+    elif screenshot_inspected and not inspection:
+        rec["limitations"].append("the observation holds no usable image, so there was nothing to inspect%s"
+                                  % (": " + obs["capture_error"] if obs.get("capture_error") else ""))
     if unbound:
         rec["limitations"].append(
             "%s unbound: the observation recorded no %s, so it cannot confirm the receipt's value; pass "
-            "%s to rb_collect_evidence when recording the observation"
+            "%s to rbforge evidence (MCP: rb_collect_evidence) when recording the observation"
             % (", ".join(unbound), "/".join(unbound), ", ".join(unbound)))
 
     if save:

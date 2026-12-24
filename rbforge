@@ -1,4 +1,12 @@
 #!/bin/sh
 # RobloxForge CLI launcher for POSIX shells (Git Bash, MSYS, WSL, macOS, Linux): `rbforge <command>`.
 # Git Bash does not run rbforge.cmd by its bare name; this file sits beside it so both shells find `rbforge`.
-exec "${UABS_PYTHON:-python}" "$(dirname "$0")/src/rbforge_cli.py" "$@"
+cli="$(dirname "$0")/src/rbforge_cli.py"
+[ -n "$UABS_PYTHON" ] && exec "$UABS_PYTHON" "$cli" "$@"
+# macOS and most Linux systems have only `python3`. The version is asked, not assumed: `python` may be
+# Python 2, and on Windows `python3` may be the Store stub, which runs nothing.
+for py in python python3; do
+  "$py" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1 && exec "$py" "$cli" "$@"
+done
+echo '{"ok":false,"error":{"code":"RBF-TOOLS-001","message":"no Python 3.11 or newer on PATH as python or python3","hint":"install it from https://www.python.org/downloads/, or set UABS_PYTHON to its path"}}'
+exit 4

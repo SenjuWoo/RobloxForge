@@ -44,6 +44,10 @@ _EXIT_BY_PREFIX = {
 }
 
 
+# One code whose meaning differs from its family's: the docs cache is there, the page is not.
+_EXIT_BY_CODE = {"RBF-DOCS-005": ExitCode.NOT_FOUND}
+
+
 class ForgeError(Exception):
     """Machine-readable failure. Never raise a bare Exception at a boundary."""
 
@@ -56,6 +60,8 @@ class ForgeError(Exception):
 
     @property
     def exit_code(self):
+        if self.code in _EXIT_BY_CODE:
+            return _EXIT_BY_CODE[self.code]
         prefix = "-".join(self.code.split("-")[:2])
         return _EXIT_BY_PREFIX.get(prefix, ExitCode.GENERIC)
 

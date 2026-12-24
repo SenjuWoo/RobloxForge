@@ -1,12 +1,12 @@
-"""Agent integration: connect/disconnect the official Roblox Studio MCP
-in supported agent CLIs, and report status.
+"""Agent integration: connect and disconnect the forge's own MCP server in the agents on this PC, and
+report what each agent has: this server (`configured`) and Studio's official one (`studio_mcp`).
 
-Design rule from the brief: prefer the provider's own CLI over config-file
-surgery. Hermes and Claude both have one; Codex/Grok/Kimi get JSON/TOML
-editing with backup + idempotency, or are reported unsupported.
+Studio's server is Roblox's registration, made from Studio (`studio.QUICK_CONNECT`); it is reported
+here, never written. An agent with its own CLI for this (Hermes, Claude) is wired through that CLI;
+Codex, Grok and Kimi by editing their config file.
 
-Every mutation: backup -> mutate -> verify parseable. Never touch unrelated
-entries. Repeated connect is a no-op.
+Every edit: parse, build the new text, prove that everything else in it is unchanged, back up,
+replace atomically. A file that cannot be read is refused, not guessed at. Repeated connect is a no-op.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-from . import paths
+from . import paths, studio
 from .errors import ForgeError
 
 PROVIDERS = ("hermes", "claude", "codex", "grok", "kimi")
@@ -60,7 +60,6 @@ def _forge_argv():
     so a clone anywhere works. Forward slashes: valid in Windows argv AND
     valid inside TOML basic strings (backslashes would need escaping and
     `\\U` in `C:\\Users` is a unicode escape that bricks codex's config)."""
-    from . import paths
     script = os.path.join(paths.REPO_ROOT, "mcp_server", "server.py")
     return [_stable_python().replace("\\", "/"), script.replace("\\", "/")]
 
@@ -95,50 +94,92 @@ def _toml_block(name, argv):
 
 
 def _toml_remove(text, name):
-    """Delete ONLY the named server's keys from a TOML doc.
+    """`text` without the named server: its table, its sub-tables ([mcp_servers.NAME.env], the
+    [mcp_servers.NAME.tools.*] approvals Codex adds) and the blank line `connect` put before it.
 
-    Line-based, because blocks contain `args = [...]` whose `[` defeats any
-    'up to next bracket' regex - and that regex variant also ate unrelated
-    tables (it deleted the official Roblox_Studio entry). Never touches
-    anything outside the named table.
+    Line-based, so the rest of the file keeps its comments and layout. A line that only looks like a
+    header (inside a multi-line string) can fool it: callers compare the parsed result.
     """
-    out, skipping = [], False
+    header = re.compile(r"\s*\[\[?\s*mcp_servers\s*\.\s*(['\"]?)%s\1\s*[\].]" % re.escape(name))
+    out, held, skipping = [], [], False
     for line in text.splitlines(keepends=True):
         stripped = line.strip()
         if stripped.startswith("["):
-            skipping = stripped == "[mcp_servers.%s]" % name
+            ours = bool(header.match(line))
+            if ours and not skipping and out and not out[-1].strip():
+                out.pop()
+            if not ours:
+                out += held
+            held, skipping = [], ours
         if not skipping:
             out.append(line)
-    return "".join(out)
+        elif stripped and not stripped.startswith("#"):
+            held = []
+        else:
+            held.append(line)  # comments and blank lines right above the next table belong to that table
+    return "".join(out + held)
 
 
-def _toml_enabled(text, name):
-    """enabled state of a parsed TOML table; None when absent/unparseable."""
+def _toml_parse(text):
+    import tomllib
+    return tomllib.loads(text.lstrip("\ufeff"), parse_float=str)  # floats as text: nan never equals nan
+
+
+def _toml_read(cfg):
+    """(text, parsed) of a config file; the text keeps its line ends."""
     try:
-        import tomllib
-        data = tomllib.loads(text)
-    except Exception:  # ValueError on py3.11-, tomllib.TOMLDecodeError subclass
-        return None
-    table = data.get("mcp_servers", {}).get(name)
-    if not isinstance(table, dict):
-        return None
-    return bool(table.get("enabled", True))
+        with open(cfg, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+        return text, _toml_parse(text)
+    except (OSError, ValueError) as exc:  # a bad encoding and a TOML error are both ValueErrors
+        raise ForgeError("RBF-AGENT-004", "cannot read %s as TOML: %s" % (cfg, exc),
+                         hint="nothing was changed; fix the place it names, then run the command again")
+
+
+def _table(data, key):
+    """data[key] when it is a table, else {}."""
+    found = data.get(key) if isinstance(data, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
+def _toml_others(data, name):
+    """Everything a parsed config says apart from one server: what an edit must leave equal."""
+    rest = {k: v for k, v in data.items() if k != "mcp_servers"}
+    servers = {k: v for k, v in _table(data, "mcp_servers").items() if k != name}
+    return dict(rest, mcp_servers=servers) if servers else rest
+
+
+def _argv(entry):
+    """[command, *args] of one server entry, whatever shape its args have."""
+    args = entry.get("args") or []
+    return [str(a) for a in [entry.get("command") or ""] + (args if isinstance(args, list) else [args])]
+
+
+def _studio_mcp(servers):
+    """Is Studio's official MCP server among these entries, judged by what they start?"""
+    hits = [e for e in servers.values() if isinstance(e, dict) and studio.starts_official_mcp(_argv(e))]
+    out = {"studio_mcp": bool(hits)}
+    if hits and all(e.get("enabled") is False for e in hits):
+        out["studio_mcp_note"] = "registered but disabled"
+    return out
 
 
 def _which(name):
     return paths.which(name)
 
 
-def _atomic_write(path, text):
+def _atomic_write(path, text, newline=None):
     """Replace `path` with `text` through a sibling temp file.
 
     Agent configs are rewritten by the agents themselves while they run (Claude Code rewrites
     ~/.claude.json constantly), so an in-place `open(path, "w")` that is interrupted, or interleaved
-    with the agent's own write, leaves a truncated file. os.replace is all-or-nothing.
+    with the agent's own write, leaves a truncated file. os.replace is all-or-nothing. A config that is
+    a link into a dotfiles folder stays a link: its target is what gets replaced.
     """
+    path = os.path.realpath(path) if os.path.islink(path) else path
     tmp = "%s.rbforge-%d.tmp" % (path, os.getpid())
     try:
-        with open(tmp, "w", encoding="utf-8") as handle:
+        with open(tmp, "w", encoding="utf-8", newline=newline) as handle:
             handle.write(text)
         paths.replace(tmp, path)
     finally:
@@ -147,6 +188,28 @@ def _atomic_write(path, text):
 
 
 # ------------------------------------------------------------- provider CLIs
+
+def _tail(done):
+    return ((done.stderr or "").strip() or (done.stdout or "").strip() or "it printed nothing")[-300:]
+
+
+def _ask_cli(cmd):
+    """Status from an agent's own `mcp list`, for a config file that is missing or unreadable."""
+    done = _run(cmd)
+    return {"configured": _mentions(done.stdout), "detail": (done.stdout or done.stderr).strip()[-300:],
+            "studio_mcp": studio.starts_official_mcp(done.stdout) if done.returncode == 0 else None}
+
+
+def _remove_by_cli(agent, cmd, status, code):
+    """Remove our entry through the agent's CLI, then look again: the exit code is not the config."""
+    if not (status() or {}).get("configured"):
+        return "nothing to remove"
+    done = _run(cmd)
+    if (status() or {}).get("configured"):
+        raise ForgeError(code, "%s is still registered in %s: %s" % (FORGE_SERVER, agent, _tail(done)),
+                         hint="run it yourself: %s %s" % (agent, " ".join(cmd[1:])))
+    return "removed via `%s mcp remove`" % agent
+
 
 def _hermes():
     exe = _which("hermes")
@@ -162,13 +225,13 @@ def _hermes():
         for cfg in _hermes_configs():
             try:
                 with open(cfg, encoding="utf-8", errors="replace") as handle:
-                    found = _yaml_has_server(handle.read(), FORGE_SERVER)
+                    blocks = _yaml_servers(handle.read())
             except OSError:
                 continue
-            return {"configured": found, "detail": "read from %s" % cfg}
-        done = _run([exe, "mcp", "list"])
-        return {"configured": _mentions(done.stdout),
-                "detail": (done.stdout or done.stderr).strip()[-300:]}
+            servers = {name: {"command": block, "enabled": not re.search(r"(?m)^\s*enabled:\s*false\b", block)}
+                       for name, block in blocks.items()}
+            return dict(_studio_mcp(servers), configured=FORGE_SERVER in blocks, path=cfg)
+        return _ask_cli([exe, "mcp", "list"])
 
     def connect(_cfg=None):
         st = status()
@@ -187,13 +250,15 @@ def _hermes():
                      "hermes config set mcp_servers.%s.enabled false "
                      "(off by default; enable for Roblox sessions)"
                      % (FORGE_SERVER, argv[0], argv[1], FORGE_SERVER))
-        _run([exe, "config", "set", "mcp_servers.%s.enabled" % FORGE_SERVER,
-              "false"])
+        off = [exe, "config", "set", "mcp_servers.%s.enabled" % FORGE_SERVER, "false"]
+        done = _run(off)
+        if done.returncode != 0:
+            raise ForgeError("RBF-AGENT-002", "hermes has the server but did not switch it off: %s" % _tail(done),
+                             hint="run: hermes " + " ".join(off[1:]))
         return "added via `hermes mcp add`, disabled by default"
 
     def disconnect(_cfg=None):
-        _run([exe, "mcp", "remove", FORGE_SERVER])
-        return "removed via `hermes mcp remove`"
+        return _remove_by_cli("hermes", [exe, "mcp", "remove", FORGE_SERVER], status, "RBF-AGENT-002")
 
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
 
@@ -211,13 +276,17 @@ def _claude():
         # `connect` registers at user scope, which is the top-level `mcpServers` of ~/.claude.json.
         # `claude mcp list` health-checks every configured server first (5-32 s measured), so it is
         # asked only when that file cannot be read.
-        servers = _claude_user_servers(cfg_file)
-        if servers is None:
-            done = _run([exe, "mcp", "list"])
-            out = {"configured": _mentions(done.stdout),
-                   "detail": (done.stdout or done.stderr).strip()[-300:]}
+        data = _claude_config(cfg_file)
+        if data is None:
+            out = _ask_cli([exe, "mcp", "list"])
         else:
-            out = {"configured": FORGE_SERVER in servers, "detail": "read from %s" % cfg_file}
+            servers = _table(data, "mcpServers")
+            out = dict(_studio_mcp(servers), configured=FORGE_SERVER in servers, path=cfg_file)
+            # `claude mcp add` without a scope registers for one project folder.
+            local = sum(_studio_mcp(_table(p, "mcpServers"))["studio_mcp"]
+                        for p in _table(data, "projects").values())
+            if local and not out["studio_mcp"]:
+                out.update(studio_mcp=True, studio_mcp_note="registered in %d project folder(s) only" % local)
         if not out["configured"]:
             via = _claude_proxy(cfg_file)
             if via:
@@ -247,23 +316,20 @@ def _claude():
             return "added via `claude mcp add --scope user` (could not auto-disable)"
 
     def disconnect(_cfg=None):
-        _run([exe, "mcp", "remove", "-s", "user", FORGE_SERVER])
-        return "removed via `claude mcp remove`"
+        return _remove_by_cli("claude", [exe, "mcp", "remove", "-s", "user", FORGE_SERVER], status,
+                              "RBF-AGENT-003")
 
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
 
 
-def _claude_user_servers(cfg_file):
-    """Names of the user-scope MCP servers in ~/.claude.json, or None when the file cannot be read."""
+def _claude_config(cfg_file):
+    """~/.claude.json parsed, or None when it cannot be read as a JSON object."""
     try:
         with open(cfg_file, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
-        return None
-    table = data.get("mcpServers")
-    return set(table) if isinstance(table, dict) else set()
+    return data if isinstance(data, dict) else None
 
 
 def _hermes_configs():
@@ -274,14 +340,13 @@ def _hermes_configs():
     return [cfg for cfg in (os.path.join(home, "config.yaml") for home in homes) if os.path.isfile(cfg)]
 
 
-def _yaml_has_server(text, name):
-    """True when the top-level `mcp_servers:` mapping of a YAML document has the key `name`.
+def _yaml_servers(text):
+    """{name: its block as text} for the top-level `mcp_servers:` mapping of a YAML document.
 
     Hermes writes block-style YAML, so the direct children of `mcp_servers:` are the lines at the
-    first indent below it. No YAML parser ships with Python, and none is needed for one key.
+    first indent below it. No YAML parser ships with Python, and none is needed for this.
     """
-    indent = None
-    inside = False
+    out, indent, inside, name = {}, None, False, None
     for raw in text.splitlines():
         line = raw.rstrip()
         if not line.strip() or line.lstrip().startswith("#"):
@@ -295,9 +360,12 @@ def _yaml_has_server(text, name):
             continue
         if indent is None:
             indent = depth
-        if depth == indent and line.strip().split(":")[0].strip("'\"") == name:
-            return True
-    return False
+        if depth == indent:
+            name = line.strip().split(":")[0].strip("'\"")
+            out[name] = ""
+        elif name is not None:
+            out[name] += line + "\n"
+    return out
 
 
 def _claude_proxy(cfg_file):
@@ -305,27 +373,18 @@ def _claude_proxy(cfg_file):
 
     A tool-gateway server (one MCP entry that starts project tools when asked) can expose the forge
     without a `robloxforge` entry, so `claude mcp list` alone reported "not configured" while the
-    18 tools were reachable. Such a gateway is recognised by the ROBLOX_FORGE_ROOT it is given, or
+    rb_* tools were reachable. Such a gateway is recognised by the ROBLOX_FORGE_ROOT it is given, or
     by launching a RobloxForge `mcp_server/server.py`. Read-only: the config is never written here.
     """
-    try:
-        with open(cfg_file, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    tables = [data.get("mcpServers")]
-    tables += [p.get("mcpServers") for p in (data.get("projects") or {}).values() if isinstance(p, dict)]
+    data = _claude_config(cfg_file)
+    tables = [_table(data, "mcpServers")]
+    tables += [_table(p, "mcpServers") for p in _table(data, "projects").values()]
     for table in tables:
-        if not isinstance(table, dict):
-            continue
         for name, cfg in table.items():
             if name == FORGE_SERVER or not isinstance(cfg, dict):
                 continue
             env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
-            argv = " ".join(str(a) for a in [cfg.get("command") or ""] + list(cfg.get("args") or []))
-            if "ROBLOX_FORGE_ROOT" in env or "mcp_server/server.py" in argv.replace("\\", "/"):
+            if "ROBLOX_FORGE_ROOT" in env or "mcp_server/server.py" in " ".join(_argv(cfg)).replace("\\", "/"):
                 return name
     return None
 
@@ -352,87 +411,82 @@ def _claude_disable_everywhere(cfg_file):
     return n
 
 
-def _codex():
-    cfg_path = os.path.join(os.path.expanduser("~"), ".codex", "config.toml")
+def _toml_agent(name, turn_on):
+    """An agent that keeps its servers as [mcp_servers.NAME] tables in ~/.<name>/config.toml."""
+    cfg = os.path.join(os.path.expanduser("~"), "." + name, "config.toml")
 
     def installed():
         # The agent creates this folder on first run; no folder means no agent to wire.
-        return os.path.isdir(os.path.dirname(cfg_path))
+        return os.path.isdir(os.path.dirname(cfg))
 
-    def status(cfg=None):
-        cfg = cfg or cfg_path
-        if not os.path.isfile(cfg):
+    def read():
+        return _toml_read(cfg) if os.path.isfile(cfg) else ("", {})
+
+    def wired(data):
+        # Codex keeps [mcp_servers.NAME.tools.*] approvals; left alone they are a server without a command.
+        return "command" in _table(_table(data, "mcp_servers"), FORGE_SERVER)
+
+    def status():
+        if not installed():
             return None
-        text = open(cfg, encoding="utf-8", errors="replace").read()
-        return {"configured": _mentions(text), "path": cfg}
+        try:
+            data = read()[1]
+        except ForgeError as exc:
+            return {"configured": False, "path": cfg, "note": exc.message, "studio_mcp": None}
+        servers = _table(data, "mcp_servers")
+        out = dict(_studio_mcp(servers), configured=wired(data), path=cfg)
+        if out["configured"]:
+            out["enabled"] = servers[FORGE_SERVER].get("enabled") is not False
+            if not out["enabled"]:
+                out["detail"] = "off by default; to use it: %s" % turn_on
+        elif FORGE_SERVER in servers:
+            out["note"] = "a leftover %s entry has no command; rbforge agent connect %s repairs it" % (
+                FORGE_SERVER, name)
+        return out
 
-    def connect(cfg=None):
-        cfg = cfg or cfg_path
-        st = status(cfg)
-        if st and st["configured"]:
+    def save(text, new, keep, by_hand):
+        """Write `new` when it parses, has our server or not as `keep` says, and changes nothing else."""
+        try:
+            after = _toml_parse(new)
+            safe = wired(after) == keep and (keep or FORGE_SERVER not in _table(after, "mcp_servers")) and \
+                _toml_others(after, FORGE_SERVER) == _toml_others(_toml_parse(text), FORGE_SERVER)
+            why = "the entry is written in a form this command does not edit"
+        except ValueError as exc:
+            safe, why = False, str(exc)
+        if not safe:
+            raise ForgeError("RBF-AGENT-004", "cannot edit %s: %s" % (cfg, why),
+                             hint="nothing was changed; by hand: " + by_hand)
+        _backup(cfg)
+        _atomic_write(cfg, new, newline="")
+
+    def connect():
+        text, data = read()
+        if wired(data):
             return "already configured"
         block = _toml_block(FORGE_SERVER, _forge_argv())
-        _backup(cfg)
-        with open(cfg, "a", encoding="utf-8") as handle:
-            handle.write(block)
-        if _toml_enabled(open(cfg, encoding="utf-8").read(), FORGE_SERVER) is None:
-            raise ForgeError("RBF-AGENT-004",
-                             "wrote %s but the file no longer parses as TOML" % cfg,
-                             hint="restore from the .bak next to it and report this")
-        return ("appended [mcp_servers.%s] (enabled=false) to %s (backup saved); "
-                "flip enabled=true for Roblox sessions" % (FORGE_SERVER, cfg))
+        by_hand = "add this table: " + "; ".join(block.split("\n")[1:-1])
+        if "\r\n" in text:
+            block = block.replace("\n", "\r\n")
+        save(text, _toml_remove(text, FORGE_SERVER) + block, True, by_hand)
+        return "added [mcp_servers.%s] (enabled = false) to %s (backup saved); %s for Roblox sessions" % (
+            FORGE_SERVER, cfg, turn_on)
 
-    def disconnect(cfg=None):
-        cfg = cfg or cfg_path
-        if not os.path.isfile(cfg):
+    def disconnect():
+        text, data = read()
+        if FORGE_SERVER not in _table(data, "mcp_servers"):
             return "nothing to remove"
-        _backup(cfg)
-        text = open(cfg, encoding="utf-8", errors="replace").read()
-        out = _toml_remove(text, FORGE_SERVER)
-        _atomic_write(cfg, out)
-        return "removed robloxforge block from %s (official entries untouched; backup saved)" % cfg
+        save(text, _toml_remove(text, FORGE_SERVER), False, "delete %s under mcp_servers" % FORGE_SERVER)
+        return "removed %s from %s (other entries untouched; backup saved)" % (FORGE_SERVER, cfg)
 
     return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
+
+
+def _codex():
+    return _toml_agent("codex", "set enabled = true")
 
 
 def _grok():
-    cfg_path = os.path.join(os.path.expanduser("~"), ".grok", "config.toml")
-
-    def installed():
-        # The agent creates this folder on first run; no folder means no agent to wire.
-        return os.path.isdir(os.path.dirname(cfg_path))
-
-    def status(cfg=None):
-        cfg = cfg or cfg_path
-        if not os.path.isfile(cfg):
-            return None
-        text = open(cfg, encoding="utf-8", errors="replace").read()
-        present = _toml_enabled(text, FORGE_SERVER) is not None
-        return {"configured": present,
-                "enabled": _toml_enabled(text, FORGE_SERVER),
-                "detail": "off by default; grok mcp enable robloxforge to use"}
-
-    def connect(cfg=None):
-        cfg = cfg or cfg_path
-        st = status(cfg)
-        if st and st["configured"]:
-            return "already configured"
-        _backup(cfg)
-        with open(cfg, "a", encoding="utf-8") as fh:
-            fh.write(_toml_block(FORGE_SERVER, _forge_argv()))
-        return "added [mcp_servers.%s] (enabled=false) to %s" % (FORGE_SERVER, cfg)
-
-    def disconnect(cfg=None):
-        cfg = cfg or cfg_path
-        if not os.path.isfile(cfg):
-            return "nothing to remove"
-        _backup(cfg)
-        text = open(cfg, encoding="utf-8", errors="replace").read()
-        out = _toml_remove(text, FORGE_SERVER)
-        _atomic_write(cfg, out)
-        return "removed robloxforge block from %s (backup saved)" % cfg
-
-    return {"installed": installed, "status": status, "connect": connect, "disconnect": disconnect}
+    return _toml_agent("grok", "grok mcp enable %s" % FORGE_SERVER)
 
 
 def _kimi_config():
@@ -484,9 +538,9 @@ def _kimi():
         try:
             servers = _read_json_config(cfg).get("mcpServers") or {}
         except ForgeError as exc:
-            return {"configured": False, "path": cfg, "note": exc.message}
+            return {"configured": False, "path": cfg, "note": exc.message, "studio_mcp": None}
         entry = servers.get(FORGE_SERVER)
-        out = {"configured": isinstance(entry, dict), "path": cfg}
+        out = dict(_studio_mcp(servers), configured=isinstance(entry, dict), path=cfg)
         if isinstance(entry, dict):
             out["enabled"] = bool(entry.get("enabled", True))
             out["detail"] = "off by default; set \"enabled\": true in %s for Roblox sessions" % cfg
@@ -570,43 +624,33 @@ def status(provider=None):
     return dict(zip(names, entries))
 
 
-def connect(provider):
+def _each(provider, action):
+    """Run one action for each named agent. An agent that is absent or fails never stops the rest:
+    Uninstall.ps1 runs `disconnect all`."""
     results = {}
     for name in _as_names(provider):
         impl = globals()["_%s" % name]()
-        if not impl.get("connect"):
-            results[name] = {"provider": name,
-                             "error": "automatic connect for %r is not supported yet" % name,
-                             "hint": "add the official MCP manually; see README"}
-            continue
         if not impl["installed"]():
-            # Not an error: `all` wires (or un-wires) the agents that exist, and one absent agent
-            # must never stop the rest - Uninstall.ps1 runs `disconnect all`.
             results[name] = {"provider": name, "skipped": "%s is not installed" % name}
             continue
         try:
-            results[name] = {"provider": name, "result": impl["connect"](),
-                             "verify": "restart %s, then run: rbforge doctor" % name}
+            results[name] = {"provider": name, "result": impl[action]()}
         except ForgeError as exc:
             results[name] = exc.to_dict()
+        except OSError as exc:
+            results[name] = ForgeError("RBF-AGENT-004", "cannot write the %s config: %s" % (name, exc),
+                                       hint="close %s, then run the command again" % name).to_dict()
+    return results
+
+
+def connect(provider):
+    results = _each(provider, "connect")
+    for name, entry in results.items():
+        if "result" in entry:
+            entry["verify"] = "restart %s, then run: rbforge doctor" % name
     return results[provider] if isinstance(provider, str) else results
 
 
 def disconnect(provider):
-    results = {}
-    for name in _as_names(provider):
-        impl = globals()["_%s" % name]()
-        if not impl.get("disconnect"):
-            results[name] = {"provider": name,
-                             "error": "disconnect for %r not supported" % name}
-            continue
-        if not impl["installed"]():
-            # Not an error: `all` wires (or un-wires) the agents that exist, and one absent agent
-            # must never stop the rest - Uninstall.ps1 runs `disconnect all`.
-            results[name] = {"provider": name, "skipped": "%s is not installed" % name}
-            continue
-        try:
-            results[name] = {"provider": name, "result": impl["disconnect"]()}
-        except ForgeError as exc:
-            results[name] = exc.to_dict()
+    results = _each(provider, "disconnect")
     return results[provider] if isinstance(provider, str) else results

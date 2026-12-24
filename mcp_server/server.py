@@ -39,8 +39,8 @@ SERVER_INFO = {"name": "robloxforge", "version": _forge_version}
 INSTRUCTIONS = (
     "RobloxForge plans, checks and verifies Roblox work; the official Roblox Studio MCP owns the live "
     "place. Start with rb_doctor and rb_capabilities. Run rb_check after every edit batch and before a "
-    "playtest. A claim of 'working' needs rb_collect_evidence then rb_verify_receipt with its "
-    "observation_id. Prefer rb_studio_push over pasting large scripts into execute_luau.")
+    "playtest. A claim of 'working' needs rb_collect_evidence, a look at the image it saved, then "
+    "rb_verify_receipt with its observation_id. Prefer rb_studio_push over pasting large scripts into execute_luau.")
 
 TOOLS = {}
 
@@ -162,8 +162,6 @@ def _sec_review(a):
     "test_attr": {"type": "string", "default": "RbforgeTest"},
     "capture_screenshot": {"type": "boolean", "default": True,
                            "description": "ask Studio for an image; only returned image bytes count"},
-    "screenshots_inspected": {"type": "boolean", "default": False,
-                              "description": "attestation that the captured image was looked at"},
     "untested": {"type": ["string", "array"], "items": {"type": "string"}}}},
       "Ask Studio for the observations a receipt needs and record them. Returns an opaque "
       "observation_id; only ids this tool recorded can produce a verified_playtest receipt.",
@@ -175,7 +173,7 @@ def _collect_evidence(a):
     # to be applied here or the advertised behaviour silently does nothing.
     args.setdefault("capture_screenshot", True)
     result = verification.collect_evidence(**args)
-    shots = [s for s in result.get("screenshots") or [] if s.get("verified_image")]
+    shots = verification.usable_images(result)
     result["capture"] = {
         "requested": bool(args.get("capture_screenshot")),
         "images": len(shots),
@@ -183,6 +181,9 @@ def _collect_evidence(a):
     }
     if result.get("capture_error"):
         result["capture"]["error"] = result["capture_error"]
+    if shots:
+        result["next"] = ("look at %s, then rb_verify_receipt with this observation_id and "
+                          "screenshot_inspected=true" % shots[0]["artifact"])
     return result
 
 
@@ -205,8 +206,8 @@ def _collect_evidence(a):
     "studio_id": {"type": "string", "description": "must match the observing Studio"},
     "console_errors": {"type": "integer", "default": 0},
     "playtest_performed": {"type": "boolean"},
-    "screenshot_captured": {"type": "boolean"},
-    "screenshot_inspected": {"type": "boolean"},
+    "screenshot_inspected": {"type": "boolean", "description":
+                             "true only after you looked at the image the observation saved"},
     "limitations": {"type": ["string", "array"], "items": {"type": "string"}}},
     "required": ["task"]},
       "Record a verification receipt for completed work. Claims alone are UNVERIFIED; a receipt "
@@ -260,7 +261,8 @@ def _assets(a):
     from rbforge import assets
     if a.get("action") == "check":
         if not a.get("path"):
-            return {"error": "check needs a path", "detail": "pass path=<file.glb|file.fbx>"}
+            raise ForgeError("RBF-ARG-001", "assets check needs an export path",
+                             hint="rb_assets {action: check, path: model.glb}")
         return assets.inspect_export(a["path"])
     return assets.status()
 
@@ -282,7 +284,7 @@ def _assets(a):
 def _studio_probe(a):
     from rbforge import probes
     if not a.get("name"):
-        return probes.catalog()
+        return {"probes": probes.brief(), "more": "name=<probe> shows its parameters and code"}
     if a.get("run"):
         from rbforge import live
         return live.run_probe(a["name"], a.get("params") or {}, a.get("datamodel"), a.get("studio_id"))
@@ -327,7 +329,8 @@ def _traps_review(a):
 
 
 def _j(obj):
-    return json.dumps(obj, indent=2, default=str)
+    # Read by a model, not a person: no indentation, and text as it is rather than escaped.
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
 # Inputs are bounded so one hostile or runaway call cannot make the server echo megabytes back.
