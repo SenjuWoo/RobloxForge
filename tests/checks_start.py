@@ -170,15 +170,18 @@ def _():
         plan = planning.plan(request)
         assert plan["kind"] == "game" and "--change" in plan["if_wrong"], request
     # Words that fit both are not guessed at: each reading has its command, and the guides come along.
-    for request in ("speed up your car and race your friends", "improve your kingdom", "the doors stay open after a round ends",
+    for request in ("speed up your car and race your friends", "improve your kingdom", "balance the game",
+                    "upgrade the tycoon", "make the obstacle course harder", "slow down the tower defense", "the doors stay open after a round ends",
                     "stop the zombies from reaching your base", "the timer is stuck at zero", "cops and robbers",
                     "make players fight waves of slimes and level up", "let players drop items", "a ramen shop with pets",
                     "the game freezes when a lot of zombies spawn", "raise a pet dragon", "a hangout with voice chat"):
         got = planning.plan(request)
         assert got["kind"] == "unclear" and "core_loop" not in got and "decide" not in got, (request, got["kind"])
-        assert "plan generic" in got["whole_game"] and "--change" in got["one_change"], got
+        assert got["whole_game"].startswith("rbforge plan ") and "--change" in got["one_change"], got
     assert planning.plan("a ramen shop with pets")["guides"], "the guides do not depend on the reading"
     assert "plan rpg" in planning.plan("add bosses to my rpg")["if_wrong"]
+    for word in ("clicker", "minigames", "td", "round", "horror"):  # a genre alone is a game, not a loop of commands
+        assert planning.plan(word)["kind"] == "game", word
     # Whoever knows better than the words says so.
     code, out, _err = _cli(["plan", "--change", "raise a pet dragon"])
     assert code == 0 and json.loads(out)["kind"] == "feature", out

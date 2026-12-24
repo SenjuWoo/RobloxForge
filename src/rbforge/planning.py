@@ -176,8 +176,10 @@ def reading(request):
     if _CHANGE.match(text) or _COMPLAINT.match(text) or _FAULT.search(text) or _OWN_GAME.search(text):
         return "feature"
     named = any(re.search(r"\b%s\b" % phrase, asked_for) for phrase in _PHRASES)
-    if _WHOLE.match(asked_for) or _WHERE_YOU.match(text) or named:
-        return "game"
+    genre_alone = text in GENRES or (text in _ALIASES and text not in _ARGUMENT_ONLY)
+    if _WHOLE.match(asked_for) or _WHERE_YOU.match(text) or named or genre_alone:
+        # "balance the game", "make the obstacle course harder": "the" may point at a game that exists.
+        return "unclear" if re.search(r"\bthe\b", asked_for) else "game"
     return "feature" if _PART.search(asked_for) else "unclear"
 
 

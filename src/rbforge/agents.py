@@ -156,18 +156,27 @@ def _argv(entry):
 
 
 def _gateway(servers):
-    """Name of a tool gateway among these entries, or None: one server that starts project tools when asked.
+    """(name, carries more) of the entry that makes the forge reachable without its own entry; (None, False) if none.
 
-    It is recognised by the ROBLOX_FORGE_ROOT it is given, or by launching a RobloxForge `mcp_server/server.py`.
-    Behind one, neither this forge's server nor Studio's costs anything in a chat that has no Roblox work.
+    A tool gateway is one server that starts project tools when asked. It is recognised by the ROBLOX_FORGE_ROOT it
+    is given, and Studio's server can sit behind it too, so neither costs anything in a chat without Roblox work. An
+    entry that launches `mcp_server/server.py` is the forge itself under another name and carries nothing else.
     """
+    found = {}
     for name, entry in servers.items():
-        if name == FORGE_SERVER or not isinstance(entry, dict):
+        if name == FORGE_SERVER or not isinstance(entry, dict) or _switched_off(entry):
             continue
-        if "ROBLOX_FORGE_ROOT" in str(entry.get("env") or "") or "ROBLOX_FORGE_ROOT" in str(entry.get("command")) \
-                or "mcp_server/server.py" in " ".join(_argv(entry)).replace("\\", "/"):
-            return name
-    return None
+        if "mcp_server/server.py" in " ".join(_argv(entry)).replace("\\", "/"):
+            found.setdefault(False, name)
+        elif "ROBLOX_FORGE_ROOT" in "%s %s" % (entry.get("env") or "", entry.get("command")):
+            found.setdefault(True, name)
+    return found.get(True in found), True in found
+
+
+def _switched_off(entry):
+    """Hermes entries arrive as YAML text in `command`, the others as parsed tables."""
+    return (entry.get("enabled") is False or entry.get("disabled") is True
+            or re.search(r"(?mi)^\s*enabled:\s*(?:false|no|off)\b", str(entry.get("command"))) is not None)
 
 
 def _studio_mcp(servers):
@@ -182,10 +191,11 @@ def _studio_mcp(servers):
 def _behind(out, gateway):
     """Mark what a gateway makes reachable. What it carries is in its own config, so Studio's server is not
     claimed, and not reported as missing either."""
-    if gateway:
-        out["reachable_via"] = gateway
-        if out["studio_mcp"] is False:
-            out.update(studio_mcp=None, studio_mcp_note="on demand via %s" % gateway)
+    name, carries_more = gateway
+    if name:
+        out["reachable_via"] = name
+        if carries_more and out["studio_mcp"] is False:
+            out.update(studio_mcp=None, studio_mcp_note="on demand via %s" % name)
     return out
 
 
@@ -313,9 +323,7 @@ def _claude():
             if local and not out["studio_mcp"]:
                 out.update(studio_mcp=True, studio_mcp_note="registered in %d project folder(s) only" % local)
         if not out["configured"]:
-            via = _claude_proxy(cfg_file)
-            if via:
-                _behind(out, via)
+            _behind(out, _claude_proxy(cfg_file))
         return out
 
     def connect(_cfg=None):
@@ -394,11 +402,11 @@ def _yaml_servers(text):
 
 
 def _claude_proxy(cfg_file):
-    """Name of the tool gateway in Claude's user or project servers, or None. Read-only."""
+    """`_gateway` over Claude's user and project servers. Read-only."""
     data = _claude_config(cfg_file)
     tables = [_table(data, "mcpServers")]
     tables += [_table(p, "mcpServers") for p in _table(data, "projects").values()]
-    return next(filter(None, map(_gateway, tables)), None)
+    return next((found for found in map(_gateway, tables) if found[0]), (None, False))
 
 
 def _claude_disable_everywhere(cfg_file):

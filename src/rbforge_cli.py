@@ -514,7 +514,8 @@ def _dispatch(args):
             report = mapkit.prove(args.spec, out_path=args.out, res=args.res)
             if not report.get("ok") and not report.get("report"):  # it did not run: the CLI's error envelope
                 no_spec = str(report.get("reason")).startswith("no such spec")
-                report["error"] = {"code": "RBF-ARG-002" if no_spec else "RBF-TOOLS-003",
+                code = "RBF-ARG-002" if no_spec else "RBF-VERIFY-003" if report.get("available") else "RBF-TOOLS-003"
+                report["error"] = {"code": code,
                                    "message": report.get("reason") or "the prover returned nothing",
                                    "hint": "rbforge map status"}
                 if no_spec:

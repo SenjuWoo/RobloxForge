@@ -1991,6 +1991,7 @@ def _():
             else:
                 assert code == 2, (code, report)
                 assert report["ok"] is False and "no report file" in report["reason"], report
+                assert report["error"]["code"] == "RBF-VERIFY-003", "the code's family and the exit code agree"
 
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
@@ -5218,14 +5219,14 @@ def _():
     with tempdir() as d:
         cfg = os.path.join(d, ".claude.json")
         json.dump({"mcpServers": {"gateway": {"command": "gw.exe", "env": {"ROBLOX_FORGE_ROOT": "x"}}}}, open(cfg, "w"))
-        assert agents._claude_proxy(cfg) == "gateway"
+        assert agents._claude_proxy(cfg) == ("gateway", True)
         json.dump({"projects": {"p": {"mcpServers": {"rf2": {"command": "python",
                                                               "args": ["C:\\RF\\mcp_server\\server.py"]}}}}}, open(cfg, "w"))
-        assert agents._claude_proxy(cfg) == "rf2"
+        assert agents._claude_proxy(cfg) == ("rf2", False), "the forge itself: Studio is not behind it"
         json.dump({"mcpServers": {"other": {"command": "npx", "args": ["thing"]}}}, open(cfg, "w"))
-        assert agents._claude_proxy(cfg) is None
+        assert agents._claude_proxy(cfg)[0] is None
         open(cfg, "w").write("{broken")
-        assert agents._claude_proxy(cfg) is None
+        assert agents._claude_proxy(cfg)[0] is None
 
 
 @check("doctor: says 'reachable via <gateway>' and shows each place's cloud or local identity")

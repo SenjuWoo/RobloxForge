@@ -495,7 +495,7 @@ def _luau_lsp_check(root):
                 "detail": "luau-lsp cannot follow requires below a folder whose name has letters outside ASCII (%s); "
                           "check a copy under a plain path%s" % (os.path.abspath(root), "" if not other else
                           ". It also reported %d other type error(s), which may follow from that: %s" % (
-                              len(other), "; ".join("%s %s" % (f[0], f[2]) for f in other[:3])))}
+                              len(other), "; ".join("%s %s" % (f[0], f[2]) for f in other[:20])))}
     blocking = [(loc, kind, msg) for loc, kind, msg in found if kind in ("TypeError", "SyntaxError")]
     lint = [(loc, kind, msg) for loc, kind, msg in found if kind not in ("TypeError", "SyntaxError")]
     if code is None:

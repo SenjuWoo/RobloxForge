@@ -134,7 +134,7 @@ on stdout with a non-zero exit code, including a mistyped command line.
 | Copyable kits | `rbforge templates [name] [--to DIR]`: `qa-minimal`, `dev-bridge`, `balance`, `scale-yard`, `movement-guard` |
 | Live test in Play | `rbforge servertest <file> <attr> [--suite] [--repeat N --restart] [--dm Client]` |
 | Screenshots from named views; save the place when no test state is in it | `rbforge capture --views views.json --out DIR` · `rbforge save` |
-| Playtest `TELEMETRY` console lines to CSV | `rbforge telemetry` |
+| Playtest `TELEMETRY` console lines to CSV | `rbforge telemetry console.txt` · `--live` reads the open Studio |
 | Live run history | `rbforge runs [--test] [--last N] [--text]` |
 | Evidence from Studio, then a receipt | `rbforge evidence [--test FILE [ATTR]] [--project] [--scenario] [--revision]` · `rbforge receipt "<task>" --observation ID --inspected SHA256` |
 | Optional plugins and their free alternatives | `rbforge plugins` |

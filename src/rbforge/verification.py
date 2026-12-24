@@ -198,11 +198,17 @@ def load_observation(obs_id, max_age=OBSERVATION_MAX_AGE):
         return None
     if time.time() - _recorded_at(record) > max_age:
         return None
-    rows = [record.get(field) or [] for field in ("tests", "screenshots")]
-    if not all(isinstance(r, list) and all(isinstance(row, dict) for row in r) for r in rows) \
-            or not isinstance(record.get("console_errors") or 0, int):
-        return None  # edited by hand: it verifies nothing
-    return record
+    return record if _well_formed(record) else None
+
+
+def _well_formed(record):
+    """False for a record somebody edited by hand into a shape no collection writes: it verifies nothing."""
+    shapes = {"tests": list, "screenshots": list, "untested": (list, str), "console_errors": int, "capture_error": str}
+    if any(record.get(field) is not None and not isinstance(record[field], kind) for field, kind in shapes.items()):
+        return False
+    shots = record.get("screenshots") or []
+    return (all(isinstance(row, dict) for row in shots + (record.get("tests") or []))
+            and all(isinstance(s.get(key), str) for s in shots if s.get("verified_image") for key in ("artifact", "sha256")))
 
 
 # Console classification over the shapes Studio actually prints:
