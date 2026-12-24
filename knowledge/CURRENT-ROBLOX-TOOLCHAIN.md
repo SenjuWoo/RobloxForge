@@ -1,7 +1,7 @@
 # Current Roblox toolchain snapshot — verified 2026-12-17 against upstream releases
 
-This is a **recommendation snapshot**, not an auto-install list. Pinned form:
-`templates/source-controlled/rokit.toml`.
+This is a **recommendation snapshot**, not an auto-install list. Pinned form: `rokit.toml` at the root of
+the RobloxForge checkout. `rbforge new` writes a project's own from the same pins.
 
 | Tool | Snapshot | Why |
 |---|---:|---|

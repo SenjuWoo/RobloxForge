@@ -1373,17 +1373,17 @@ def _():
     assert "(fetch or download)(url)" in open(mod.__file__, encoding="utf-8").read()
 
 
-@check("pins: the CI lock, rokit.toml and the scaffold's rokit.toml name the same versions")
+@check("pins: the CI lock, rokit.toml and the rokit.toml a new project gets name the same versions")
 def _():
     mod, root = _ci_installer()
     lock = mod.load_lock()
 
-    def pins(path):
-        text = open(path, encoding="utf-8").read()
+    def pins(text):
         return {m.group(1): m.group(2) for m in re.finditer(r'(?m)^([\w-]+)\s*=\s*"[^"@]+@([^"]+)"', text)}
-    ours = pins(os.path.join(root, "rokit.toml"))
-    scaffold = pins(os.path.join(root, "templates", "source-controlled", "rokit.toml"))
-    assert ours and ours == scaffold, "the scaffold pins differ from rokit.toml: %r vs %r" % (scaffold, ours)
+    from rbforge import scaffold
+    ours = pins(open(os.path.join(root, "rokit.toml"), encoding="utf-8").read())
+    project = pins(scaffold._rokit())
+    assert project and project == {name: ours[name] for name in project}, (project, ours)
     assert sorted(lock) == ["luau-lsp", "lune", "selene", "stylua"], sorted(lock)
     for name, tool in lock.items():
         assert tool["version"] == ours[name], "%s: lock %s, rokit.toml %s" % (name, tool["version"], ours[name])
@@ -5516,7 +5516,6 @@ def _():
         assert ":Kick(" in data and "BindToClose" in data and "UpdateAsync" in data and "IsStudio()" in data
         main = read("src/server/Main.server.luau")
         assert "GetPlayers()" in main and 'SetAttribute("ServerReady", true)' in main
-        assert "gameProcessed" in read("src/client/Main.client.luau")
         # The kit must not trip the lint it ships with.
         found = [f for rel in files if rel.endswith(".luau")
                  for f in traps.scan_text(rel, read(rel)) if f["severity"] != "info"]

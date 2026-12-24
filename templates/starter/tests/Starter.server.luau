@@ -4,14 +4,22 @@
 --   rbforge servertest tests/Starter.server.luau --ready workspace.ServerReady=true
 --
 -- It reports through an attribute; a test that only returns a value reports nothing.
+-- It plays on the tester's own profile, so it sets the state it needs and puts the old state back:
+-- the next run, and the next Play session, start from what the tester had.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local function report(ok: boolean, detail: string)
 	script:SetAttribute("RbforgeTest", (if ok then "PASS " else "FAIL ") .. detail)
 end
 
+local restore: () -> () = function() end -- set once there is something to put back
+
 local ok, err = pcall(function()
+	local shared = (ReplicatedStorage :: any).Shared
+	local Config = require(shared.Config) :: any
+	local Rules = require(shared.Rules) :: any
 	local services = (ServerScriptService :: any).Server.Services
 	local GameService = require(services.GameService) :: any
 	local DataService = require(services.DataService) :: any
@@ -28,10 +36,17 @@ local ok, err = pcall(function()
 	assert(profile, "a Ready player must have a profile")
 	assert(player:GetAttribute("Coins") == profile.Coins, "the Coins attribute must mirror the profile")
 
+	local coins, level = profile.Coins, profile.Upgrades.Power
+	restore = function()
+		profile.Coins, profile.Upgrades.Power = coins, level
+		DataService.markDirty(player) -- an autosave may have written the test's values
+		GameService.playerAdded(player) -- publishes the attributes again
+	end
+
 	task.wait(1) -- let the rate limiter's bucket refill fully
-	local before = profile.Coins
+	profile.Coins, profile.Upgrades.Power = 0, 0
 	assert(GameService.doAction(player) == true, "one action must be accepted")
-	assert(profile.Coins > before, "an accepted action must add coins")
+	assert(profile.Coins > 0, "an accepted action must add coins")
 	assert(player:GetAttribute("Coins") == profile.Coins, "the attribute must follow the profile")
 
 	local accepted = 0
@@ -54,14 +69,16 @@ local ok, err = pcall(function()
 	assert(GameService.buyUpgrade(player, 12345) == false, "a non-string upgrade id is refused")
 	assert(GameService.buyUpgrade(player, { "Power" }) == false, "a table upgrade id is refused")
 
-	profile.Coins = 0
+	local power = Config.Upgrades.Power
+	local price = Rules.upgradeCost(power.BaseCost, power.Growth, 0)
+	profile.Coins = price - 1
 	local poorOk, poorWhy = GameService.buyUpgrade(player, "Power")
-	assert(poorOk == false and poorWhy == "cannot afford", `an upgrade is refused without the coins ({poorWhy})`)
-	profile.Coins = 25
-	local level = profile.Upgrades.Power or 0
+	assert(poorOk == false and poorWhy == "cannot afford", `one coin short is refused ({poorWhy})`)
+	profile.Coins = price
 	assert(GameService.buyUpgrade(player, "Power") == true, "an affordable upgrade is bought")
-	assert(profile.Upgrades.Power == level + 1, "the level rises by exactly one")
+	assert(profile.Upgrades.Power == 1, "the level rises by exactly one")
 	assert(profile.Coins == 0, "the price is deducted exactly once")
 end)
 
+restore()
 report(ok, if ok then "starter loop: action, rate limit, validation, purchase" else tostring(err))

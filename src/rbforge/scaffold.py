@@ -74,10 +74,11 @@ def _rokit():
                          hint="restore rokit.toml from the RobloxForge release")
     return _ROKIT_HEAD + "".join("%s = %s\n" % (t, pins[t]) for t in _ROKIT_TOOLS)
 
+# No `aliases`: Roblox resolves a string require only from ./ ../ @self/ and @game/, while luau-lsp and Lune
+# honour an alias, so code using one passes every offline check and has no module to load in the engine.
 _LUAURC = """{
   "languageMode": "strict",
-  "lint": { "*": true },
-  "aliases": { "Shared": "src/shared" }
+  "lint": { "*": true }
 }
 """
 
@@ -202,11 +203,72 @@ def _kit_file(kit, rel):
         return fh.read()
 
 
-def scaffold(path, genre="generic"):
+# What shows that a folder already holds a game: the starter would add a second entry script and a second
+# Rojo map to it, under names that need not collide with anything.
+_GAME_FILES = (".project.json", ".luau", ".lua", ".rbxl", ".rbxlx")
+
+
+def _game_file(path):
+    """The first file that shows a game lives in `path`, else None. Folders whose name starts with a dot
+    (.git, .claude, .vscode) are tool state: an agent's installed skills hold .luau files too."""
+    for base, dirs, names in os.walk(path):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(names):
+            if name.lower().endswith(_GAME_FILES):
+                return os.path.relpath(os.path.join(base, name), path).replace(os.sep, "/")
+    return None
+
+
+def _in_the_way(path, rels):
+    """What already stands where one of `rels` has to go: the file itself, or a file named like its folder."""
+    taken = set()
+    for rel in rels:
+        parts = rel.split("/")
+        for n in range(1, len(parts) + 1):
+            full = os.path.join(path, *parts[:n])
+            if os.path.lexists(full) and (n == len(parts) or not os.path.isdir(full)):
+                taken.add("/".join(parts[:n]))
+                break
+    return sorted(taken)
+
+
+def _check_target(path, rels):
+    """Refuse before the first write, so a refused scaffold leaves the folder as it was."""
+    if not os.path.lexists(path):
+        return
+    if not os.path.isdir(path):
+        raise ForgeError("RBF-ARG-002", "not a folder: %r" % path, hint="name a folder, new or without a game in it")
+    game = _game_file(path)
+    if game:
+        raise ForgeError("RBF-ARG-002", "%r already holds a game (%s)" % (path, game),
+                         hint=('rbforge audit "%s"' if " " in path else "rbforge audit %s") % path)
+    taken = _in_the_way(path, rels)
+    if taken:
+        raise ForgeError("RBF-ARG-002", "%r already has files the starter writes: %s" % (path, ", ".join(taken)),
+                         hint="move them out of the way, or choose another folder")
+
+
+def _extend_gitignore(full):
+    """Append the starter's patterns a user's .gitignore lacks; returns them. A line that un-ignores a
+    pattern (`!*.rbxl`) is the user's decision and stays the last word."""
+    with open(full, "rb") as fh:
+        old = fh.read()
+    have = {line.strip() for line in old.decode("utf-8-sig", "replace").splitlines()}
+    missing = [line for line in _GITIGNORE.splitlines()
+               if line and not line.startswith("#") and line not in have and "!" + line not in have]
+    if missing:
+        eol = b"\r\n" if b"\r\n" in old else b"\n"
+        lines = ["# Build output and editor state (rbforge)"] + missing
+        with open(full, "ab") as fh:
+            fh.write((b"" if not old or old.endswith(b"\n") else eol)
+                     + b"".join(line.encode("ascii") + eol for line in lines))
+    return missing
+
+
+def scaffold(path, genre="generic", reserve=()):
+    """Write the starter kit into `path`: a new folder, or one that holds no game yet (a fresh repository,
+    an agent's own files). `reserve` names files the caller writes next, so they are checked for as well."""
     genre = planning.resolve(genre)
-    if os.path.isdir(path) and os.listdir(path):
-        raise ForgeError("RBF-ARG-002", "target not empty: %r" % path,
-                         hint="scaffold into a fresh directory")
     files = {rel: text for rel, text in _starter_files()}
     files.update({
         "VERIFY.md": _CHECKLIST,
@@ -222,29 +284,36 @@ def scaffold(path, genre="generic"):
         "default.project.json": _PROJECT,
         "dev.project.json": _DEV_PROJECT,
     })
+    result = {"path": os.path.abspath(path), "genre": genre}
+    gitignore = os.path.join(path, ".gitignore")
+    if os.path.isfile(gitignore):
+        del files[".gitignore"]
+    _check_target(path, list(files) + list(reserve))
+    if ".gitignore" not in files:
+        result["gitignore"] = {"kept": True, "added": _extend_gitignore(gitignore)}
     for rel, content in files.items():
         full = os.path.join(path, *rel.split("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
         with open(full, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(content.replace("{genre}", genre))
-    return {"path": os.path.abspath(path), "genre": genre,
-            "files": sorted(files),
-            "next": "rbforge check <path>, then put it in a place and run the live server test (VERIFY.md)"}
+    result.update(files=sorted(files),
+                  next="rbforge check <path>, then put it in a place and run the live server test (VERIFY.md)")
+    return result
 
 
-def new_project(path, genre="generic", premise=""):
+def new_project(path, genre=None, premise=""):
     """One entry point for "make me a game": scaffold + slice plan + next steps.
 
     A user with no Roblox experience cannot sequence scaffold -> plan -> gate ->
     playtest. This does the first three and returns an ordered list of what the
     agent should do next, so the first session starts with intent instead of
-    setup.
+    setup. Without `genre` the premise names it, as in `rbforge plan`.
     """
     from . import optimize
 
-    genre = planning.resolve(genre)
-    result = scaffold(path, genre)
-    plan = planning.vertical_slice(genre, premise or "a first playable slice")
+    genre, source = (planning.resolve(genre), "named") if genre else planning.read_genre(premise)
+    result = scaffold(path, genre, reserve=("PLAN.md",))
+    plan = planning.vertical_slice(genre, premise or "a first playable slice", source)
     # A new project starts small: the profile is computed from the real source, so it reports
     # level A only and says so instead of attaching a pipeline nobody needs yet.
     guidance = optimize.profile(path, premise or genre)
@@ -252,8 +321,12 @@ def new_project(path, genre="generic", premise=""):
     lines = [
         "# Plan: %s" % (premise or "first slice"),
         "",
-        "Genre: %s. Built by RobloxForge; read this before touching the place." % genre,
+        "Genre: %s (%s). Built by RobloxForge; read this before touching the place." % (genre, source),
         "",
+    ]
+    if "note" in plan:
+        lines += [plan["note"], ""]
+    lines += [
         "## What already works",
         "The scaffold is a running loop, not a stub: a service loader, named remotes, a rate limiter, safe",
         "load/save, a HUD and tests (see VERIFY.md). Replace the sample action in",
@@ -283,6 +356,13 @@ def new_project(path, genre="generic", premise=""):
         "## After the loop",
         "- [ ] (one row per system, map, screen or feature the scope names; prove each one in Studio)",
         "",
+        "Often next: %s." % plan["after_the_loop"],
+        "",
+    ]
+    if plan["guides"]:
+        lines += ["Guides for what the premise names (`specialists/` in the roblox-game-development skill):", ""]
+        lines += ["- %s: %s" % (", ".join(g["for"]), g["guide"]) for g in plan["guides"]] + [""]
+    lines += [
         plan["anti_pattern"],
         "",
         "## Optimization (recheck when a new system lands)",
@@ -302,11 +382,12 @@ def new_project(path, genre="generic", premise=""):
     with open(plan_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
 
-    return {
+    result.update({
         "optimization": guidance,
-        "path": result["path"],
-        "genre": genre,
-        "files": result["files"] + [os.path.relpath(plan_path, path).replace(os.sep, "/")],
+        "genre_source": source,
+        "recipe": plan["recipe"],
+        "guides": plan["guides"],
+        "files": result["files"] + ["PLAN.md"],
         "plan": plan_path,
         "next_steps": [
             "Open Roblox Studio -> New -> Baseplate (leave it open).",
@@ -318,4 +399,8 @@ def new_project(path, genre="generic", premise=""):
             "Build PLAN.md's loop by changing the working starter loop, playtest it, then build the rest of the scope.",
         ],
         "free": "No purchase is needed for any step. See references/free-stack.md.",
-    }
+    })
+    if "note" in plan:
+        result["note"] = plan["note"]
+    del result["next"]  # next_steps says it in order
+    return result

@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,6 +16,13 @@ local player = Players.LocalPlayer
 local doAction = Net.event("DoAction")
 local buyUpgrade = Net.event("BuyUpgrade")
 
+-- The action's key per device; touch uses the button on screen. E and ButtonX are also what a
+-- ProximityPrompt listens to by default, so pick other keys once the game has prompts.
+local ACTION_KEYS: { [Enum.PreferredInput]: Enum.KeyCode } = {
+	[Enum.PreferredInput.KeyboardAndMouse] = Enum.KeyCode.E,
+	[Enum.PreferredInput.Gamepad] = Enum.KeyCode.ButtonX,
+}
+
 -- ---- HUD --------------------------------------------------------------------------------------
 -- Built once. ResetOnSpawn = false, or the HUD is destroyed and rebuilt on every death.
 local gui = Instance.new("ScreenGui")
@@ -25,7 +33,7 @@ local panel = Instance.new("Frame")
 panel.Name = "Panel"
 panel.AnchorPoint = Vector2.new(0.5, 1)
 panel.Position = UDim2.new(0.5, 0, 1, -24) -- bottom centre: clear of the top bar and the thumbstick
-panel.Size = UDim2.fromOffset(320, 132)
+panel.Size = UDim2.new(1, -32, 0, 132) -- 16 px of margin on a phone in portrait; capped below
 panel.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 panel.BackgroundTransparency = 0.2
 panel.BorderSizePixel = 0
@@ -38,9 +46,9 @@ layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 layout.VerticalAlignment = Enum.VerticalAlignment.Center
 layout.Parent = panel
 
--- Keeps the panel usable on a phone in portrait instead of running off both edges.
+-- The panel follows the screen's width on a phone and stops growing here on anything wider.
 local limit = Instance.new("UISizeConstraint")
-limit.MaxSize = Vector2.new(360, 160)
+limit.MaxSize = Vector2.new(360, math.huge)
 limit.Parent = panel
 
 local function label(name: string, order: number): TextLabel
@@ -81,11 +89,17 @@ gui.Parent = player:WaitForChild("PlayerGui")
 -- ---- state -> screen --------------------------------------------------------------------------
 local power = Config.Upgrades.Power
 
+-- "  [E]" for the device in the player's hands, in their keyboard layout; nothing on touch.
+local function keyHint(): string
+	local key = ACTION_KEYS[UserInputService.PreferredInput]
+	return if key then `  [{UserInputService:GetStringForKeyCode(key)}]` else ""
+end
+
 local function render()
 	local coins = (player:GetAttribute("Coins") :: number?) or 0
 	local level = (player:GetAttribute("Power") :: number?) or 0
 	coinsLabel.Text = `Coins: {coins}`
-	actionButton.Text = `Collect +{Rules.rewardFor(Config.BaseReward, level)}  [E]`
+	actionButton.Text = `Collect +{Rules.rewardFor(Config.BaseReward, level)}{keyHint()}`
 	if level >= power.MaxLevel then
 		upgradeButton.Text = "Power: MAX"
 	else
@@ -96,22 +110,48 @@ end
 
 player:GetAttributeChangedSignal("Coins"):Connect(render)
 player:GetAttributeChangedSignal("Power"):Connect(render)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(render)
 render()
 
 -- ---- input -> intent --------------------------------------------------------------------------
--- Activated fires for mouse, touch and gamepad alike; MouseButton1Click does not.
-actionButton.Activated:Connect(function()
-	doAction:FireServer()
-end)
-upgradeButton.Activated:Connect(function()
-	buyUpgrade:FireServer("Power")
-end)
+-- One InputAction, one binding per way to press it: key, gamepad button and on-screen button end in the
+-- same Pressed, once per press. Do not also connect actionButton.Activated. A menu that should stop the
+-- game's controls sets playContext.Enabled = false while it is open.
+local playContext = Instance.new("InputContext")
+playContext.Name = "PlayContext"
 
-UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	if gameProcessed then
-		return -- the player is typing in chat or pressing a button
-	end
-	if input.KeyCode == Enum.KeyCode.E then
+local action = Instance.new("InputAction")
+action.Name = "DoAction"
+action.Type = Enum.InputActionType.Bool
+action.Parent = playContext
+
+for device, key in ACTION_KEYS do
+	local binding = Instance.new("InputBinding")
+	binding.Name = device.Name
+	binding.KeyCode = key
+	binding.Parent = action
+end
+local onScreen = Instance.new("InputBinding")
+onScreen.Name = "OnScreenButton"
+onScreen.UIButton = actionButton
+onScreen.Parent = action
+playContext.Parent = player:WaitForChild("PlayerScripts")
+
+-- An "e" typed into a text box is not a press. The default chat bar belongs to Roblox, not to this
+-- game's UI, and reports its own focus.
+local function isTyping(): boolean
+	local chatBar = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	return UserInputService:GetFocusedTextBox() ~= nil or (chatBar ~= nil and chatBar.IsFocused)
+end
+
+action.Pressed:Connect(function()
+	if not isTyping() then
 		doAction:FireServer()
 	end
+end)
+
+-- A plain button needs no action. Activated fires for mouse, touch and gamepad alike;
+-- MouseButton1Click does not.
+upgradeButton.Activated:Connect(function()
+	buyUpgrade:FireServer("Power")
 end)

@@ -177,14 +177,13 @@ def build_parser():
 
     p_new = sub.add_parser("new", help="scaffold + slice plan + next steps in one go")
     p_new.add_argument("path")
-    p_new.add_argument("--genre", default="generic",
-                       choices=GENRES)
+    p_new.add_argument("--genre", choices=GENRES, help="default: read from the premise, else generic")
     p_new.add_argument("--premise", default="", help="one sentence: what the game is")
 
-    p_plan = sub.add_parser("plan", help="vertical-slice plan for a premise: `plan <genre> <premise>` or plain words")
-    p_plan.add_argument("words", nargs="+", metavar="genre premise",
-                        help=f"a genre ({', '.join(GENRES[:6])}, ...) then the premise, or one plain-language request "
-                             "(the genre is read from its words, else generic)")
+    p_plan = sub.add_parser("plan", help="what to build first: a game's first slice, or the guides for one change")
+    p_plan.add_argument("words", nargs="+", metavar="request",
+                        help='plain words ("a horror game in a mall", "add a leaderboard"), or a genre and a quoted '
+                             f'premise; genres: {", ".join(GENRES)}')
 
     p_audit = sub.add_parser("audit", help="ranked health report for an existing project: what to fix first")
     p_audit.add_argument("path", nargs="?", default=".")
@@ -578,13 +577,14 @@ def _dispatch(args):
 
     if args.cmd == "plan":
         from rbforge import planning
-        words = list(args.words)
-        if len(words) > 1 and words[0] in GENRES:
-            genre, premise = words[0], " ".join(words[1:])
-        else:  # one plain request, as agents send it
-            premise = " ".join(words)
-            genre = planning.genre_of(premise)
-        _emit(planning.vertical_slice(genre, premise))
+        genre, request = None, " ".join(args.words)
+        # `plan <genre> "<premise>"`. A sentence sent without quotes also starts with some word, and that is
+        # a genre argument only when it is a genre's own name: `plan story driven rpg` planned a horror game.
+        first, rest = args.words[0].lower(), args.words[1:]
+        if (first in GENRES and len(rest) == 1 and " " in rest[0]) or (
+                first in planning.GENRES and planning.genre_of(request) == "generic"):
+            genre, request = first, " ".join(rest) or request
+        _emit(planning.plan(request, genre))
         return ExitCode.OK
 
     if args.cmd == "audit":

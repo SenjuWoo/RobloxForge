@@ -30,11 +30,11 @@ Treat these as a snapshot; verify before pinning a new project.
 - wally-package-types 1.7.0
 - run-in-roblox 0.3.0
 
-Pinned form for a project lives in `templates/source-controlled/rokit.toml`
-(`rokit install` reads it). Copy it, do not hand-edit versions from memory.
+Pinned form: the root `rokit.toml` of the Forge checkout (`rokit install` reads it). `rbforge new`
+writes a project's `rokit.toml` from the same pins; for an existing project copy the lines you need
+instead of typing versions from memory.
 
-The Forge checkout pins the same set at its own root `rokit.toml` and can
-install it with `tools/install-toolchain.ps1` (or `Install.ps1 -Toolchain`).
+The Forge checkout installs its set with `tools/install-toolchain.ps1` (or `Install.ps1 -Toolchain`).
 That also adds a global rokit manifest, so the tools resolve in *any*
 directory — `rbforge check` runs in a fixture dir, not a project dir, and a
 bare shim with no manifest errors instead of skipping.

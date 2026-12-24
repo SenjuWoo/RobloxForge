@@ -83,7 +83,7 @@ def payload():
     """The forge's own files: is this install whole? Reads the checkout only, never Studio."""
     from . import paths, skills
     wanted = ["mcp_server/server.py", "rokit.toml", "templates/probes", "templates/kits",
-              "templates/starter", "templates/source-controlled", "templates/studio", "templates/genre"]
+              "templates/starter", "templates/studio", "templates/genre"]
     wanted += ["skills/%s/SKILL.md" % name for name in skills.OUR_SKILLS]
     missing = [rel for rel in wanted if not os.path.exists(os.path.join(paths.REPO_ROOT, *rel.split("/")))]
     from . import msix
