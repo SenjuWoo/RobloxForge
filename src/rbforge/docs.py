@@ -777,6 +777,11 @@ def _find_page(root, name):
             full = os.path.normpath(os.path.join(base, tail))
             if full.startswith(inside) and os.path.isfile(full):
                 return full
+    if re.fullmatch(r"\w+", name):  # a bare API name: BasePart, Color3, task
+        for kind in ("classes", "datatypes", "enums", "libraries", "globals"):
+            full = os.path.join(root, CONTENT_SUBDIR, "reference", "engine", kind, name + ".yaml")
+            if os.path.isfile(full):
+                return full
     return None
 
 

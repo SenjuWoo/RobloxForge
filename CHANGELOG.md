@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.28.0 - 2026-12-24
+
+A full review of the forge: every command, rule, probe and guide was read against the current engine
+reference, and what was wrong, narrow or written around an older model is fixed. Studio-side changes are
+proven on doubles, under Lune and against real Rojo, not yet in a live Studio; the README status says which.
+
+### Added
+- `rbforge evidence` and `rbforge receipt`: the top proof level can be reached from the command line. You
+  confirm the screenshot after looking at it, by its sha256. A blank screenshot does not count.
+- `rbforge plan "add a leaderboard"` answers as one change to an existing game: which guides to read, what
+  to decide, what to prove. It used to return a design for a whole game.
+- Kit `movement-guard`: a server check for teleporting and speeding that puts a refused body back at its last
+  clean position, with a spec that fails on the obvious version.
+- Trap T047: a scripted camera that moves without `Camera.Focus`, so lamps far from the old focus go dark.
+- `rbforge doctor` shows per agent whether Studio's own MCP server is registered, and whether the Roblox type
+  definitions are ready.
+- `rbforge docs read BasePart` takes a bare API name or a page URL, reads whole pages with `--max-chars` and
+  `--offset`, and starts at a member's declaration with `--around`. `docs search` finds the class that declares
+  an inherited member (`Part.Touched`), constructors and constants.
+- Guides: launch requirements (content ratings, reaching players under 16), TestService and Studio's command
+  line, Studio MCP permissions, `BindReceiptHandler`, Robux transfers and Creator Rewards, journey events, a rim
+  test for rocks and trees on slopes, painted faces on dynamic heads, claims a server should not take from a client.
+
+### Fixed
+- `rbforge save` reported success whatever Studio answered. It now succeeds only when Studio says the place is
+  saved, and refuses while the `hide` probe holds a piece.
+- `rbforge push` puts files where Rojo puts them: Wally packages with dots in their folder names, nested projects,
+  ignored paths, run contexts, project files with comments. A folder that became `init.luau` keeps its children,
+  and every file that did not land says why.
+- `rbforge probe NAME --run` read the Edit place during a playtest without saying so. It reads the running game.
+- Runs are no longer cut by Studio's call limit: `exec --timeout` works, and `servertest` above 240 seconds is
+  split into short calls so its Script is always removed.
+- Probes: `sound-audit` waits for slow sounds, covers `AudioPlayer` and ids in scripts, and names refused, silent
+  and muted ones; `world-audit` ignores trigger volumes; `walk-sweep` takes slopes and water into account;
+  `wall-sweep` and `box-scan` judge turned parts; `ui-audit` and `device-layout` skip closed menus and find cut-off
+  elements; `restore` no longer loses a piece; `capture-quality` can restore the level after Play.
+- `rbforge check` said "Clean" over high-severity trap leads. It now lists them in one warning, prints one line per
+  kind of warning (`--full` for all), and no longer calls `@lune/` scripts, Jest specs, `require(assetId)`,
+  commented project files or unchosen formatting a defect. Dot folders are not the game.
+- Trap lint, review and audit: `pcall(store:GetAsync(key))` is caught, retry helpers and promises count as guards,
+  current `...Async` names are covered, named handlers and `OnServerInvoke` are read. HUD code, comments and
+  throttled sends are no longer reported.
+- The raw DataStore sample could lock a player out for ten minutes when they left while loading or during an
+  autosave.
+- Guides named members that do not exist, taught an old Character Controller Library API, called Tools supported
+  under server authority, and gave wrong limits for MemoryStore, Quick Words, SLIM and images. The deprecation map is
+  compared with the engine reference by script. The shot samples send the aim point, not a camera direction.
+- `rbforge new` works in a folder that has a repository, a README or agent files but no game, reads the genre from
+  the premise, and declares no require alias the engine cannot resolve. The starter's live test passes on every run
+  and gives saved coins back; its action works with keyboard, gamepad and touch.
+- Codex could fail to start after `agent disconnect`; a comment could count as wiring; failed wiring and blocked skill
+  installs exited 0. `doctor --no-probe` reported Studio's MCP as failed.
+- `Install.ps1 -Toolchain` needed Rust. It downloads a pinned rokit, checks its sha256 and fetches the type
+  definitions. The `rbforge` launcher works where Python is only `python3`.
+
+### Changed
+- Guides state engine facts, options and traps. Fixed step orders, counts and one game's taste are gone, and an
+  agent no longer stops after each phase to wait for the owner's play, which stays the final acceptance.
+- The router skill has a row for every common request, names CLI commands that work in a default install, and is
+  shorter. Install text says plainly that `agent connect` wires the forge's own server; Studio's is connected in Studio.
+- The benchmark that gates 1.0.0 compares finished games for the model in real use; it no longer scores steps.
+- The genre plans live in `templates/genre/` only. `docs/roblox-briefs/` is generated from `skills/`.
+- MCP: compact results; `rb_vertical_slice_plan` needs only the request; `rb_docs_read` takes `offset`; the inputs
+  `screenshots_inspected` (collect) and `screenshot_captured` (receipt) are gone.
+- Removed `templates/source-controlled/` and an outdated list of Roblox's built-in skills.
+
 ## 0.27.2 - 2026-12-23
 
 Corrects the terrain formula in the guides and adds engine facts measured in live projects. Skills and
@@ -380,7 +446,7 @@ Toolchain pins moved to the current upstream releases; no behaviour change.
 
 ## 0.23.0 - 2026-11-26
 
-Long live runs, from a production project's field notes (one Studio instance, 35 live suites): a full
+Long live runs in one Studio instance: a full
 manifest outlives an agent's tool call, a merge during a run changed what it tested, and a script that
 returns nothing looked like a broken `exec`. Notes already covered by 0.22.x (streaks with Play
 restarts, nested worktrees left out of the gate) are cited, not rebuilt.
@@ -423,9 +489,9 @@ restarts, nested worktrees left out of the gate) are cited, not rebuilt.
 
 ## 0.22.1 - 2026-11-25
 
-The gate judged copies of the project as the project. Two field reports from a production project: a
-git worktree under `.claude/worktrees/` added 208 "Unknown require" type errors, and a vendored
-`ServerPackages/ProfileStore.luau` added 89 luau-lsp errors and a StyLua diff. Rung 3 already skipped
+The gate judged copies of the project as the project. Two field reports: a git worktree under
+`.claude/worktrees/` added "Unknown require" type errors, and a vendored package under `ServerPackages/`
+added luau-lsp errors and a StyLua diff. Rung 3 already skipped
 vendored and git-ignored files; rung 1 did not.
 
 ### Fixed
@@ -452,9 +518,9 @@ vendored and git-ignored files; rung 1 did not.
 
 ## 0.22.0 - 2026-11-24
 
-Closing a live gate on a streak, with the evidence of every failure kept. A production project spent
-whole sessions restarting Play by hand for "three passes in a row", counting runs in its head, and
-losing the reason for a failure when Play stopped. The forge now owns that loop. The Studio MCP surface
+Closing a live gate on a streak, with the evidence of every failure kept. Restarting Play by hand for
+"three passes in a row" loses count, and the reason for a failure goes when Play stops. The forge now
+owns that loop. The Studio MCP surface
 moved again (41 tools, two renamed) and the knowledge follows it.
 
 ### Added
@@ -474,7 +540,7 @@ moved again (41 tools, two renamed) and the knowledge follows it.
 - `rbforge --version`.
 - Starter kit: every refusal in `GameService` names its reason (`false, why`), and in Studio leaves it on
   the player as `LastRefusal`; the starter's live test asserts both.
-- `testing-debugging.md`: streaks, flake numbers and failure context; what a bot-driven boss suite taught
+- `testing-debugging.md`: streaks, flake numbers and failure context; what bot-driven suites need
   (refusal reasons, oracles that match the design, fixtures that rebuild the world a player would have,
   bot navigation hygiene, a tuning budget). `debugging-playbook.md`: three symptom rows.
   `sharp-edges.md`: two handlers on one input action both run.
@@ -490,7 +556,7 @@ moved again (41 tools, two renamed) and the knowledge follows it.
 
 ## 0.21.0 - 2026-11-24
 
-Lessons from the second production project's latest work: proving multiplayer, input-driven and
+Lessons from live work: proving multiplayer, input-driven and
 long-timer behaviour inside one Studio window, an active ragdoll on the current avatar joints, state that
 every server shares, and current API facts. Every API member named was re-checked against the
 creator-docs cache; where that project uses a call the reference now marks deprecated, the forge teaches
@@ -518,8 +584,7 @@ the replacement.
 - Trap lint T046 (`docs`): deprecated `AnalyticsService:Fire*` and `InputAction:Fire`.
 
 ### Changed
-- `sharp-edges.md`: the camera-boom entry now also fades the non-collidable canopy it ignores (it still
-  hid the hero); new entries for player-owned physics, input actions that do not walk, a reference named
+- `sharp-edges.md`: the camera-boom entry now also fades the non-collidable canopy it ignores; new entries for player-owned physics, input actions that do not walk, a reference named
   like a function, and selene lagging the engine.
 - The 0.20.0 advice to drive fights through MCP keystrokes is replaced by staging plus a Pilot.
 
@@ -530,7 +595,7 @@ the replacement.
 
 ## 0.20.0 - 2026-11-18
 
-Field lessons from a second, independent production project (an action RPG): engine traps it measured
+Field lessons: engine traps measured
 live, Studio MCP behaviour, a measured mesh pipeline and test patterns. Where its evidence contradicts an
 older first-party tip, the tip now says how to measure instead of naming one answer.
 
@@ -565,8 +630,7 @@ older first-party tip, the tip now says how to measure instead of naming one ans
 
 ## 0.19.0 - 2026-11-17
 
-A knowledge audit. The first-party references grew out of one production project whose core was
-written by a weak model; this release separates engine fact from that project's habits, corrects what
+A knowledge audit. This release separates engine fact from one project's habits, corrects what
 was wrong, and fills the gaps for starting a game and for taking one over.
 
 ### Added
@@ -614,13 +678,13 @@ was wrong, and fills the gaps for starting a game and for taking one over.
   upload" (every asset needs an id), buffer packets and schema compilers as the default for remotes,
   Fusion as the default UI route, a camera `PointLight` for viewmodels, one mesh per rig segment as
   the only import route, "time dilation" and "exactly one source and one sink" in game design.
-- New defaults stated where the old text normalised one project's choices: static worlds are authored
+- New defaults stated where the old text was too narrow: static worlds are authored
   in Edit and saved, not rebuilt by a server script on every start; characters are animated by clips
   through the Animator, with per-frame procedural rigs as a measured exception.
 - The loader sample in `architecture.md` never set its readiness flag, swallowed player-setup errors
   and missed existing characters; it is now the scaffold's loader.
-- Trap lint: T022 fired on any `Clone()` near a camera (5 false positives in one project) and now
-  needs a viewmodel; T025 matched one project's part names and is removed; T004 is `info`.
+- Trap lint: T022 fired on any `Clone()` near a camera and now
+  needs a viewmodel; T025 matched part names and is removed; T004 is `info`.
 - The client-authority review flagged `local coins = player:GetAttribute("Coins")` as a write.
 - A script-created `UIListLayout` sorts by `Name`; documented, and the starter HUD sets `SortOrder`.
 
@@ -1167,9 +1231,8 @@ The typecheck rung finally runs, and optimization advice is chosen instead of re
   disk and every require was unknown. The server template no longer declares an unused handle.
 
 ### Verified
-- On a production game project the rung now runs against 71 files with the cached definitions and reports real
-  errors (e.g. `Viewmodel.luau(169,23): TypeError: Key 'lastYaw' not found`), where yesterday it
-  reported nothing at all.
+- On a real codebase the rung now runs with the cached definitions and reports real type errors, where it
+  reported nothing before.
 
 ## 0.13.13 - 2026-11-06
 
@@ -1685,8 +1748,8 @@ Corrective audit: the gate no longer reports work it did not do.
 ### Added
 - `sightlines-and-openings.md`: **search for the mechanism before you build one** (a project that already animates a
   barrier does not need a second flat door; grep gate/door/shutter/barrier first) and **clamp in the coordinate space
-  you measured in** (world-space builders clamp against `wallX`, not a local constant - the wrong clamp here moved 159
-  parts to the origin and still looked plausible; verify by counting parts either side of the boundary).
+  you measured in** (world-space builders clamp against a world-space bound, not a local constant; verify by counting parts
+  either side of the boundary).
 
 ## 0.11.4 - 2026-11-05
 
@@ -1764,8 +1827,8 @@ Diagnosis stops being improvised.
 - `sharp-edges.md`: replaced "blind a screen" with the ClipsDescendants trap, AlwaysOnTop note, query-skip note.
 
 ### Added
-- `ui-craft.md`: helmet-HUD recipe (pane depth, FOV-invariant depth and PixelsPerStud formulas, yaw/pitch-only pane
-  tilt, head-locked sway cap), companion-drone station keyed to the camera, strip-built soft backdrops.
+- `ui-craft.md`: HUD on 3D panes (pane depth, FOV-invariant depth and PixelsPerStud formulas, yaw/pitch-only pane
+  tilt, sway cap), objects that follow the camera, soft backdrops.
 
 ## 0.10.0 - 2026-11-05
 
@@ -1817,7 +1880,7 @@ Two traps that both read as "the build is broken" in a screenshot.
   panel centre (a wide panel covers a corridor its centre misses), gate it by height or the hole climbs
   ring by ring, trim the panel at the opening instead of deleting it (a deleted panel leaves the shell
   unsealed), carve terrain only where a structure is meant to be open, and flatten terrain in
-  shell-normalised space so an offset dome does not bury itself.
+  shell-normalised space so an offset shell does not bury itself.
 
 
 ## 0.8.0 - 2026-11-05
@@ -1827,17 +1890,15 @@ UI craft: why an agent-built HUD reads as slop, and what to build instead.
 ### Added
 - `references/ui-craft.md`, linked from the router skill. Seven tells a reviewer spots
   immediately (everything is a rounded rectangle, default fonts, centre-stacked composition,
-  rainbow gradients, emoji icons, uniform spacing, fake progress), the build rules that produced
-  a HUD the owner accepted (legibility by text stroke instead of boxes, strip-built backdrops
-  with a 2D falloff, small-scale furniture like bearing ticks and per-round ticks, 150-250 ms
-  eased motion, three sizes and two weights, 1080p layout plus UIScale, ScreenGui vs 3D visor
-  panes, only expose what the server can do), a slop check to run before claiming done, and how
+  rainbow gradients, emoji icons, uniform spacing, fake progress), build rules (legibility by text
+  stroke, soft backdrops, eased motion, 1080p layout plus UIScale, ScreenGui vs 3D panes, only
+  expose what the server can do), a check to run before claiming done, and how
   to read a concept image without flattening it into an ImageLabel.
 
 
 ## 0.7.0 - 2026-11-05
 
-Field notes from a HUD refactor and a companion-drone slice.
+What a test cannot press, and how to verify a HUD.
 
 ### Added
 - `references/sharp-edges.md`: what the MCP cannot press - `user_mouse_input`
@@ -1852,9 +1913,7 @@ Field notes from a HUD refactor and a companion-drone slice.
 
 ## 0.6.0 - 2026-11-04
 
-Field notes from building a projected-sky dome: 225 SurfaceGui panels per plot,
-five generated panorama assets uploaded through the Studio MCP, and six plots
-rebuilt in edit mode so the editor matched the runtime.
+Large SurfaceGui surfaces and generated image assets.
 
 ### Added
 - `references/sharp-edges.md`: a screen-surface section - which `SurfaceGui.Face`
@@ -1871,18 +1930,12 @@ rebuilt in edit mode so the editor matched the runtime.
   and the assertion has to carry the failure detail.
 - `scripts/serve_assets.py`: loopback static server for the upload loop.
 
-### Why
-Each entry above cost a wasted Studio boot in a real session. The dome shipped;
-these are the parts that were not obvious until the capture looked wrong.
-
 All notable changes to RobloxForge. Versions are pre-1.0; the skill reference
 set and the `rb_*` tool surface are the public contract.
 
 ## 0.5.0 — 2026-11-04
 
-Field notes from a long procedural build (a 9,000-part ship, six outposts with
-tunnels and an animated blast gate, a rebuilt HUD) driven entirely through the
-official Studio MCP. Every item cost at least one wasted round trip first.
+Building large procedural worlds through the official Studio MCP.
 
 ### Added
 - `references/live-iteration.md`: disk-to-Studio sync without `rojo serve`

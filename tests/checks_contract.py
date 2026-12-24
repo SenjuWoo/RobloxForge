@@ -506,6 +506,8 @@ def _():
         url = docs.search("Color3")["results"][0]["url"]
         assert docs.read(url)["path"].endswith("datatypes/Color3.yaml"), url
 
+        assert docs.read("BasePart")["path"].endswith("classes/BasePart.yaml")
+        assert docs.read("Color3")["path"].endswith("datatypes/Color3.yaml")
         code, out = _cli("docs", "read", "no/such/page")
         assert code == 3 and out["error"]["code"] == "RBF-DOCS-005", (code, out)
         for argv in (("read", page, "--limit", "5"), ("search", "Part", "--max-chars", "5"), ("status", "--limit", "5"),

@@ -9,8 +9,8 @@ and the `roblox-game-development` skill; this file is the CLI contract and the r
   `python src/rbforge_cli.py`). `rbforge --help` lists the commands; `--help` and `--version` print
   and exit 0, they never start anything.
 - Start here: `rbforge doctor --no-probe --json` (health: `failures` lists only what is broken in
-  the forge itself) -> `rbforge plan "<request>"` (a vertical-slice plan) -> `rbforge check <dir> --json`
-  (the offline gate, before any Studio run).
+  the forge itself) -> `rbforge plan "<request>"` (a first slice, or the guides for one change) ->
+  `rbforge check <dir> --json` (the offline gate, before any Studio run).
 - Output: JSON on stdout (compact unless a terminal), progress on stderr; every command accepts
   `--json`.
 - Errors: one JSON object `{"ok": false, "error": {"code", "message", "hint"}}` on stdout, stderr
@@ -52,7 +52,7 @@ in the git checkout, not in the release zip (the zip carries the changelog inste
 | `mcp_server/server.py` | the optional MCP server, thin wrappers over the same modules |
 | `templates/` | probes, kits, the starter project `rbforge new` copies, genre plans |
 | `skills/` | the catalog: `roblox-game-development` routes, 24 specialists beside it |
-| `scripts/` | `build_release.py`, `smoke_artifact.py`, the CI tool installer and its lock |
+| `scripts/` | `build_release.py`, `build_briefs.py` (after skill edits), `smoke_artifact.py`, the CI tool installer and its lock |
 | `tests/run_tests.py`, `tests/checks_*.py` | the suite (repository-only): no pytest, no Roblox |
 
 Sources of truth: the version is `src/rbforge/__init__.py`; tool pins are `rokit.toml`; the release
@@ -85,7 +85,7 @@ python scripts/build_release.py HEAD --out dist       # the release build, twice
 3. `git tag vX.Y.Z` on that commit, push the tag. `release.yml` tests, builds, smoke-tests the zip,
    publishes zip + `.sha256` + `.receipt.json` and re-checks the download. Never move a published tag.
 4. On this PC: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Update.ps1 -SkipPull`
-   (refreshes every agent's skills), then `rbforge doctor`: every `skills` entry reads `current`.
+   then `rbforge doctor`: every `skills` entry reads `current`.
 5. Record the commit and the asset sha256 in `STATE.md`.
 
 ## Boundaries

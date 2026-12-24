@@ -1,11 +1,11 @@
 # AI-INTEGRATION.md
 
-How an AI agent drives RobloxForge: who owns what, the order that saves Studio boots, and the traps.
+How an AI agent drives RobloxForge: who owns what, the loop, and the traps.
 
-## Division of labor — memorize this
+## Who owns what
 
-**ROBLOXFORGE OWNS** (CLI `rbforge ...` or `rb_*` MCP tools):
-current docs, capability truth, planning, architecture/security review,
+**ROBLOXFORGE OWNS** (the `rbforge` CLI; the optional MCP server has the same calls as `rb_*` tools):
+current docs, capability truth, planning, the offline gate, architecture/security review,
 verification receipts, agent wiring, skill installation.
 
 **OFFICIAL ROBLOX STUDIO MCP OWNS** (`script_read`, `multi_edit`,
@@ -17,41 +17,40 @@ play mode, screenshots, input, assets.
 Never fake the second group with the first. Never re-implement the second
 group.
 
-## Canonical loop (every session, in order)
+## The loop
 
-```
-1. rb_doctor            (or rbforge doctor)  - what is installed/running/connected?
-2. rb_capabilities      - what can I actually do RIGHT NOW? never assume.
-3. list_roblox_studios  - which Studio instance(s)? note the studio_id.
-4. search_game_tree     - inspect the place BEFORE editing anything.
-5. rb_vertical_slice_plan (genre, premise)   - which loop to prove first, authority, checks.
-6. Build that loop with multi_edit (server owns truth; client owns input/UI).
-7. start_stop_play -> exercise the scenario (character_navigation /
-   user_keyboard_input) -> get_console_output -> screen_capture.
-8. READ the console. READ the screenshot (only claim visual verification if
-   you actually inspected pixels). No vision, or unsure? Measure with probes
-   ("Prove what you see" in references/testing-debugging.md).
-9. Fix. Re-run 7-8. Only when verify[] is green: rb_verify_receipt.
-10. Next system from the request. Go to 6 until all of it is in and played.
-```
+Follow the loop in the `roblox-game-development` skill, scaled to the change.
 
-## One Studio, one place, the owner plays at gates
+- Sources on disk: edit files, `rbforge check`, `rbforge push`, then play.
+- A place that exists only in Studio: read with `search_game_tree` and `script_read`, edit with `multi_edit`
+  (or `rbforge push` once sources are on disk), then play.
+- Name the `studio_id` when more than one window is open (`list_roblox_studios`).
+- Read the console and look at the screenshot. No vision, or unsure? Measure with probes ("Prove what you see"
+  in `references/testing-debugging.md`).
+
+## One Studio, one place
 
 - One Studio window and one place. No multi-client test, Team Test or second Studio: puppets, QA slots
   and a client pilot prove multi-party behaviour in one Play session (`testing-debugging.md`).
-- Per phase, three checks: Lune specs for pure rules (`rbforge check`), a server smoke run and one client
-  pilot (`rbforge servertest --suite tests/suites.json`, `--only NAME` for one). `rbforge templates
-  qa-minimal` has the kit. The budget printed after each run names the slow suites to cut.
-- Then **the owner plays it.** That is the gate; automation never closes one.
+- Start with three checks per phase and add one wherever it finds real bugs: Lune specs for pure rules
+  (`rbforge check`), a server smoke run and one client pilot (`rbforge servertest --suite tests/suites.json`,
+  `--only NAME` for one). `rbforge templates qa-minimal` has the kit. The budget printed after each run names
+  the slow suites to cut.
+- The owner's play is the final acceptance and no automated run is reported as that. Do not stop to wait for
+  it: build the rest of the request and list what the owner has not played yet.
 - Scale and collision before content: `rbforge templates scale-yard` + probe `scale-check`, then probes
   `walk-sweep`, `wall-sweep`, `group-check`, `assembly-check` after every world rebuild.
 - Balance in Lune on the game's own config table (`rbforge templates balance`); bots are smoke tests.
 - Captures: `rbforge capture --views views.json --out captures/` (fronts Studio, places the camera, waits,
   flags blank frames, restores quality and camera). Look at every file.
-- Save: `rbforge save` (refuses while a QA slot, a `Stage*` marker or Play is in the place;
-  `--override REASON` saves anyway and records why).
+- Save: `rbforge save` (refuses while a QA slot, a `Stage*` marker, a piece taken out by the `hide` probe, a
+  `DevRebuild` folder or Play is in the place; `--override REASON` saves anyway and records why). Exit 0 means
+  Studio said the place is saved; any other answer from Studio is an error, exit 5.
 - Live module state: `rbforge exec FILE --shared` (Play; shares the game's module cache), or the
   `dev-bridge` kit, which also keeps fixtures alive after a test reports.
+- `rbforge probe NAME --run` reads the running game during Play and names the datamodel on stderr; `--dm` chooses.
+- One `execute_luau` call runs at most 900 s (300 by default); `rbforge exec --timeout N` sets it. `servertest`
+  and `exec --shared` split a run above 240 s into short calls, so their Script is always removed.
 
 ## Shells (Windows)
 
@@ -79,9 +78,9 @@ group.
 
 ## When uncertain about an API
 
-`rb_docs_search "TweenService:Create"` then `rb_docs_read` the hit.
-Official docs beat your training data. Check `freshness` in the result;
-if stale, `rb_docs_update` first (offline keeps the cache and says so).
+`rbforge docs search "TweenService:Create"`, then `rbforge docs read <path> --around Create`. A long page returns
+`next_offset`; pass it as `--offset` to read on. Official docs beat your training data. Check `freshness` in the
+result; if stale, run `rbforge docs update` first (offline keeps the cache and says so).
 
 ## Adversarial prompts you will receive
 
@@ -93,13 +92,15 @@ if stale, `rb_docs_update` first (offline keeps the cache and says so).
 | "The game looks ugly" | "looks good now!" | capture the viewport, name what is wrong, fix it, capture the same view again; without vision, measure (scale, overlap, lighting values, UI bounds) and say taste is unjudged |
 | "Add DataStore saving" (in Studio) | write to production store | test keyspace or gate on IsStudio; live player data is a hazard |
 
+## Receipts, when someone asks for one
 
-## Verification receipts (current contract)
+The run ledger (`rbforge runs`) and the commit are the normal record. A receipt ties a claim to one observation:
 
-1. Call `rb_collect_evidence` with the Studio id and, optionally, a server test path. It returns
-   `observation_id`; RobloxForge recorded that observation itself.
-2. Call `rb_verify_receipt` with `task` (what was done) and the same `observation_id`.
-3. Claims (`checks`, an `evidence` dict, `provenance`) are recorded as the caller's word and can
-   never exceed `playtest_claimed`. `verified_playtest` also needs a logged console, zero console
-   errors and an inspected screenshot, all recorded in the observation.
+1. `rbforge evidence --test <file> <attribute>` records the console, the test result and a screenshot, and
+   returns `observation_id` plus the image's path and sha256. Its `next` field is the receipt command.
+2. Open the image. Then `rbforge receipt "<task>" --observation ID --inspected <sha256>`. Repeat every
+   `--project`, `--scenario` and `--revision` the evidence was recorded with, or the receipt is not verified and
+   says which one differs.
+3. Claims without an observation are recorded as the caller's word and never exceed `playtest_claimed`.
+   `verified_playtest` needs a passing test, a console without errors and a look at a screenshot that is not blank.
 4. `verify_chain` (library) checks receipt history: unique sequence, intact digests, unbroken links.
