@@ -11,7 +11,7 @@ Studio boots, and make every success claim checkable.
 
 0.29.0 (pre-1.0; 1.0.0 is gated on the end-to-end benchmark, PLAN O1).
 
-Last release: v0.28.0 (2026-12-24).
+Last release: v0.29.0 (2026-12-25).
 
 - Commit `fcce9efc62b8fed91f9dcb3358761c3c40269883`; CI, CodeQL and Release green on it; 0 open Dependabot,
   code-scanning and secret-scanning alerts (checked 2026-12-24).

@@ -144,8 +144,10 @@ def display_state(wait=1.0):
         # 2 = DEVICE_NOTIFY_CALLBACK. The callback gets the current value right after registration.
         if power.PowerSettingRegisterNotification(guid, 2, ctypes.byref(ask), ctypes.byref(handle)):
             return None
-        answered.wait(wait)
-        power.PowerSettingUnregisterNotification(handle)
+        try:
+            answered.wait(wait)
+        finally:
+            power.PowerSettingUnregisterNotification(handle)
         return _DISPLAY_STATES.get(seen[-1]) if seen else None
     except Exception:  # noqa: BLE001 - only names a cause; the blank check has already judged the frame
         return None

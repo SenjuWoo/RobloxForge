@@ -42,9 +42,10 @@ model:PivotTo(CFrame.new(0, 10, 0) * CFrame.Angles(0, math.rad(45), 0))
   `part.MaterialVariant = "Name"`) or `SurfaceAppearance` on MeshParts (PBR). `Decal.Texture` is
   superseded by `ColorMapContent`.
 - Foliage from alpha cards: a `SurfaceAppearance` under the MeshPart with
-  `AlphaMode = Enum.AlphaMode.Transparency`, and `MeshPart.DoubleSided = true`. Writing its maps (`ColorMap`,
-  `NormalMap` and their `...Content` forms) needs plugin rights: create it in Edit, where `execute_luau` has them,
-  not from a game script. Leave `MeshPart.Transparency` at 0: from 0.02 on another blend is used, with imperfect
+  `AlphaMode = Enum.AlphaMode.Transparency`, and `MeshPart.DoubleSided = true`. Setting its map properties
+  (`ColorMap`, `NormalMap` and their `...Content` forms) needs plugin rights: do it in Edit, where `execute_luau` has
+  them. A game script passes the maps to `AssetService:CreateSurfaceAppearanceAsync` instead; they cannot be changed
+  afterwards (docs). Leave `MeshPart.Transparency` at 0: from 0.02 on another blend is used, with imperfect
   occlusion (docs). It hides painted vertex colours, only `SurfaceAppearance.Color` tints (reported by one project,
   2026-12): sunlit and shaded sprays are two meshes with two tints.
 - Many identical meshes are cheap (instanced); many unique meshes/unions are not.

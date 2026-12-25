@@ -102,12 +102,13 @@ game.ReplicatedStorage.Remotes.DoAction:FireServer()
   bare roots seen there may not exist (field 2026-12, Edit and `Client` captures of the same views side by side;
   another project's rays found no root of 52 cliff trees outside the rock, while fresh captures of six showed four
   bare). The shape changes while the camera stands still: the same view 5 s later had other rock faces. Confirm
-  with raycasts, or a capture in Play after some seconds at the spot (`--settle`), before repairing terrain or
-  moving props. A camera that stands inside rock sees out through its back faces, which looks like a hole too.
+  with raycasts, or in Play: hold the camera at the spot with the `camera-pin` probe, wait some seconds, then capture
+  (in Play `--settle` waits before the camera moves, so it does not help here). Only then repair terrain or move
+  props. A camera that stands inside rock sees out through its back faces, which looks like a hole too.
 - **Studio draws nothing while the display sleeps**: captures come back black, with no error (field 2026-12,
-  Windows 11). Before an unattended run wake the screen (any key press), then keep it awake: a process that called
+  Windows 11). Before an unattended run wake the screen (move the mouse), then keep it awake: a thread that called
   `SetThreadExecutionState(0x80000002)` (`ES_CONTINUOUS | ES_DISPLAY_REQUIRED`) holds an awake display on until it
-  calls it again with `0x80000000`. On a blank frame `rbforge capture` and `rbforge evidence` ask Windows and say
+  calls it again with `0x80000000` or ends, so it must live as long as the run; a one-line command does not. On a blank frame `rbforge capture` and `rbforge evidence` ask Windows and say
   when the display was the cause.
 - **An `ImageLabel` at `ImageTransparency = 1` never reports `IsLoaded`.** Start a fade-in at 0.99,
   or accept `ContentProvider:GetAssetFetchStatus(id) == Enum.AssetFetchStatus.Success`.
