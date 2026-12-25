@@ -376,8 +376,8 @@ def collect_evidence(studio_id=None, test_path=None, test_attr="RbforgeTest",
                     else:
                         shots = _save_capture(blocks, text)
                         if any(s.get("blank") for s in shots):
-                            capture_error = ("the image looks blank: Studio was covered or minimized; bring its "
-                                             "window to the front and collect again")
+                            from . import capture
+                            capture_error = "the image looks blank: %s; %s and collect again" % capture.blank_cause()
                         elif not any(s["verified_image"] for s in shots):
                             capture_error = text.strip()[:300] or "screen_capture returned no image"
                 except Exception as exc:  # noqa: BLE001 - capture is best effort, never a claim

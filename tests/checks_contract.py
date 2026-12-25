@@ -379,6 +379,38 @@ def _():
         assert code == 4 and any("obs-ffff" in note for note in rec["limitations"]), rec["limitations"]
 
 
+@check("capture: a blank frame taken while the display sleeps names the display, not a covered window")
+def _():
+    from rbforge import capture
+    view = [{"name": "a", "position": [0.0, 10.0, 10.0], "look": [0.0, 0.0, 0.0]}]
+    had = getattr(capture, "display_state", None)
+    try:
+        for state, asleep in (("off", True), ("on", False), ("dimmed", False), (None, False)):
+            capture.display_state = lambda state=state: state
+            with tempdir() as d, _ct_studio(_ct_image(blank=True)):
+                S, _calls = _capture_session(_EDIT_STATE, [_ct_image(blank=True)])
+                rep = capture.capture_views(view, d, session_factory=S, front=False, sleep=lambda s: None)
+                seen = _cli("evidence")[1]
+            for said in (rep["views"][0]["error"], seen["capture_error"]):
+                assert "blank" in said and ("display is off" in said) == asleep, (state, said)
+                assert ("covered or minimized" in said) != asleep, (state, said)
+
+        def asked():
+            raise AssertionError("the display is asked about blank frames only")
+        capture.display_state = asked
+        with tempdir() as d:
+            S, _calls = _capture_session(_EDIT_STATE, [_ct_image(blank=False)])
+            rep = capture.capture_views(view, d, session_factory=S, front=False, sleep=lambda s: None)
+        assert rep["captured"] == 1, rep
+    finally:
+        if had is None:
+            del capture.display_state
+        else:
+            capture.display_state = had
+    # The real call: read only, no exception; a machine without a display to report answers None.
+    assert had() in ("on", "off", "dimmed", None) if os.name == "nt" else had() is None
+
+
 @check("contract: a blank frame is never an image, for the CLI and for the MCP tools")
 def _():
     sys.path.insert(0, os.path.join(_CT_ROOT, "mcp_server"))

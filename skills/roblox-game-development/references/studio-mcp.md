@@ -226,6 +226,7 @@ camera_position = pos, look_at_position = look)`. A screenshot you did not look 
   `list_roblox_studios` brings it back. A background Studio also renders at reduced rate and quality.
   A **minimized** Studio does not time out: it returns a near-blank frame with no error (live 2026-12-02,
   Studio 0.749: mean brightness 26/255, 21 KB against 340 KB for a real frame at 1691x1074).
+  A sleeping display blanks captures too (`live-iteration.md`, Captures).
   `rbforge capture --views views.json --out captures/` does the whole routine: fronts Studio's window,
   forces render quality, places the camera, waits `--settle` (2.5 s), captures each named view to
   `<name>.jpg`, flags blank frames, stops the batch at a timeout, and restores quality and the editor

@@ -4,6 +4,8 @@ What it fixes (live 2026-12-02, Studio 0.749, disposable place):
 - a minimized or covered Studio returns a near-blank image with no error (mean 26/255, 21 KB against
   340 KB for a real frame), so Studio's own window is brought to the front first and every frame is
   checked for that signature;
+- Studio draws nothing while the display is switched off (field 2026-12: black captures, right again once
+  the screen was awake), so a blank frame asks Windows for the display's state and names that cause;
 - a capture straight after a camera move shows LOD seams, so the camera is placed first and the view
   settles before `screen_capture`;
 - a background Studio drops render quality, so quality is forced (the capture-quality probe) and put
@@ -95,6 +97,66 @@ def looks_blank(raw):
     if not size or raw[:2] != b"\xff\xd8" or not size[0] or not size[1]:
         return False
     return len(raw) / float(size[0] * size[1]) < BLANK_BYTES_PER_PIXEL
+
+
+# ------------------------------------------------------------------ display
+
+# GUID_CONSOLE_DISPLAY_STATE (WinNT.h, Windows 8 and later) and its MONITOR_DISPLAY_STATE values
+_CONSOLE_DISPLAY_STATE = "6fe69556-704a-47a0-8f24-c28d936fda47"
+_DISPLAY_STATES = {0: "off", 1: "on", 2: "dimmed"}
+_KEPT = []  # Windows calls back on its own thread: what it was given must outlive the call
+
+
+def display_state(wait=1.0):
+    """"on", "off" or "dimmed" as Windows reports the console display; None when it cannot be asked or does
+    not answer. Reads only: it never wakes the screen. Never raises."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+        import threading
+        import uuid
+        from ctypes import wintypes
+
+        class Setting(ctypes.Structure):  # POWERBROADCAST_SETTING with a DWORD as its data
+            _fields_ = [("guid", ctypes.c_ubyte * 16), ("length", wintypes.DWORD), ("value", wintypes.DWORD)]
+
+        class Subscription(ctypes.Structure):  # DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS
+            _fields_ = [("callback", ctypes.c_void_p), ("context", ctypes.c_void_p)]
+
+        seen, answered = [], threading.Event()
+
+        @ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG, ctypes.POINTER(Setting))
+        def told(_context, _kind, setting):
+            if setting:
+                seen.append(setting.contents.value)
+            answered.set()
+            return 0
+
+        power = ctypes.WinDLL("powrprof")
+        power.PowerSettingRegisterNotification.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                                           ctypes.POINTER(ctypes.c_void_p)]
+        power.PowerSettingUnregisterNotification.argtypes = [ctypes.c_void_p]
+        guid = (ctypes.c_ubyte * 16)(*uuid.UUID(_CONSOLE_DISPLAY_STATE).bytes_le)
+        ask = Subscription(ctypes.cast(told, ctypes.c_void_p), None)
+        _KEPT.append((told, ask, guid))
+        handle = ctypes.c_void_p()
+        # 2 = DEVICE_NOTIFY_CALLBACK. The callback gets the current value right after registration.
+        if power.PowerSettingRegisterNotification(guid, 2, ctypes.byref(ask), ctypes.byref(handle)):
+            return None
+        answered.wait(wait)
+        power.PowerSettingUnregisterNotification(handle)
+        return _DISPLAY_STATES.get(seen[-1]) if seen else None
+    except Exception:  # noqa: BLE001 - only names a cause; the blank check has already judged the frame
+        return None
+
+
+def blank_cause():
+    """(why a frame came back blank, what to do about it)."""
+    if display_state() == "off":
+        return ("the display is off, and Studio draws nothing while it sleeps",
+                "wake the screen, keep it awake for the whole run")
+    return "Studio was covered or minimized", "bring its window to the front"
 
 
 # ------------------------------------------------------------------ window
@@ -254,8 +316,8 @@ def capture_views(views, out_dir, studio_id=None, settle=2.5, quality=21, front=
                               # Only JPEG frames are judged; None says "not judged", not "not blank".
                               "blank": looks_blank(raw) if mime == "image/jpeg" else None})
                 if entry["blank"]:
-                    entry["error"] = ("looks blank (%.3f bytes/pixel): Studio was covered or minimized"
-                                      % (len(raw) / float(size[0] * size[1])))
+                    entry["error"] = ("looks blank (%.3f bytes/pixel): %s; %s and capture again"
+                                      % ((len(raw) / float(size[0] * size[1]),) + blank_cause()))
         finally:
             # Put back what was changed, even after a failure: the owner's quality and editor camera.
             for undo in ([probes.render("capture-quality", {"level": "0"})["code"]] if quality else []) + \

@@ -98,10 +98,17 @@ game.ReplicatedStorage.Remotes.DoAction:FireServer()
 ## Captures: what they can and cannot show
 
 - Edit captures render ordinary SurfaceGuis, signs and lettering.
-- **Terrain in an Edit capture can be a coarse level of detail.** Holes, steps and floating rocks seen
-  there may not exist (field 2026-12, Edit and `Client` captures of the same views side by side). Confirm
-  with raycasts or a capture in Play before repairing terrain. A camera that stands inside rock sees out
-  through its back faces, which looks like a hole too.
+- **Terrain in an Edit capture can be a coarse level of detail.** Holes, steps, floating rocks and trees with
+  bare roots seen there may not exist (field 2026-12, Edit and `Client` captures of the same views side by side;
+  another project's rays found no root of 52 cliff trees outside the rock, while fresh captures of six showed four
+  bare). The shape changes while the camera stands still: the same view 5 s later had other rock faces. Confirm
+  with raycasts, or a capture in Play after some seconds at the spot (`--settle`), before repairing terrain or
+  moving props. A camera that stands inside rock sees out through its back faces, which looks like a hole too.
+- **Studio draws nothing while the display sleeps**: captures come back black, with no error (field 2026-12,
+  Windows 11). Before an unattended run wake the screen (any key press), then keep it awake: a process that called
+  `SetThreadExecutionState(0x80000002)` (`ES_CONTINUOUS | ES_DISPLAY_REQUIRED`) holds an awake display on until it
+  calls it again with `0x80000000`. On a blank frame `rbforge capture` and `rbforge evidence` ask Windows and say
+  when the display was the cause.
 - **An `ImageLabel` at `ImageTransparency = 1` never reports `IsLoaded`.** Start a fade-in at 0.99,
   or accept `ContentProvider:GetAssetFetchStatus(id) == Enum.AssetFetchStatus.Success`.
 - **A Play capture (`datamodel_type = "Client"`) with no camera arguments shows the client viewport**,

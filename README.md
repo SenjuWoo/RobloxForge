@@ -274,6 +274,7 @@ Only what was observed is listed as verified; the version is in the [changelog](
 | `rbforge audit` ranked project health report | verified offline on fixtures and on a real codebase (0.19.0, 0.28.0) |
 | `rbforge push`: checksum readback, rollback, class-change backup | verified against a live Studio place. The Rojo mapping, run contexts and kept children of 0.28.0 are proven against real Rojo 7.8.1 and a DataModel double, **not yet live** |
 | 0.28.0 Studio changes: time limits and polled long tests, the saved-or-error answer of `save`, probes choosing the running game, the rewritten sweeps, `ui-audit`, `sound-audit` | verified on doubles and under Lune, **not yet live** |
+| `capture` and `evidence` name a sleeping display as the cause of a blank frame (0.29.0) | the display state was read on Windows 11 with the screen on; the sleeping case is proven on doubles, **not yet live** |
 | Kit `movement-guard` | its spec runs under Lune, including the naive version that must fail; not yet run in a game |
 | `rbforge push` refuses during Play on older Studio builds (`RBF-PLAY-002`) | verified against a live Studio place (0.20.0): refused in Play with exit 4, 10/10 synced after Stop |
 | `world-audit` probe (floating, inside, stray attachments) | verified against a live Studio place (0.20.0): three planted faults found, three controls quiet, skip list reported |

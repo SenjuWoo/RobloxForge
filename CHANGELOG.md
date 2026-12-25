@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.29.0 - 2026-12-25
+
+### Added
+- A blank screenshot says when the display was asleep. Studio draws nothing while Windows has the screen switched
+  off, and `rbforge capture` and `rbforge evidence` blamed a covered or minimized window. They now ask Windows for
+  the state of the display when a frame is blank and name the real cause.
+- Guides: own terrain material slots (which numbers are free, how to paint them, why a ray or `ReadVoxels` does not
+  tell the slot), the colour of terrain grass blades, foliage from alpha cards by script, wind and trample systems
+  that must leave steps and boulders alone, keeping the screen awake for an unattended run.
+
+### Fixed
+- The world-building guide said custom terrain materials need Expanded Terrain. Scripts can use them in any place;
+  only Studio's own terrain tools need the setting. A new place has room for 41 of them beside the 21 defaults.
+- Trees and rocks that seem to float in a fresh Edit capture: the capture guide says the terrain can still be coarse
+  and how to check before moving anything.
+
+Facts reported by one project and not reproduced here say so in the text.
+
 ## 0.28.0 - 2026-12-24
 
 A full review of the forge: every command, rule, probe and guide was read against the current engine

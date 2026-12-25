@@ -99,6 +99,27 @@ neighbouring voxels. In Edit, wait about 0.15 s after the write before casting (
 at once still hit the ground that was there before (field 2026-12). Judge the look in a `Client` capture:
 Edit captures can show terrain at a coarse level of detail (`live-iteration.md`, Captures).
 
+### Own terrain materials: slots
+
+`Terrain:SetMaterialSlot(slot, baseMaterial, variantName, tint)` gives one cliff or path its own look without
+restyling a default material everywhere. Slots 2-22 hold the default materials, 23-63 are free, and
+`GetMaterialSlot` returns `nil` for a free one. `variantName` is a `MaterialVariant` in `MaterialService` with the
+same `BaseMaterial`, or `""`. Scripts can use slots in any place; only Studio's own terrain tools need
+**Expanded Terrain** (docs, with a paint sample: `rbforge docs search "Script custom terrain materials"`).
+
+- Set the slot first, then paint it: `Terrain:WriteVoxelChannels(region, 4, { SolidMaterialIndex = ...,
+  SolidOccupancy = ... })`. The index of a slot that was never set throws, and so does `SolidMaterial` in the same
+  call (docs).
+- **A ray names the base material, not the slot**: a granite slot based on Limestone answers `Limestone` in
+  `RaycastResult.Material` (field 2026-12, Edit and Play). `ReadVoxels` and the `SolidMaterial` channel call every
+  slot of your own `Grass` (docs). Footsteps, dig rules and audits that must know the slot read `SolidMaterialIndex`
+  with `ReadVoxelChannels`. For the same reason a `ReadVoxels`, change, `WriteVoxels` pass should turn those slots
+  into plain grass (follows from the docs, not measured): edit such ground through the channels.
+- `Terrain:ReplaceMaterial` changes default materials only and leaves your slots alone (docs).
+- **Grass blades** (`Terrain.Decoration`) grow on `Grass` (docs) and on slots whose base is `Grass`, drawn in the mean
+  colour of the slot's `ColorMap` times its tint (field 2026-12, Studio 0.751). Petals or snow painted into that
+  picture give straw-white blades: base such ground on `LeafyGrass`, which grows none.
+
 ### Bed scattered rocks and trees
 
 A piece set on its lowest vertex, or on the ground height under its centre, shows its underside on a slope. Test the
@@ -131,6 +152,13 @@ end
 Then `piece:PivotTo(piece:GetPivot() - Vector3.new(0, rimGap(...), 0))`. A mesh with `CanCollide` and `CanQuery`
 both off does not answer the ray: turn `CanQuery` on while measuring. (field 2026-12: visible undersides beside the
 roads fell from 33 rocks to 10, all of them overhangs.)
+
+### Wind and trampling: decide per piece
+
+A client script that sways or bends whole models must skip every model that has a `CanCollide` part or is a rock.
+Tagging a whole pack is not enough: steps and boulders exported beside shrubs then tilt under the player, and a walk
+test still passes because the tilt is small (field 2026-12: 933 of 10,909 tagged models were stone). After every
+placing run, count the tagged models that hold a collidable part or a rock mesh; the count must be 0.
 
 ## Lighting starting points
 

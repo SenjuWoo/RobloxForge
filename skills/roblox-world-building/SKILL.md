@@ -41,6 +41,12 @@ model:PivotTo(CFrame.new(0, 10, 0) * CFrame.Angles(0, math.rad(45), 0))
 - Materials: `Enum.Material.*`; custom looks via `MaterialVariant` in `MaterialService` (set
   `part.MaterialVariant = "Name"`) or `SurfaceAppearance` on MeshParts (PBR). `Decal.Texture` is
   superseded by `ColorMapContent`.
+- Foliage from alpha cards: a `SurfaceAppearance` under the MeshPart with
+  `AlphaMode = Enum.AlphaMode.Transparency`, and `MeshPart.DoubleSided = true`. Writing its maps (`ColorMap`,
+  `NormalMap` and their `...Content` forms) needs plugin rights: create it in Edit, where `execute_luau` has them,
+  not from a game script. Leave `MeshPart.Transparency` at 0: from 0.02 on another blend is used, with imperfect
+  occlusion (docs). It hides painted vertex colours, only `SurfaceAppearance.Color` tints (reported by one project,
+  2026-12): sunlit and shaded sprays are two meshes with two tints.
 - Many identical meshes are cheap (instanced); many unique meshes/unions are not.
 
 ## Lighting
@@ -88,9 +94,12 @@ terrain:FillCylinder(CFrame.new(-40, 5, 0), 20, 8, Enum.Material.Rock)
   0.15 s (`task.wait(0.15)`) after the write before checking it with raycasts: a ray cast at once still hit the
   old terrain (reported by one project, 2026-12).
 - `terrain:Clear()`; water look via `Terrain.WaterColor`, `WaterWaveSize`, etc.
-- **Custom terrain materials** (fully launched): up to 62 custom materials painted onto terrain, plus smaller
-  files and faster loads. Opt in per place: Workspace → **Expanded Terrain = Enabled**, save, reopen; manage
-  them in Window → 3D → Terrain Materials Manager. Thin terrain can show LOD gaps — keep it thick.
+- **Custom terrain materials** (fully launched): 62 editable slots, 21 of them hold the default materials. Scripts
+  use them in any place: `Terrain:SetMaterialSlot(slot, baseMaterial, variantName, tint)` with a free slot from 23 to
+  63, then paint the slot number into the `SolidMaterialIndex` channel with `WriteVoxelChannels`. A ray reports only
+  the slot's base material (reported by one project, 2026-12); `ReadVoxelChannels` tells the slot.
+- **Expanded Terrain** (Workspace → Enabled, save, reopen) adds those materials to Studio's own terrain tools (Window
+  → 3D → Terrain Material Manager), smaller files and faster loads. Thin terrain can show LOD gaps — keep it thick.
 - Procedural heightmaps: sample `math.noise(x * scale, z * scale, seed)` with octaves; use a `Random.new(seed)`
   for deterministic worlds; generate on the server or use Parallel Luau for heavy math.
 

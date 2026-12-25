@@ -9,7 +9,7 @@ Studio boots, and make every success claim checkable.
 
 ## Version
 
-0.28.0 (pre-1.0; 1.0.0 is gated on the end-to-end benchmark, PLAN O1).
+0.29.0 (pre-1.0; 1.0.0 is gated on the end-to-end benchmark, PLAN O1).
 
 Last release: v0.28.0 (2026-12-24).
 
@@ -62,6 +62,9 @@ See `PLAN.md`.
     it once; `servertest --suite tests/suites.json --only smoke` twice in one Play leaves Coins and Power alone;
   - kit `movement-guard` against a real character; a `@Shared` require (expected to fail); switching devices with
     `StudioDeviceSimulatorService` during Play.
+- 0.29.0: a capture with the display really asleep. Reading the display state ran on Windows with the screen on
+  (`on`); the `off` answer and the black frame from Studio are doubles. Also from one project each: rays on own terrain
+  slots, the colour of grass blades, vertex colours hidden by `SurfaceAppearance`.
 - `Install.ps1 -Toolchain` downloading rokit on a machine without it: the hash check ran on a local zip only.
 - Studio's Quick connect, and the POSIX launcher on macOS or Linux outside CI.
 - The engine facts added in 0.27.2 come from live projects and the creator docs; no Studio run of the forge
