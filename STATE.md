@@ -13,12 +13,12 @@ Studio boots, and make every success claim checkable.
 
 Last release: v0.29.0 (2026-12-25).
 
-- Commit `fcce9efc62b8fed91f9dcb3358761c3c40269883`; CI, CodeQL and Release green on it; 0 open Dependabot,
-  code-scanning and secret-scanning alerts (checked 2026-12-24).
-- Asset `RobloxForge-v0.28.0.zip`, 1,577,046 bytes, sha256
-  `f1b001d23aa6574af4c0d27f943c47e4ea60b43cb1ffe846d837cd9615f8d3bc` (the re-downloaded asset equals the
+- Commit `b0111cbc2b779926497fb8b545492df21bf62593`; CI, CodeQL and Release green on it; 0 open Dependabot,
+  code-scanning and secret-scanning alerts (checked 2026-12-25).
+- Asset `RobloxForge-v0.29.0.zip`, 1,580,366 bytes, sha256
+  `7777e7a7b5a4fba4b71db66f0f5e555dbc0d8dbacc526329a88f18dff06d8c76` (the re-downloaded asset equals the
   published `.sha256`).
-- On this PC: `Update.ps1 -SkipPull` then `rbforge doctor`: every agent's skills `current`.
+- On this PC: `rbforge skills install all` then `rbforge doctor`: every agent's skills `current`.
 - v0.25.2's tag was moved once. Never move a published tag again; a mistake gets a new patch version.
 
 NEXT ACTION: when Studio is free, the live pass of 0.28.0 on a disposable place (PLAN O11, list below). The other

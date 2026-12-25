@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.29.0
-Commit: see STATE.md, last release
+Commit: b0111cb
 Date: 2026-12-25
 Assessor: claude-opus-5-6, full review of 0.27.2: every command, module, probe and guide read by reviewers, each finding checked by a second reader who tried to refute it; then the merged tree run by hand and tested twice by an agent that had not built it; its findings (no blocker) were fixed. 0.29.0 on top: five field notes checked against the creator docs, one behaviour change; scores unchanged
 Verdict: usable-with-gaps
